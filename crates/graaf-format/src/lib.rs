@@ -7,6 +7,7 @@ use graaf_schema::GraphSchema;
 use serde::de::DeserializeOwned;
 use std::{collections::HashMap, fmt, ops::Range};
 
+pub use parser::{Expected, expected};
 pub use print::to_string;
 
 /// A byte range in the source and an actionable diagnostic.

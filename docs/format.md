@@ -91,3 +91,9 @@ The schema specifies whether an entry or parameter group exists and whether a ki
 `graaf::to_string` groups data fields, node declarations, edges and any footer fields. It sorts map entries, wraps long lists and retains payload strings. It discards comments and formatting choices. It may join consecutive edges when the result expands to the same sequence of connections.
 
 `Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A host error with no exact location falls back to the nearest enclosing path or the whole document. For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. String keys containing dots or brackets can share a display path.
+
+## Completing a document
+
+Editors can pass the text before the cursor, including a partial word, to `graaf::expected::<G>(prefix)`. For the pipeline above, `Pipeline { check: Sh` asks for a node kind, `Pipeline { check.f` for a port and `Pipeline { params { dest: Pa` for a parameter type. Read kind and port names from `graaf::schema_for!(G)`. The host supplies parameter types.
+
+This helper uses the same parser as a full read. It never runs the host deserializer or graph checks. It offers no suggestions inside comments or strings and stops at an earlier syntax error. Its result describes a position in the grammar. A complete document still needs to pass `graaf::from_str`.

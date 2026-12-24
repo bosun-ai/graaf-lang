@@ -359,3 +359,37 @@ fn mapped_and_regular_reads_agree_on_exact_locations_in_utf8_text() {
         assert_eq!(plain.to_string(), mapped.to_string());
     }
 }
+
+#[test]
+fn editor_requests_follow_the_grammar_even_in_an_unfinished_document() {
+    use graaf::{Expected, expected};
+    for (prefix, role) in [
+        ("Pipeline { check: ", Expected::NodeKind),
+        ("Pipeline { node entry: Sh", Expected::NodeKind),
+        ("Pipeline { params { language: Pa", Expected::ParameterType),
+        ("Pipeline { check.", Expected::Port),
+        ("Pipeline { check -> release.suc", Expected::Port),
+        (
+            "Pipeline { // progress\n check: Review { needed: 2 } check.",
+            Expected::Port,
+        ),
+    ] {
+        assert_eq!(expected::<Build>(prefix), Some(role), "{prefix}");
+    }
+    for prefix in [
+        "Other { check: ",
+        "Pipeline { entry: ce",
+        "Pipeline { title: ",
+        "Pipeline { retries: 12",
+        "Pipeline { visible: true",
+        "Pipeline { retries: 1.5",
+        "Pipeline { check: // ignore this",
+        "Pipeline { check: ShellCommand(\"run.",
+        "Pipeline { check: ShellCommand(\"\"\"\n  command: ",
+        "Pipeline { task: Review { reviewers: ",
+        "Pipeline { params { language: Path with { label: ",
+        PIPELINE,
+    ] {
+        assert_eq!(expected::<Build>(prefix), None, "{prefix}");
+    }
+}

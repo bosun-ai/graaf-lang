@@ -100,6 +100,7 @@ Change `harbor` on the last line to `harbour` and the read fails at the unknown 
 | --- | --- |
 | Read validated text | `graaf::from_str::<G>(text)` |
 | Point an editor at source values | `graaf::from_str_with_spans::<G>(text)` |
+| Ask for a completion at a partial word | `graaf::expected::<G>(prefix)` |
 | Check a value built in Rust or decoded from JSON | `graaf::Checked::new(value)` |
 | Browse edge payloads without copying them | `checked.outgoing(source_index)` |
 | Edit and check again | `checked.into_inner()`, edit, then `Checked::new` |

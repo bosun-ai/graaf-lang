@@ -1,17 +1,41 @@
 use super::{Error, SourceMap};
-use graaf_schema::{Kind, Schema};
+use graaf_schema::{GraphSchema, Kind, Schema};
 use serde_json::{Map, Value};
 use std::ops::Range;
 
 type Object = Map<String, Value>;
 
+/// The vocabulary an editor can offer at an unfinished identifier.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Expected {
+    /// A node variant from the graph schema.
+    NodeKind,
+    /// A named outgoing route from the graph schema.
+    Port,
+    /// A parameter type supplied by the host.
+    ParameterType,
+}
+
+/// Inspect the text before the cursor, including any partly typed word.
+/// Uses the document grammar without deserializing data or running graph checks.
+/// An earlier syntax error or a cursor inside a string or comment yields `None`.
+#[must_use]
+pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected> {
+    let source =
+        prefix.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    let word = &prefix[source.len()..];
+    if word.starts_with(|c: char| c.is_ascii_digit() || c == '-')
+        || matches!(word, "true" | "false" | "null")
+    {
+        return None;
+    }
+    let mut parser = Parser::<false>::new(source, &G::SCHEMA);
+    let _ = parser.document();
+    parser.expected
+}
+
 pub fn parse<const MAP: bool>(source: &str, schema: &Schema) -> Result<(Value, SourceMap), Error> {
-    let mut parser = Parser::<MAP> {
-        source,
-        at: 0,
-        spans: SourceMap::new(),
-        schema,
-    };
+    let mut parser = Parser::<MAP>::new(source, schema);
     let value = parser.document()?;
     Ok((value, parser.spans))
 }
@@ -21,9 +45,31 @@ struct Parser<'s, const MAP: bool> {
     at: usize,
     spans: SourceMap,
     schema: &'s Schema,
+    expected: Option<Expected>,
 }
 
 impl<'s, const MAP: bool> Parser<'s, MAP> {
+    fn new(source: &'s str, schema: &'s Schema) -> Self {
+        Self {
+            source,
+            schema,
+            at: 0,
+            spans: SourceMap::new(),
+            expected: None,
+        }
+    }
+
+    // A final line comment consumes the cursor until the next newline.
+    fn cursor_after_trivia(&mut self) -> bool {
+        let start = self.at;
+        self.trivia();
+        self.rest().is_empty()
+            && !self.source[start..]
+                .rsplit('\n')
+                .next()
+                .is_some_and(|line| line.contains("//"))
+    }
+
     // The usual success path does not allocate path strings or a source map.
     fn member(base: &str, name: &str) -> String {
         if MAP {
@@ -194,7 +240,14 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 self.record(key, pos..self.at);
                 insert(&mut root, key, id.into(), name_span)?;
             } else {
-                self.trivia();
+                if self.cursor_after_trivia()
+                    && (explicit
+                        || !(s.header.contains(&name)
+                            || s.footer.contains(&name)
+                            || s.parameters.contains(&name)))
+                {
+                    self.expected = Some(Expected::NodeKind);
+                }
                 if explicit || self.rest().starts_with(|ch: char| ch.is_ascii_uppercase()) {
                     let pos = self.at;
                     let kind = self.identifier()?;
@@ -303,7 +356,9 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             let path = Self::member(group, &name);
             let key = at..self.at;
             self.expect(":")?;
-            self.trivia();
+            if self.cursor_after_trivia() {
+                self.expected = Some(Expected::ParameterType);
+            }
             let ty_at = self.at;
             let ty = self.identifier()?;
             self.record(Self::member(&path, "type"), ty_at..self.at);
@@ -342,7 +397,9 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         let s = self.schema;
         loop {
             let port = if self.take(".") {
-                self.trivia();
+                if self.cursor_after_trivia() {
+                    self.expected = Some(Expected::Port);
+                }
                 let start = self.at;
                 let name = self.identifier()?;
                 let kind =
