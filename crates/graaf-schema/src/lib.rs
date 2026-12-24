@@ -49,6 +49,8 @@ pub struct Rules {
     pub acyclic: bool,
     /// At most one connection per ordered pair, regardless of payload.
     pub unique_edges: bool,
+    /// Host-defined constraint. Interop clients must call the host to evaluate it.
+    pub edge_rule: Option<&'static str>,
 }
 
 /// The graph mapping, independent of the format used for ordinary data.
@@ -82,6 +84,13 @@ pub trait GraphSchema {
     const SCHEMA: Schema;
     fn nodes(&self) -> &[Self::Node];
     fn edges(&self) -> &[Self::Edge];
+    /// Optional domain constraint on two resolved node types and their edge.
+    ///
+    /// # Errors
+    /// Return a user-facing explanation of why the edge is illegal.
+    fn check_edge(_from: &Self::Node, _edge: &Self::Edge, _to: &Self::Node) -> Result<(), String> {
+        Ok(())
+    }
     fn entry(&self) -> Option<&str> {
         None
     }

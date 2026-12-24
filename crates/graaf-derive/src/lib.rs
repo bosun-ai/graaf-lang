@@ -5,7 +5,7 @@ use quote::quote;
 use serde_derive_internals::{
     Ctxt, Derive,
     ast::{Container, Data, Field, Style},
-    attr::RenameRule,
+    attr::{RenameRule, TagType},
 };
 use syn::{DeriveInput, Error, Ident, LitStr, Result, Token, Type, parse_macro_input};
 
@@ -45,7 +45,14 @@ fn vocabulary(c: &Container, ports: bool) -> Result<Tokens> {
     let Data::Enum(variants) = &c.data else {
         return Err(Error::new_spanned(&c.ident, "expected an enum"));
     };
+    if !matches!(c.attrs.tag(), TagType::External) {
+        return Err(Error::new_spanned(
+            &c.ident,
+            "expected an externally tagged enum",
+        ));
+    }
     let mut kinds = Vec::new();
+    let mut fields = std::collections::BTreeSet::new();
     for variant in variants {
         let attr = &variant.attrs;
         if attr.skip_serializing() || attr.skip_deserializing() {
@@ -62,7 +69,25 @@ fn vocabulary(c: &Container, ports: bool) -> Result<Tokens> {
             ));
         }
         let field = attr.name().serialize_name();
+        if field != attr.name().deserialize_name() && !attr.aliases().contains(field) {
+            return Err(Error::new_spanned(
+                &variant.ident,
+                "serialized variant needs a matching name or alias on input",
+            ));
+        }
+        if !fields.insert(field) {
+            return Err(Error::new_spanned(
+                &variant.ident,
+                "duplicate serialized variant name",
+            ));
+        }
         let mut name = variant.ident.to_string();
+        if !name.is_ascii() || !name.starts_with(|ch: char| ch.is_ascii_uppercase()) {
+            return Err(Error::new_spanned(
+                &variant.ident,
+                "use an ASCII variant starting with an uppercase letter",
+            ));
+        }
         if ports {
             name = RenameRule::SnakeCase.apply_to_variant(&name);
         }
@@ -102,6 +127,7 @@ impl<'a> Roles<'a> {
             fields: std::collections::BTreeMap::new(),
         };
         for field in fields {
+            let mut assigned = false;
             for attr in field
                 .original
                 .attrs
@@ -109,6 +135,23 @@ impl<'a> Roles<'a> {
                 .filter(|a| a.path().is_ident("graaf"))
             {
                 attr.parse_nested_meta(|meta| {
+                    if assigned {
+                        return Err(meta.error("each field must have a single graph role"));
+                    }
+                    assigned = true;
+                    if field.attrs.skip_serializing() || field.attrs.skip_deserializing() {
+                        return Err(meta.error(
+                            "a graph field must support serialization and deserialization",
+                        ));
+                    }
+                    let name = field.attrs.name();
+                    if name.serialize_name() != name.deserialize_name()
+                        && !field.attrs.aliases().contains(name.serialize_name())
+                    {
+                        return Err(
+                            meta.error("serialized field needs a matching name or alias on input")
+                        );
+                    }
                     let role = meta.path.require_ident()?.to_string();
                     if !allowed.contains(&role.as_str()) {
                         return Err(meta.error("unexpected graph role"));
@@ -200,14 +243,23 @@ fn edge(c: &Container) -> Result<Tokens> {
     ))
 }
 
-fn graph(c: &Container) -> Result<Tokens> {
-    let mut header = Vec::new();
-    let mut footer = Vec::new();
-    let mut parameters = Vec::new();
-    let mut name = c.ident.to_string();
-    let mut reachable = false;
-    let mut acyclic = false;
-    let mut unique = false;
+#[derive(Default)]
+struct Options {
+    name: String,
+    header: Vec<String>,
+    footer: Vec<String>,
+    parameters: Vec<String>,
+    reachable: bool,
+    acyclic: bool,
+    unique: bool,
+    check: Option<syn::Path>,
+}
+
+fn options(c: &Container) -> Result<Options> {
+    let mut options = Options {
+        name: c.ident.to_string(),
+        ..Options::default()
+    };
     for attr in c
         .original
         .attrs
@@ -215,15 +267,30 @@ fn graph(c: &Container) -> Result<Tokens> {
         .filter(|a| a.path().is_ident("graaf"))
     {
         attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("check_edge") {
+                if options.check.is_some() {
+                    return Err(meta.error("duplicate edge rule"));
+                }
+                options.check = Some(meta.value()?.parse()?);
+                return Ok(());
+            }
             if meta.path.is_ident("name") {
-                name = meta.value()?.parse::<LitStr>()?.value();
+                let name = meta.value()?.parse::<LitStr>()?.value();
+                if !name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    || !name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                {
+                    return Err(meta.error("expected a graph type identifier"));
+                }
+                options.name = name;
                 return Ok(());
             }
             if !meta.path.is_ident("require") {
                 let fields = match meta.path.require_ident()?.to_string().as_str() {
-                    "header" => &mut header,
-                    "footer" => &mut footer,
-                    "parameters" => &mut parameters,
+                    "header" => &mut options.header,
+                    "footer" => &mut options.footer,
+                    "parameters" => &mut options.parameters,
                     _ => return Err(meta.error("unknown graph option")),
                 };
                 return meta.parse_nested_meta(|item| {
@@ -237,18 +304,48 @@ fn graph(c: &Container) -> Result<Tokens> {
             }
             meta.parse_nested_meta(|rule| {
                 match rule.path.require_ident()?.to_string().as_str() {
-                    "reachable" => reachable = true,
-                    "acyclic" => acyclic = true,
-                    "unique_edges" => unique = true,
+                    "reachable" => options.reachable = true,
+                    "acyclic" => options.acyclic = true,
+                    "unique_edges" => options.unique = true,
                     _ => return Err(rule.error("unknown graph requirement")),
                 }
                 Ok(())
             })
         })?;
     }
-    if header.iter().any(|key| footer.contains(key)) {
+    if options
+        .header
+        .iter()
+        .any(|key| options.footer.contains(key))
+    {
         return Err(Error::new_spanned(&c.ident, "header and footer overlap"));
     }
+    Ok(options)
+}
+
+fn graph(c: &Container) -> Result<Tokens> {
+    let Options {
+        name,
+        header,
+        footer,
+        parameters,
+        reachable,
+        acyclic,
+        unique,
+        check,
+    } = options(c)?;
+    let (edge_rule, check_edge) = if let Some(handler) = check {
+        (
+            quote!(Some(stringify!(#handler))),
+            quote! {
+                fn check_edge(from: &Self::Node, edge: &Self::Edge, to: &Self::Node) -> ::std::result::Result<(), ::std::string::String> {
+                    #handler(from, edge, to)
+                }
+            },
+        )
+    } else {
+        (quote!(None), Tokens::new())
+    };
     let fields = Roles::new(c, &["entry", "nodes", "edges"])?;
     let nodes = fields.require("nodes")?;
     let edges = fields.require("edges")?;
@@ -294,8 +391,9 @@ fn graph(c: &Container) -> Result<Tokens> {
                 to: <Self::Edge as ::graaf::Edge>::TO,
                 port: <Self::Edge as ::graaf::Edge>::PORT,
                 ports: <Self::Edge as ::graaf::Edge>::PORTS,
-                rules: ::graaf::Rules { reachable: #reachable, acyclic: #acyclic, unique_edges: #unique }
+                rules: ::graaf::Rules { reachable: #reachable, acyclic: #acyclic, unique_edges: #unique, edge_rule: #edge_rule }
             };
+            #check_edge
             fn entry(&self) -> Option<&str> { #entry }
             fn nodes(&self) -> &[Self::Node] { #access }
             fn edges(&self) -> &[Self::Edge] { &self.#right }

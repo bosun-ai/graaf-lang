@@ -84,3 +84,33 @@ fn wrong_route_data_points_to_the_field_not_the_whole_graph() {
     let err = graaf::from_str::<City>(&invalid).unwrap_err();
     assert_eq!(&invalid[err.span()], "73000");
 }
+
+#[derive(GraphSchema, Debug, Deserialize)]
+#[graaf(check_edge = route)]
+struct Shuttle {
+    #[graaf(nodes)]
+    stations: Vec<Station>,
+    #[graaf(edges)]
+    routes: Vec<Route>,
+}
+
+fn route(from: &Station, edge: &Route, to: &Station) -> Result<(), String> {
+    match (&from.category, &to.category) {
+        (Category::Metro, Category::Hub { .. }) if edge.minutes > 0 => Ok(()),
+        _ => Err("shuttles must link a metro stop to a hub in positive time".into()),
+    }
+}
+
+#[test]
+fn the_host_can_require_specific_endpoint_types_and_edge_data() {
+    let source = "Shuttle { a: Metro b: Hub { lines: 2 } a -> b { minutes: 3 } }";
+    let checked = graaf::from_str::<Shuttle>(source).unwrap();
+    let mut city = checked.into_inner();
+    city.routes[0].minutes = 0;
+    assert!(graaf::Checked::new(city).is_err());
+    let wrong = source.replace("a -> b", "b -> a");
+    let err = graaf::from_str::<Shuttle>(&wrong).unwrap_err();
+    assert!(err.to_string().contains("metro stop to a hub"));
+    assert_eq!(wrong[err.span()].trim(), "b -> a { minutes: 3 }");
+    assert_eq!(graaf::schema_for!(Shuttle).rules.edge_rule, Some("route"));
+}

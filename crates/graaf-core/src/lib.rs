@@ -135,6 +135,8 @@ impl<G: GraphSchema> Checked<G> {
                     ),
                 ));
             }
+            G::check_edge(&nodes[from as usize], edge, &nodes[to as usize])
+                .map_err(|why| Violation::at(format!("{}[{i}]", schema.edges), why))?;
             offsets[from as usize + 1] += 1;
             resolved.push((from, to));
         }
