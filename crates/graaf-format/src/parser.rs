@@ -520,9 +520,14 @@ fn block(text: &str) -> String {
     if !indent.trim().is_empty() {
         return body.into();
     }
-    lines
-        .split('\n')
-        .map(|line| line.strip_prefix(indent).unwrap_or(line))
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut result = String::with_capacity(lines.len());
+    for (index, line) in lines.split('\n').enumerate() {
+        if index != 0 {
+            result.push('\n');
+        }
+        // Every line, including the last, was followed by the block's line break.
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        result.push_str(line.strip_prefix(indent).unwrap_or(line));
+    }
+    result
 }

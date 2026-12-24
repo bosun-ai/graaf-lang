@@ -51,7 +51,7 @@ check: ShellCommand("""
     """)
 ```
 
-For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Add a blank line before the closing delimiter to retain a final newline. The formatter uses a JSON string when the value contains a carriage return or three consecutive quotes.
+For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return or three consecutive quotes.
 
 ## Typed parameter groups
 

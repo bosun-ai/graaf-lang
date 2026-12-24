@@ -393,3 +393,22 @@ fn editor_requests_follow_the_grammar_even_in_an_unfinished_document() {
         assert_eq!(expected::<Build>(prefix), None, "{prefix}");
     }
 }
+
+#[test]
+fn checking_out_a_pipeline_with_windows_line_endings_keeps_the_same_commands() {
+    let source = PIPELINE.replace(
+        "\"ship\"",
+        "\"\"\"\n        cargo check\n        cargo test\n        \"\"\"",
+    );
+    let windows = source.replace('\n', "\r\n");
+    let unix = graaf::from_str::<Build>(&source).unwrap();
+    let checked = graaf::from_str::<Build>(&windows).unwrap();
+    assert_eq!(
+        checked.graph().jobs[2].action,
+        Action::ShellCommand("cargo check\ncargo test".into())
+    );
+    assert_eq!(checked.graph(), unix.graph());
+    let printed = graaf::to_string(checked.graph()).unwrap();
+    let reopened = graaf::from_str::<Build>(&printed).unwrap();
+    assert_eq!(reopened.graph(), unix.graph());
+}
