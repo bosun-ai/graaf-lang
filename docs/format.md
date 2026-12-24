@@ -1,0 +1,93 @@
+# Writing a Graaf document
+
+A document contains one graph. The name before the opening brace identifies the graph type. The consuming program chooses the Rust type and its rules. The name must match that type's schema.
+
+```text
+Pipeline {
+    title: "Ship 🚀"
+    params {
+        dest: Path
+        log: Path?
+        workers: Count = 2 with { description: "Parallel jobs" }
+    }
+    entry: check
+
+    check: ShellCommand("cargo test") with { label: "Verify" }
+    review: Review { reviewers: ["Ada", "Grace"], needed: 2 }
+    release: ShellCommand("ship")
+    notify: ShellCommand("explain")
+
+    check.success -> review -> release
+    check.failure -> notify
+}
+```
+
+The [pipeline test](../tests/pipeline.rs) supplies this vocabulary. `Review`, `Path`, `success` and `params` come from the host. A different schema can use different names.
+
+## Reading the graph
+
+- `check: ShellCommand("cargo test")` declares a node. Its ID is `check`. The string is the payload of the Rust enum variant `ShellCommand`.
+- `with { label: "Verify" }` belongs to the enclosing node. The same field name may appear inside the action and on its enclosing node. Metadata cannot replace the ID or inject another action.
+- `entry: check` points to the host's entry field. A schema without an entry can describe an empty graph, multiple components or isolated nodes.
+- `check.success -> review -> release` adds two edges in order. Only the first has a named port. A label after a dot is a source port. A typo here is an error.
+- `a -> b { minutes: 3 } -> c { minutes: 6 }` associates data with each individual edge. Metadata cannot replace endpoints or a port already written after a dot.
+- Declarations can appear before or after their references. Reordering connections may change what a consumer does. The formatter preserves node order and edge order separately.
+
+A node named `entry` needs the explicit form `node entry: Interchange` in a graph with an entry field. Ordinary references still use `entry`, as in `entry -> museum`. A graph field and a node can share a name because node declarations have an uppercase kind following the colon.
+
+## Data
+
+Records use braces, lists use brackets and strings use JSON escapes. Record keys can be identifiers or quoted strings. Lists require commas. Other declarations need whitespace or a comma between them. Trailing commas are allowed. Use `//` for line comments outside strings.
+
+Numbers use JSON number syntax. The host can require an integer, a particular width or a custom deserializer. Strings such as `"true"` remain strings. Only `true`, `false` and `null` are bare scalar words. Time, duration and other domain-specific values can be represented by strings and decoded by the host.
+
+Use triple quotes for multiline text. Backslashes, quotes, braces and comment markers inside are literal.
+
+```text
+check: ShellCommand("""
+    set -e
+    cargo fmt --all -- --check
+    cargo test
+    """)
+```
+
+For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Add a blank line before the closing delimiter to retain a final newline. The formatter uses a JSON string when the value contains a carriage return or three consecutive quotes.
+
+## Typed parameter groups
+
+Use `#[graaf(parameters(params))]` on a graph to enable the short form for its `params` map. Parameters are ordinary Serde data. The graph's input type determines which type names and metadata are accepted.
+
+| Declaration | Equivalent record |
+| --- | --- |
+| `dest: Path` | `dest: { type: "Path", required: true }` |
+| `log: Path?` | `log: { type: "Path", required: false }` |
+| `workers: Count = 2` | `workers: { type: "Count", required: false, default: 2 }` |
+
+A default already makes the declaration optional. Combining `?` and `=` is an error. Add `with { description: "..." }` for further fields. For combinations outside the shorthand, such as a required field that also has a default, use a regular record with a colon after the group name. The formatter falls back to that form for the entire group. The application is responsible for matching a default's value to its declared type when the Rust field is a generic JSON value.
+
+## Grammar
+
+This is a guide to the parser. `id` matches `[A-Za-z_][A-Za-z0-9_-]*`. A dash followed by `>` starts an arrow. `Kind` starts with an uppercase ASCII letter. Whitespace, optional record commas and comments are omitted below for clarity.
+
+```text
+document   = id "{" statement* "}"
+statement  = entry | node | chain | parameters | field
+entry      = "entry" ":" id
+node       = ["node"] id ":" Kind [ "(" value ")" | record ] [metadata]
+chain      = id ( ["." id] "->" id [record] )+
+parameters = group "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
+metadata   = "with" record
+field      = id ":" value
+record     = "{" (key ":" value)* "}"
+key        = id | string
+list       = "[" [value ("," value)* [","]] "]"
+value      = record | list | string | number | "true" | "false" | "null"
+```
+
+The schema specifies whether an entry or parameter group exists and whether a kind is a unit variant or needs a payload. The raw names of the node and edge lists are reserved. Only nested records allow quoted field names. A leading UTF-8 byte order mark is accepted. Data nesting depth is limited to 64. Edge chains and graph walks use iteration.
+
+## Formatting and diagnostics
+
+`graaf::to_string` groups data fields, node declarations, edges and any footer fields. It sorts map entries, wraps long lists and retains payload strings. It discards comments and formatting choices. It may join consecutive edges when the result expands to the same sequence of connections.
+
+`Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A host error with no exact location falls back to the nearest enclosing path or the whole document. For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. String keys containing dots or brackets can share a display path.

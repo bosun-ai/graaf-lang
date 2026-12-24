@@ -1,4 +1,4 @@
-//! Typed graph documents. Derive a schema, then load into an immutable checked graph.
+#![doc = include_str!("../README.md")]
 //!
 //! # Schema mistakes caught during compilation
 //!

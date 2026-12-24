@@ -1,0 +1,11 @@
+Metro {
+    entry: central
+
+    central: Station { lines: 4 }
+    museum: Station { lines: 1 }
+    harbor: Interchange
+
+    central -> museum { minutes: 3 }
+    museum -> harbor { minutes: 6 }
+    harbor -> central { minutes: 4 }
+}
