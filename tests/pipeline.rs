@@ -304,3 +304,51 @@ fn long_lists_break_at_element_boundaries() {
         graph.graph()
     );
 }
+
+#[test]
+fn ambiguous_adjacent_fields_and_excessive_nesting_are_rejected() {
+    for source in [
+        PIPELINE.replace("\"Ship 🚀\"\n    entry", "\"Ship 🚀\"entry"),
+        PIPELINE.replace("], needed", "]needed"),
+        PIPELINE.replace(
+            "title:",
+            "params: {x: { type: \"Count\" required: truefoo: 2 }} title:",
+        ),
+        PIPELINE.replace(
+            "\"Ship 🚀\"",
+            &format!("{}0{}", "[".repeat(65), "]".repeat(65)),
+        ),
+    ] {
+        let error = graaf::from_str::<Build>(&source).expect_err("ambiguous token or deep nesting");
+        assert!(source.get(error.span()).is_some());
+    }
+}
+
+#[test]
+fn mapped_and_regular_reads_agree_on_exact_locations_in_utf8_text() {
+    let (checked, spans) = graaf::from_str_with_spans::<Build>(PIPELINE).unwrap();
+    assert_eq!(
+        checked.graph(),
+        graaf::from_str::<Build>(PIPELINE).unwrap().graph()
+    );
+    for (field, slice) in [
+        ("title", "\"Ship 🚀\""),
+        ("first", "check"),
+        ("jobs[1].approval.needed", "2"),
+        ("jobs[0].label", "\"Verify\""),
+        ("links[0].on", "success"),
+        ("links[1].source", "review"),
+    ] {
+        assert_eq!(&PIPELINE[spans[field].clone()], slice);
+    }
+    for source in [
+        PIPELINE.replace("-> notify", "-> ghost"),
+        PIPELINE.replace("needed: 2", "needed: 2000"),
+        PIPELINE.replace("ShellCommand(\"ship\")", "Mystery"),
+    ] {
+        let plain = graaf::from_str::<Build>(&source).unwrap_err();
+        let mapped = graaf::from_str_with_spans::<Build>(&source).unwrap_err();
+        assert_eq!(plain.span(), mapped.span());
+        assert_eq!(plain.to_string(), mapped.to_string());
+    }
+}

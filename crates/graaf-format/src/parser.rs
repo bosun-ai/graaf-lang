@@ -5,8 +5,8 @@ use std::ops::Range;
 
 type Object = Map<String, Value>;
 
-pub fn parse(source: &str, schema: &Schema) -> Result<(Value, SourceMap), Error> {
-    let mut parser = Parser {
+pub fn parse<const MAP: bool>(source: &str, schema: &Schema) -> Result<(Value, SourceMap), Error> {
+    let mut parser = Parser::<MAP> {
         source,
         at: 0,
         spans: SourceMap::new(),
@@ -16,14 +16,49 @@ pub fn parse(source: &str, schema: &Schema) -> Result<(Value, SourceMap), Error>
     Ok((value, parser.spans))
 }
 
-struct Parser<'s> {
+struct Parser<'s, const MAP: bool> {
     source: &'s str,
     at: usize,
     spans: SourceMap,
     schema: &'s Schema,
 }
 
-impl<'s> Parser<'s> {
+impl<'s, const MAP: bool> Parser<'s, MAP> {
+    // The usual success path does not allocate path strings or a source map.
+    fn member(base: &str, name: &str) -> String {
+        if MAP {
+            format!("{base}.{name}")
+        } else {
+            String::new()
+        }
+    }
+
+    fn element(base: &str, index: usize) -> String {
+        if MAP {
+            format!("{base}[{index}]")
+        } else {
+            String::new()
+        }
+    }
+
+    fn record(&mut self, path: impl Into<String>, span: Range<usize>) {
+        if MAP {
+            self.spans.insert(path.into(), span);
+        }
+    }
+
+    fn separator(&mut self) -> Result<(), Error> {
+        let start = self.at;
+        if self.take(",")
+            || self.at > start
+            || self.rest().starts_with('}')
+            || self.source[..start].ends_with(char::is_whitespace)
+        {
+            return Ok(());
+        }
+        Err(self.error("expected whitespace or ',' between declarations"))
+    }
+
     fn rest(&self) -> &'s str {
         &self.source[self.at..]
     }
@@ -156,7 +191,7 @@ impl<'s> Parser<'s> {
                 self.trivia();
                 let pos = self.at;
                 let id = self.identifier()?;
-                self.spans.insert(key.to_owned(), pos..self.at);
+                self.record(key, pos..self.at);
                 insert(&mut root, key, id.into(), name_span)?;
             } else {
                 self.trivia();
@@ -179,7 +214,7 @@ impl<'s> Parser<'s> {
                     insert(&mut root, name, data, name_span)?;
                 }
             }
-            self.take(",");
+            self.separator()?;
         }
         self.trivia();
         if !self.rest().is_empty() {
@@ -198,12 +233,12 @@ impl<'s> Parser<'s> {
         i: usize,
     ) -> Result<Value, Error> {
         let s = self.schema;
-        let path = format!("{}[{i}]", s.nodes);
-        self.spans.insert(format!("{path}.{}", s.id), span.clone());
+        let path = Self::element(s.nodes, i);
+        self.record(Self::member(&path, s.id), span.clone());
         let action = s
             .action
-            .map_or_else(|| path.clone(), |a| format!("{path}.{a}"));
-        let field = format!("{action}.{}", kind.field);
+            .map_or_else(|| path.clone(), |a| Self::member(&path, a));
+        let field = Self::member(&action, kind.field);
         let mut record = Object::new();
         let payload = if kind.unit {
             Value::String(kind.field.into())
@@ -215,7 +250,7 @@ impl<'s> Parser<'s> {
             } else {
                 let pos = self.at;
                 let data = self.object(&field, 0)?;
-                self.spans.insert(field, pos..self.at);
+                self.record(field, pos..self.at);
                 Value::Object(data)
             };
             Value::Object(Map::from_iter([(kind.field.to_owned(), value)]))
@@ -241,7 +276,7 @@ impl<'s> Parser<'s> {
             }
             insert(&mut record, &key, value, mark..self.at)?;
         }
-        self.spans.insert(path, span.start..self.at);
+        self.record(path, span.start..self.at);
         Ok(record.into())
     }
 
@@ -265,17 +300,17 @@ impl<'s> Parser<'s> {
         while !self.take("}") {
             let at = self.at;
             let name = self.key()?;
-            let path = format!("{group}.{name}");
+            let path = Self::member(group, &name);
             let key = at..self.at;
             self.expect(":")?;
             self.trivia();
             let ty_at = self.at;
             let ty = self.identifier()?;
-            self.spans.insert(format!("{path}.type"), ty_at..self.at);
+            self.record(Self::member(&path, "type"), ty_at..self.at);
             let optional = self.take("?");
             let mut parameter = Object::new();
             if !optional && self.take("=") {
-                let value = self.value(&format!("{path}.default"), 0)?;
+                let value = self.value(&Self::member(&path, "default"), 0)?;
                 parameter.insert("default".into(), value);
             }
             let required = !optional && !parameter.contains_key("default");
@@ -290,11 +325,11 @@ impl<'s> Parser<'s> {
                 }
                 parameter.insert(field, value);
             }
-            self.spans.insert(path, at..self.at);
+            self.record(path, at..self.at);
             insert(&mut params, &name, parameter.into(), key)?;
-            self.take(",");
+            self.separator()?;
         }
-        self.spans.insert(group.into(), start..self.at);
+        self.record(group, start..self.at);
         Ok(params.into())
     }
 
@@ -323,7 +358,7 @@ impl<'s> Parser<'s> {
             let target_start = self.at;
             let target = self.identifier()?;
             let target_span = target_start..self.at;
-            let path = format!("{}[{}]", s.edges, edges.len());
+            let path = Self::element(s.edges, edges.len());
             let mut props = if self.take("{") {
                 self.at -= 1;
                 self.object(&path, 0)?
@@ -332,15 +367,13 @@ impl<'s> Parser<'s> {
             };
             if let (Some(key), Some((field, pos))) = (s.port, port) {
                 insert(&mut props, key, field.into(), pos.clone())?;
-                self.spans.insert(format!("{path}.{key}"), pos);
+                self.record(Self::member(&path, key), pos);
             }
             insert(&mut props, s.from, source.into(), span.clone())?;
             insert(&mut props, s.to, target.into(), target_span.clone())?;
-            self.spans
-                .insert(format!("{path}.{}", s.from), span.clone());
-            self.spans
-                .insert(format!("{path}.{}", s.to), target_span.clone());
-            self.spans.insert(path, span.start..self.at);
+            self.record(Self::member(&path, s.from), span.clone());
+            self.record(Self::member(&path, s.to), target_span.clone());
+            self.record(path, span.start..self.at);
             edges.push(Value::Object(props));
             self.trivia();
             if !self.rest().starts_with("->") && !self.rest().starts_with('.') {
@@ -359,9 +392,9 @@ impl<'s> Parser<'s> {
             let key = self.key()?;
             let end = self.at;
             self.expect(":")?;
-            let val = self.value(&format!("{path}.{key}"), depth + 1)?;
+            let val = self.value(&Self::member(path, &key), depth + 1)?;
             insert(&mut map, &key, val, start..end)?;
-            self.take(",");
+            self.separator()?;
         }
         Ok(map)
     }
@@ -378,7 +411,7 @@ impl<'s> Parser<'s> {
                 self.at += 1;
                 let mut output = Vec::new();
                 while !self.take("]") {
-                    output.push(self.value(&format!("{path}[{}]", output.len()), depth + 1)?);
+                    output.push(self.value(&Self::element(path, output.len()), depth + 1)?);
                     if !self.take(",") && !self.rest().starts_with(']') {
                         return Err(self.error("expected ',' between list elements"));
                     }
@@ -405,7 +438,7 @@ impl<'s> Parser<'s> {
                 );
             }
         };
-        self.spans.insert(path.to_owned(), start..self.at);
+        self.record(path, start..self.at);
         Ok(data)
     }
 }

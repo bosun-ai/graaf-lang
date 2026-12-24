@@ -47,7 +47,7 @@ pub type SourceMap = HashMap<String, Range<usize>>;
 /// # Errors
 /// Returns a diagnostic on malformed syntax, incompatible data or violated graph rules.
 pub fn from_str<G: GraphSchema + DeserializeOwned>(source: &str) -> Result<Checked<G>, Error> {
-    from_str_with_spans(source).map(|(graph, _)| graph)
+    decode::<G, false>(source).map(|(graph, _)| graph)
 }
 
 /// Load a typed graph with paths in the Serde representation for host diagnostics.
@@ -57,8 +57,32 @@ pub fn from_str<G: GraphSchema + DeserializeOwned>(source: &str) -> Result<Check
 pub fn from_str_with_spans<G: GraphSchema + DeserializeOwned>(
     source: &str,
 ) -> Result<(Checked<G>, SourceMap), Error> {
-    let (value, spans) = parser::parse(source, &G::SCHEMA)?;
-    let locate = |path: &str| spans.get(path).cloned().unwrap_or(0..source.len());
+    decode::<G, true>(source)
+}
+
+fn decode<G: GraphSchema + DeserializeOwned, const MAP: bool>(
+    source: &str,
+) -> Result<(Checked<G>, SourceMap), Error> {
+    let (value, mut spans) = parser::parse::<MAP>(source, &G::SCHEMA)?;
+    let mut locate = |path: &str| {
+        if !MAP {
+            // Recover locations only on a data or topology error. Never invoke
+            // the host's deserializer or edge rules twice.
+            if let Ok((_, locations)) = parser::parse::<true>(source, &G::SCHEMA) {
+                spans = locations;
+            }
+        }
+        let mut candidate = path;
+        loop {
+            if let Some(span) = spans.get(candidate) {
+                return span.clone();
+            }
+            let Some(i) = candidate.rfind(['.', '[']) else {
+                return 0..source.len();
+            };
+            candidate = &candidate[..i];
+        }
+    };
     let graph: G = serde_path_to_error::deserialize(value)
         .map_err(|e| Error::new(locate(&e.path().to_string()), e.to_string()))?;
     let checked = Checked::new(graph).map_err(|e| Error::new(locate(&e.path), e.to_string()))?;
