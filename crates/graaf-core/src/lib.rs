@@ -33,6 +33,40 @@ struct Arc {
     edge: u32,
 }
 
+/// A spanning tree, as original edge positions in discovery order.
+/// The caller supplies the requested root independently when checking this witness.
+/// This certifies reachability only. Other rules still require [`Checked::new`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reachability {
+    pub tree_edges: Vec<u32>,
+}
+
+impl Reachability {
+    /// Verify a witness using the host's data, independently of Graaf's index.
+    /// Each selected edge must add exactly one new vertex to the reached set.
+    pub fn verify<G: GraphSchema>(&self, graph: &G, root: usize) -> bool {
+        let nodes = graph.nodes();
+        let Some(start) = nodes.get(root) else {
+            return false;
+        };
+        if self.tree_edges.len() != nodes.len() - 1 {
+            return false;
+        }
+        let mut reached = HashSet::with_capacity(nodes.len());
+        reached.insert(start.id());
+        for &i in &self.tree_edges {
+            let Some(edge) = graph.edges().get(i as usize) else {
+                return false;
+            };
+            if !reached.contains(edge.source_id()) || !reached.insert(edge.target_id()) {
+                return false;
+            }
+        }
+        // Removing the IDs also rejects duplicate vertices and nonexistent targets.
+        nodes.iter().all(|node| reached.remove(node.id()))
+    }
+}
+
 /// A document and a compact adjacency index checked together at construction.
 /// Editing requires consuming this wrapper and checking the new value.
 #[derive(Debug)]
@@ -130,7 +164,7 @@ impl<G: GraphSchema> Checked<G> {
         if schema.rules.reachable {
             let root =
                 entry.ok_or_else(|| Violation::at("entry", "reachability requires an entry"))?;
-            checked.check_reachability(root)?;
+            checked.visit_from(root, |_| {})?;
         }
         if schema.rules.acyclic {
             checked.check_cycles()?;
@@ -167,13 +201,34 @@ impl<G: GraphSchema> Checked<G> {
             .map(|arc| (arc.target as usize, &self.graph.edges()[arc.edge as usize]))
     }
 
-    fn check_reachability(&self, root: u32) -> Result<(), Violation> {
+    /// Exact size of the two adjacency buffers, excluding payloads and allocation overhead.
+    #[must_use]
+    pub fn index_bytes(&self) -> usize {
+        size_of_val(&*self.offsets) + size_of_val(&*self.arcs)
+    }
+
+    /// Produce a separately verifiable proof that all nodes are reachable
+    /// from a dense node position. Normal parsing does not retain this proof.
+    ///
+    /// # Errors
+    /// Returns an error if the root is absent or some node cannot be reached.
+    pub fn reachability_from(&self, root: usize) -> Result<Reachability, Violation> {
+        if root >= self.graph.nodes().len() {
+            return Err(Violation::at("entry", "unknown root position"));
+        }
+        let mut tree_edges = Vec::with_capacity(self.graph.nodes().len() - 1);
+        self.visit_from(index(root)?, |i| tree_edges.push(i))?;
+        Ok(Reachability { tree_edges })
+    }
+
+    fn visit_from(&self, root: u32, mut discover: impl FnMut(u32)) -> Result<(), Violation> {
         let mut reached = vec![false; self.graph.nodes().len()];
         let mut stack = vec![root];
         reached[root as usize] = true;
         while let Some(node) = stack.pop() {
             for arc in self.arcs_from(node as usize) {
                 if !std::mem::replace(&mut reached[arc.target as usize], true) {
+                    discover(arc.edge);
                     stack.push(arc.target);
                 }
             }
