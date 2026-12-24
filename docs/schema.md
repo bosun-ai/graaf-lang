@@ -71,7 +71,7 @@ cargo add schemars@1
 cargo run --example metro -- --schema
 ```
 
-Derive `schemars::JsonSchema` on the graph and its data types. `graaf_schemars::schema_for::<Metro>()` returns the JSON Schema of the serialized Rust data plus the following root extension. This excerpt omits some fields.
+Derive `schemars::JsonSchema` on the graph and its data types. `graaf_schemars::schema_for::<Metro>()` returns a native `schemars::Schema` for the serialized Rust data. Pass this directly to a schema consumer or serialize it with `serde_json::to_string_pretty`. Use `schema.as_value()` to inspect the following root extension without copying the schema. This excerpt omits some fields.
 
 ```json
 {

@@ -145,7 +145,14 @@ fn invalid_connections_are_located_at_the_source() {
 
 #[test]
 fn schema_consumers_see_serde_names_and_graph_constraints_together() {
-    let schema = graaf_schemars::schema_for::<Build>();
+    let native: schemars::Schema = graaf_schemars::schema_for::<Build>();
+    let mut plain = schemars::schema_for!(Build);
+    plain.insert(
+        "x-graaf".into(),
+        serde_json::json!(graaf::schema_for!(Build)),
+    );
+    assert_eq!(native, plain);
+    let schema = native.as_value();
     assert_eq!(schema["properties"]["title"]["type"], "string");
     let graph = &schema["x-graaf"];
     assert_eq!(graph["name"], "Pipeline");
