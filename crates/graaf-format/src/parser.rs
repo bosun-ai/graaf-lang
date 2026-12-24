@@ -1,0 +1,389 @@
+use super::{Error, SourceMap};
+use graaf_schema::{Kind, Schema};
+use serde_json::{Map, Value};
+use std::ops::Range;
+
+type Object = Map<String, Value>;
+
+pub fn parse(source: &str, schema: &Schema) -> Result<(Value, SourceMap), Error> {
+    let mut parser = Parser {
+        source,
+        at: 0,
+        spans: SourceMap::new(),
+        schema,
+    };
+    let value = parser.document()?;
+    Ok((value, parser.spans))
+}
+
+struct Parser<'s> {
+    source: &'s str,
+    at: usize,
+    spans: SourceMap,
+    schema: &'s Schema,
+}
+
+impl<'s> Parser<'s> {
+    fn rest(&self) -> &'s str {
+        &self.source[self.at..]
+    }
+
+    fn trivia(&mut self) {
+        loop {
+            let text = self.rest().trim_start();
+            self.at = self.source.len() - text.len();
+            if text.starts_with("//") {
+                self.at += text.find('\n').unwrap_or(text.len());
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn take(&mut self, token: &str) -> bool {
+        self.trivia();
+        if self.rest().starts_with(token) {
+            self.at += token.len();
+            return true;
+        }
+        false
+    }
+
+    fn expect(&mut self, token: &str) -> Result<(), Error> {
+        if self.take(token) {
+            Ok(())
+        } else {
+            Err(self.error(format!("expected '{token}'")))
+        }
+    }
+
+    fn error(&self, message: impl Into<String>) -> Error {
+        let end = self.at + self.rest().chars().next().map_or(0, char::len_utf8);
+        Error::new(self.at..end, message)
+    }
+
+    fn identifier(&mut self) -> Result<&'s str, Error> {
+        self.trivia();
+        let start = self.at;
+        if !self
+            .rest()
+            .starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
+        {
+            return Err(self.error("expected an identifier"));
+        }
+        while let Some(b) = self.source.as_bytes().get(self.at) {
+            if b.is_ascii_alphanumeric()
+                || *b == b'_'
+                || (*b == b'-' && !self.rest().starts_with("->"))
+            {
+                self.at += 1;
+            } else {
+                break;
+            }
+        }
+        Ok(&self.source[start..self.at])
+    }
+
+    fn string(&mut self) -> Result<String, Error> {
+        self.trivia();
+        if self.take("\"\"\"") {
+            let text = self.rest();
+            let end = text
+                .find("\"\"\"")
+                .ok_or_else(|| self.error("unterminated block string"))?;
+            self.at += end + 3;
+            return Ok(block(&text[..end]));
+        }
+        let mut reader = serde_json::Deserializer::from_str(self.rest()).into_iter::<String>();
+        let text = reader
+            .next()
+            .ok_or_else(|| self.error("expected a string"))?
+            .map_err(|e| self.error(e.to_string()))?;
+        self.at += reader.byte_offset();
+        Ok(text)
+    }
+
+    fn key(&mut self) -> Result<String, Error> {
+        self.trivia();
+        if self.rest().starts_with('"') {
+            self.string()
+        } else {
+            self.identifier().map(str::to_owned)
+        }
+    }
+
+    fn document(&mut self) -> Result<Value, Error> {
+        let s = self.schema;
+        self.take("\u{feff}");
+        let ty = self.identifier()?;
+        if ty != s.name {
+            return Err(Error::new(
+                self.at - ty.len()..self.at,
+                format!("expected graph type '{}'", s.name),
+            ));
+        }
+        self.expect("{")?;
+        let mut root = Object::new();
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+        while !self.take("}") {
+            let start = self.at;
+            let name = self.identifier()?;
+            let mut name_span = start..self.at;
+            self.trivia();
+            let explicit = name == "node"
+                && self
+                    .rest()
+                    .starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_');
+            let name = if explicit {
+                let pos = self.at;
+                let id = self.identifier()?;
+                name_span = pos..self.at;
+                id
+            } else {
+                name
+            };
+            if explicit {
+                self.expect(":")?;
+            }
+            if !explicit && !self.take(":") {
+                self.connections(name, name_span, &mut edges)?;
+            } else if !explicit && name == "entry" && s.entry.is_some() {
+                let key = s.entry.unwrap_or("entry");
+                self.trivia();
+                let pos = self.at;
+                let id = self.identifier()?;
+                self.spans.insert(key.to_owned(), pos..self.at);
+                insert(&mut root, key, id.into(), name_span)?;
+            } else {
+                self.trivia();
+                if explicit || self.rest().starts_with(|ch: char| ch.is_ascii_uppercase()) {
+                    let pos = self.at;
+                    let kind = self.identifier()?;
+                    let kind = s.kinds.iter().find(|k| k.name == kind).ok_or_else(|| {
+                        Error::new(pos..self.at, format!("unknown node kind '{kind}'"))
+                    })?;
+                    let node = self.node(name, name_span, *kind, nodes.len())?;
+                    nodes.push(node);
+                } else {
+                    if name == s.nodes || name == s.edges || Some(name) == s.entry {
+                        return Err(Error::new(
+                            name_span,
+                            format!("reserved graph field '{name}'"),
+                        ));
+                    }
+                    let data = self.value(name, 0)?;
+                    insert(&mut root, name, data, name_span)?;
+                }
+            }
+            self.take(",");
+        }
+        self.trivia();
+        if !self.rest().is_empty() {
+            return Err(self.error("unexpected text after graph"));
+        }
+        root.insert(s.nodes.into(), nodes.into());
+        root.insert(s.edges.into(), edges.into());
+        Ok(root.into())
+    }
+
+    fn node(
+        &mut self,
+        name: &str,
+        span: Range<usize>,
+        kind: Kind,
+        i: usize,
+    ) -> Result<Value, Error> {
+        let s = self.schema;
+        let path = format!("{}[{i}]", s.nodes);
+        self.spans.insert(format!("{path}.{}", s.id), span.clone());
+        let action = s
+            .action
+            .map_or_else(|| path.clone(), |a| format!("{path}.{a}"));
+        let field = format!("{action}.{}", kind.field);
+        let mut record = Object::new();
+        let payload = if kind.unit {
+            Value::String(kind.field.into())
+        } else {
+            let value = if self.take("(") {
+                let data = self.value(&field, 0)?;
+                self.expect(")")?;
+                data
+            } else {
+                let pos = self.at;
+                let data = self.object(&field, 0)?;
+                self.spans.insert(field, pos..self.at);
+                Value::Object(data)
+            };
+            Value::Object(Map::from_iter([(kind.field.to_owned(), value)]))
+        };
+        if let Some(key) = s.action {
+            record.insert(key.to_owned(), payload);
+        } else if let Value::Object(fields) = payload {
+            record = fields;
+        } else {
+            return Err(Error::new(
+                span,
+                "a unit variant requires a named kind field",
+            ));
+        }
+        record.insert(s.id.to_owned(), name.into());
+        let mark = self.at;
+        self.trivia();
+        if self.rest().starts_with("with") && self.identifier()? == "with" && self.take("{") {
+            self.at -= 1;
+            let props = self.object(&path, 0)?;
+            for (key, value) in props {
+                if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) {
+                    return Err(Error::new(
+                        mark..self.at,
+                        "node metadata cannot change its kind",
+                    ));
+                }
+                insert(&mut record, &key, value, mark..self.at)?;
+            }
+        } else {
+            self.at = mark;
+        }
+        self.spans.insert(path, span.start..self.at);
+        Ok(record.into())
+    }
+
+    fn connections(
+        &mut self,
+        mut source: &'s str,
+        mut span: Range<usize>,
+        edges: &mut Vec<Value>,
+    ) -> Result<(), Error> {
+        let s = self.schema;
+        loop {
+            let port = if self.take(".") {
+                self.trivia();
+                let start = self.at;
+                let name = self.identifier()?;
+                let kind =
+                    s.ports.iter().find(|p| p.name == name).ok_or_else(|| {
+                        Error::new(start..self.at, format!("unknown port '{name}'"))
+                    })?;
+                Some((kind.field, start..self.at))
+            } else {
+                None
+            };
+            self.expect("->")?;
+            self.trivia();
+            let target_start = self.at;
+            let target = self.identifier()?;
+            let target_span = target_start..self.at;
+            let path = format!("{}[{}]", s.edges, edges.len());
+            let mut props = if self.take("{") {
+                self.at -= 1;
+                self.object(&path, 0)?
+            } else {
+                Object::new()
+            };
+            if let (Some(key), Some((field, pos))) = (s.port, port) {
+                insert(&mut props, key, field.into(), pos.clone())?;
+                self.spans.insert(format!("{path}.{key}"), pos);
+            }
+            insert(&mut props, s.from, source.into(), span.clone())?;
+            insert(&mut props, s.to, target.into(), target_span.clone())?;
+            self.spans
+                .insert(format!("{path}.{}", s.from), span.clone());
+            self.spans
+                .insert(format!("{path}.{}", s.to), target_span.clone());
+            self.spans.insert(path, span.start..self.at);
+            edges.push(Value::Object(props));
+            self.trivia();
+            if !self.rest().starts_with("->") && !self.rest().starts_with('.') {
+                return Ok(());
+            }
+            source = target;
+            span = target_span;
+        }
+    }
+
+    fn object(&mut self, path: &str, depth: usize) -> Result<Object, Error> {
+        self.expect("{")?;
+        let mut map = Object::new();
+        while !self.take("}") {
+            let start = self.at;
+            let key = self.key()?;
+            let end = self.at;
+            self.expect(":")?;
+            let val = self.value(&format!("{path}.{key}"), depth + 1)?;
+            insert(&mut map, &key, val, start..end)?;
+            self.take(",");
+        }
+        Ok(map)
+    }
+
+    fn value(&mut self, path: &str, depth: usize) -> Result<Value, Error> {
+        if depth > 64 {
+            return Err(self.error("data nested more than 64 levels"));
+        }
+        self.trivia();
+        let start = self.at;
+        let data = match self.rest().as_bytes().first() {
+            Some(b'{') => Value::Object(self.object(path, depth)?),
+            Some(b'[') => {
+                self.at += 1;
+                let mut output = Vec::new();
+                while !self.take("]") {
+                    output.push(self.value(&format!("{path}[{}]", output.len()), depth + 1)?);
+                    if !self.take(",") && !self.rest().starts_with(']') {
+                        return Err(self.error("expected ',' between list elements"));
+                    }
+                }
+                Value::Array(output)
+            }
+            Some(b'"') => Value::String(self.string()?),
+            Some(b'-' | b'0'..=b'9') => {
+                let end = self
+                    .rest()
+                    .find(|ch: char| !matches!(ch, '0'..='9' | '-' | '+' | '.' | 'e' | 'E'))
+                    .unwrap_or(self.rest().len());
+                let number = serde_json::from_str(&self.rest()[..end])
+                    .map_err(|_| self.error("invalid number"))?;
+                self.at += end;
+                number
+            }
+            _ if self.take("true") => Value::Bool(true),
+            _ if self.take("false") => Value::Bool(false),
+            _ if self.take("null") => Value::Null,
+            _ => {
+                return Err(
+                    self.error("expected a quoted string, number, boolean, null, list or record")
+                );
+            }
+        };
+        self.spans.insert(path.to_owned(), start..self.at);
+        Ok(data)
+    }
+}
+
+fn insert(map: &mut Object, key: &str, value: Value, span: Range<usize>) -> Result<(), Error> {
+    if map.insert(key.into(), value).is_some() {
+        return Err(Error::new(span, format!("duplicate field '{key}'")));
+    }
+    Ok(())
+}
+
+fn block(text: &str) -> String {
+    let Some(body) = text
+        .strip_prefix("\r\n")
+        .or_else(|| text.strip_prefix('\n'))
+    else {
+        return text.into();
+    };
+    let Some((lines, indent)) = body.rsplit_once('\n') else {
+        return body.into();
+    };
+    if !indent.trim().is_empty() {
+        return body.into();
+    }
+    lines
+        .split('\n')
+        .map(|line| line.strip_prefix(indent).unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
