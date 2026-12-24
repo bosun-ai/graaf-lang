@@ -5,8 +5,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Deserialize, Serialize, PartialEq, GraphSchema, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[graaf(name = "Pipeline", require(reachable, acyclic, unique_edges))]
+#[graaf(header(title), parameters(params), footer(layout))]
 struct Build {
     title: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    params: std::collections::BTreeMap<String, Parameter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layout: Option<String>,
     #[graaf(entry)]
     first: String,
     #[graaf(nodes)]
@@ -209,6 +214,91 @@ fn an_entry_named_entry_is_unambiguous_with_explicit_node_syntax() {
     let graph = graaf::from_str::<Build>(&source).unwrap();
     assert_eq!(graph.graph().first, "entry");
     let text = graaf::to_string(graph.graph()).unwrap();
+    assert_eq!(
+        graaf::from_str::<Build>(&text).unwrap().graph(),
+        graph.graph()
+    );
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Parameter {
+    #[serde(rename = "type")]
+    ty: DataType,
+    required: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq, JsonSchema)]
+enum DataType {
+    Count,
+    Path,
+}
+
+#[test]
+fn parameter_declarations_remain_typed_and_presentation_stays_below_the_flow() {
+    let source = PIPELINE.replace(
+        "entry:",
+        r#"
+        layout: "left-to-right"
+        params {
+            dest: Path
+            workers: Count = 2 with { description: "Parallel jobs" }
+            log: Path?
+        }
+        entry:"#,
+    );
+    let checked = graaf::from_str::<Build>(&source).unwrap();
+    let params = &checked.graph().params;
+    assert!(params["dest"].required);
+    assert!(!params["log"].required);
+    assert!(!params["workers"].required);
+    assert_eq!(params["workers"].default, Some(2.into()));
+    let text = graaf::to_string(checked.graph()).unwrap();
+    assert!(text.starts_with("Pipeline {\n    title:"));
+    assert!(text.contains("workers: Count = 2 with { description: \"Parallel jobs\" }"));
+    assert!(text.contains("log: Path?"));
+    assert!(text.ends_with("    layout: \"left-to-right\"\n}\n"));
+    assert_eq!(
+        graaf::from_str::<Build>(&text).unwrap().graph(),
+        checked.graph()
+    );
+    for typo in [
+        "w: BadType",
+        "x: Count x: Path",
+        "x: Path with { required: false }",
+        "x: Count? = 0",
+        "x: Path with { default: 42 }",
+    ] {
+        let invalid = source.replace("log: Path?", typo);
+        assert!(graaf::from_str::<Build>(&invalid).is_err(), "{typo}");
+    }
+}
+
+#[test]
+fn a_required_parameter_with_a_default_keeps_the_full_record_form() {
+    let source = PIPELINE.replace(
+        "entry:",
+        r#"params: { x: { type: "Count", required: true, default: 3 } } entry:"#,
+    );
+    let checked = graaf::from_str::<Build>(&source).unwrap();
+    let printed = graaf::to_string(checked.graph()).unwrap();
+    assert!(printed.contains("params: {"));
+    assert_eq!(
+        graaf::from_str::<Build>(&printed).unwrap().graph(),
+        checked.graph()
+    );
+}
+
+#[test]
+fn long_lists_break_at_element_boundaries() {
+    let source = PIPELINE.replace("Grace", &"Grace".repeat(30));
+    let graph = graaf::from_str::<Build>(&source).unwrap();
+    let text = graaf::to_string(graph.graph()).unwrap();
+    assert!(text.contains("reviewers: [\n"));
     assert_eq!(
         graaf::from_str::<Build>(&text).unwrap().graph(),
         graph.graph()

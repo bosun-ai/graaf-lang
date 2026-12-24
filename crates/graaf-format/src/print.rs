@@ -22,13 +22,18 @@ pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error>
         .map(|key| take_id(&mut root, key))
         .transpose()?;
     let mut text = format!("{} {{\n", schema.name);
-    for (field, value) in ordered(&root) {
-        if !identifier(field) || (field == "entry" && entry.is_some()) {
-            return Err(Error::new(0..0, format!("invalid graph field '{field}'")));
+    for &field in schema.header {
+        if let Some(value) = root.remove(field) {
+            graph_field(&mut text, field, value, schema)?;
         }
-        let _ = write!(text, "    {field}: ");
-        data(&mut text, value, 1);
-        text.push('\n');
+    }
+    let footer: Vec<_> = schema
+        .footer
+        .iter()
+        .filter_map(|&f| root.remove(f).map(|v| (f, v)))
+        .collect();
+    for (field, value) in sorted(root) {
+        graph_field(&mut text, &field, value, schema)?;
     }
     if let Some(id) = entry {
         let _ = writeln!(text, "    entry: {id}");
@@ -41,8 +46,78 @@ pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error>
         write_edges(&mut text, edges, schema)?;
         text.push('\n');
     }
+    if !footer.is_empty() {
+        text.push('\n');
+        for (field, value) in footer {
+            graph_field(&mut text, field, value, schema)?;
+        }
+    }
     text.push_str("}\n");
     Ok(text)
+}
+
+fn sorted(map: Object) -> Vec<(String, Value)> {
+    let mut pairs: Vec<_> = map.into_iter().collect();
+    pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    pairs
+}
+
+fn graph_field(text: &mut String, field: &str, value: Value, schema: &Schema) -> Result<(), Error> {
+    if !identifier(field) || (field == "entry" && schema.entry.is_some()) {
+        return Err(Error::new(0..0, format!("invalid graph field '{field}'")));
+    }
+    let _ = write!(text, "    {field}");
+    if schema.parameters.contains(&field)
+        && value
+            .as_object()
+            .is_some_and(|group| group.values().all(is_parameter))
+    {
+        text.push_str(" {\n");
+        for (name, value) in sorted(object(value)?) {
+            let mut parameter = object(value)?;
+            text.push_str("        ");
+            key(text, &name);
+            let ty = take_id(&mut parameter, "type")?;
+            let _ = write!(text, ": {ty}");
+            let required = parameter.remove("required") == Some(Value::Bool(true));
+            if let Some(default) = parameter.remove("default") {
+                text.push_str(" = ");
+                data(text, &default, 2);
+            } else if !required {
+                text.push('?');
+            }
+            if !parameter.is_empty() {
+                text.push_str(" with ");
+                data(text, &Value::Object(parameter), 2);
+            }
+            text.push('\n');
+        }
+        text.push_str("    }");
+    } else {
+        text.push_str(": ");
+        data(text, &value, 1);
+    }
+    text.push('\n');
+    Ok(())
+}
+
+fn is_parameter(value: &Value) -> bool {
+    value
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(identifier)
+        && value
+            .get("required")
+            .and_then(Value::as_bool)
+            .is_some_and(|required| !required || value.get("default").is_none())
+}
+
+fn key(text: &mut String, field: &str) {
+    if identifier(field) {
+        text.push_str(field);
+    } else {
+        let _ = write!(text, "{}", Value::String(field.to_owned()));
+    }
 }
 
 fn object(value: Value) -> Result<Object, Error> {
@@ -203,11 +278,7 @@ fn data(text: &mut String, value: &Value, depth: usize) {
                 } else {
                     let _ = write!(text, "\n{pad}    ");
                 }
-                if identifier(field) {
-                    text.push_str(field);
-                } else {
-                    let _ = write!(text, "{}", Value::String(field.clone()));
-                }
+                key(text, field);
                 text.push_str(": ");
                 data(text, v, depth + 1);
             }
@@ -219,12 +290,34 @@ fn data(text: &mut String, value: &Value, depth: usize) {
             text.push('}');
         }
         Value::Array(values) => {
+            let wrap = values.len() > 5
+                || values.iter().any(|v| {
+                    v.is_array()
+                        || v.is_object()
+                        || v.as_str().is_some_and(|s| s.contains('\n') || s.len() > 40)
+                })
+                || values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::len)
+                    .sum::<usize>()
+                    > 60;
             text.push('[');
             for (i, element) in values.iter().enumerate() {
                 if i > 0 {
-                    text.push_str(", ");
+                    text.push(',');
+                }
+                if wrap {
+                    text.push('\n');
+                    text.push_str(&"    ".repeat(depth + 1));
+                } else if i > 0 {
+                    text.push(' ');
                 }
                 data(text, element, depth + 1);
+            }
+            if wrap {
+                text.push('\n');
+                text.push_str(&"    ".repeat(depth));
             }
             text.push(']');
         }

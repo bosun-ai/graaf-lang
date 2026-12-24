@@ -146,7 +146,10 @@ impl<'s> Parser<'s> {
             if explicit {
                 self.expect(":")?;
             }
-            if !explicit && !self.take(":") {
+            if !explicit && s.parameters.contains(&name) && self.rest().starts_with('{') {
+                let parameters = self.parameters(name)?;
+                insert(&mut root, name, parameters, name_span)?;
+            } else if !explicit && !self.take(":") {
                 self.connections(name, name_span, &mut edges)?;
             } else if !explicit && name == "entry" && s.entry.is_some() {
                 let key = s.entry.unwrap_or("entry");
@@ -229,24 +232,70 @@ impl<'s> Parser<'s> {
         }
         record.insert(s.id.to_owned(), name.into());
         let mark = self.at;
-        self.trivia();
-        if self.rest().starts_with("with") && self.identifier()? == "with" && self.take("{") {
-            self.at -= 1;
-            let props = self.object(&path, 0)?;
-            for (key, value) in props {
-                if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) {
-                    return Err(Error::new(
-                        mark..self.at,
-                        "node metadata cannot change its kind",
-                    ));
-                }
-                insert(&mut record, &key, value, mark..self.at)?;
+        for (key, value) in self.metadata(&path)? {
+            if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) {
+                return Err(Error::new(
+                    mark..self.at,
+                    "node metadata cannot change its kind",
+                ));
             }
-        } else {
-            self.at = mark;
+            insert(&mut record, &key, value, mark..self.at)?;
         }
         self.spans.insert(path, span.start..self.at);
         Ok(record.into())
+    }
+
+    fn metadata(&mut self, path: &str) -> Result<Object, Error> {
+        let mark = self.at;
+        self.trivia();
+        if self.rest().starts_with("with") && self.identifier()? == "with" {
+            self.trivia();
+            if self.rest().starts_with('{') {
+                return self.object(path, 0);
+            }
+        }
+        self.at = mark;
+        Ok(Object::new())
+    }
+
+    fn parameters(&mut self, group: &str) -> Result<Value, Error> {
+        let start = self.at;
+        self.expect("{")?;
+        let mut params = Object::new();
+        while !self.take("}") {
+            let at = self.at;
+            let name = self.key()?;
+            let path = format!("{group}.{name}");
+            let key = at..self.at;
+            self.expect(":")?;
+            self.trivia();
+            let ty_at = self.at;
+            let ty = self.identifier()?;
+            self.spans.insert(format!("{path}.type"), ty_at..self.at);
+            let optional = self.take("?");
+            let mut parameter = Object::new();
+            if !optional && self.take("=") {
+                let value = self.value(&format!("{path}.default"), 0)?;
+                parameter.insert("default".into(), value);
+            }
+            let required = !optional && !parameter.contains_key("default");
+            parameter.insert("type".into(), ty.into());
+            parameter.insert("required".into(), required.into());
+            for (field, value) in self.metadata(&path)? {
+                if matches!(field.as_str(), "type" | "required" | "default") {
+                    return Err(Error::new(
+                        at..self.at,
+                        format!("'{field}' belongs in the parameter declaration"),
+                    ));
+                }
+                parameter.insert(field, value);
+            }
+            self.spans.insert(path, at..self.at);
+            insert(&mut params, &name, parameter.into(), key)?;
+            self.take(",");
+        }
+        self.spans.insert(group.into(), start..self.at);
+        Ok(params.into())
     }
 
     fn connections(

@@ -201,6 +201,9 @@ fn edge(c: &Container) -> Result<Tokens> {
 }
 
 fn graph(c: &Container) -> Result<Tokens> {
+    let mut header = Vec::new();
+    let mut footer = Vec::new();
+    let mut parameters = Vec::new();
     let mut name = c.ident.to_string();
     let mut reachable = false;
     let mut acyclic = false;
@@ -217,7 +220,20 @@ fn graph(c: &Container) -> Result<Tokens> {
                 return Ok(());
             }
             if !meta.path.is_ident("require") {
-                return Err(meta.error("expected name or require"));
+                let fields = match meta.path.require_ident()?.to_string().as_str() {
+                    "header" => &mut header,
+                    "footer" => &mut footer,
+                    "parameters" => &mut parameters,
+                    _ => return Err(meta.error("unknown graph option")),
+                };
+                return meta.parse_nested_meta(|item| {
+                    let field = item.path.require_ident()?.to_string();
+                    if fields.contains(&field) {
+                        return Err(item.error("duplicate graph field"));
+                    }
+                    fields.push(field);
+                    Ok(())
+                });
             }
             meta.parse_nested_meta(|rule| {
                 match rule.path.require_ident()?.to_string().as_str() {
@@ -229,6 +245,9 @@ fn graph(c: &Container) -> Result<Tokens> {
                 Ok(())
             })
         })?;
+    }
+    if header.iter().any(|key| footer.contains(key)) {
+        return Err(Error::new_spanned(&c.ident, "header and footer overlap"));
     }
     let fields = Roles::new(c, &["entry", "nodes", "edges"])?;
     let nodes = fields.require("nodes")?;
@@ -266,6 +285,7 @@ fn graph(c: &Container) -> Result<Tokens> {
             type Node = #node;
             type Edge = <#edge_ty as IntoIterator>::Item;
             const SCHEMA: ::graaf::Schema = ::graaf::Schema {
+                header: &[#(#header),*], footer: &[#(#footer),*], parameters: &[#(#parameters),*],
                 name: #name, entry: #entry_key, nodes: #node_key, edges: #edge_key,
                 id: <Self::Node as ::graaf::Node>::ID,
                 action: <Self::Node as ::graaf::Node>::ACTION,

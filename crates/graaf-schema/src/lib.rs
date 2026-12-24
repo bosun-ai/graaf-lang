@@ -66,6 +66,12 @@ pub struct Schema {
     pub port: Option<&'static str>,
     pub ports: &'static [Kind],
     pub rules: Rules,
+    /// Graph fields to print first, in the requested order.
+    pub header: &'static [&'static str],
+    /// Graph fields to print after the connections.
+    pub footer: &'static [&'static str],
+    /// Maps supporting the compact typed parameter syntax.
+    pub parameters: &'static [&'static str],
 }
 
 /// The typed view used for checking. Implementations must preserve order and
