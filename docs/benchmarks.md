@@ -27,6 +27,12 @@ cargo bench -p graaf-benchmarks --bench parsers --locked -- chain-10000 --baseli
 
 The [comparison crate](../crates/graaf-benchmarks) compiles the [production parser](../crates/graaf-format/src/parser.rs) and private document types directly. This keeps the production API small. The [Pest grammar](../crates/graaf-benchmarks/src/graaf.pest) and [adapter](../crates/graaf-benchmarks/src/peg.rs) are experimental. The [tests](../crates/graaf-benchmarks/src/tests.rs) compare typed graphs and outgoing routes and cover malformed input, unknown names, parameters, quoted data and a bypass of a required result. The comparison covers successful reads on these inputs. It does not establish equivalence for every possible document, failure diagnostics or editor completions.
 
+### Add a workload
+
+Add another release-shaped input in [workloads.rs](../crates/graaf-benchmarks/src/workloads.rs). The correctness test, Criterion groups and heap profile all use that list. For a different host schema, follow the [benchmark](../crates/graaf-benchmarks/benches/parsers.rs) and pass your own graph type to `Reader::parse` and `Reader::checked`. Keep the comparison with the public reader outside the loop.
+
+When testing inside a host application, keep its existing lockfile and check which versions Cargo selected. This workspace locks Pest 2.9.5. The comparison crate also works with Pest 2.8.6. A host that already uses Pest for other features can run the experiment with its own version.
+
 ## Local measurements
 
 Apple M3 Max, macOS 26.3.1, Rust 1.99.0 for `aarch64-apple-darwin`, Cargo bench profile, Criterion 0.8.2 and Pest 2.9.5. Each row uses the median of 100 samples after a three-second warm-up with a five-second measurement target. The machine was also running desktop applications. Timings are local observations. CI checks the workloads without enforcing timing thresholds.
