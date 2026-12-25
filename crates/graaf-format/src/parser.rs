@@ -326,7 +326,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         };
         let requirement = self.requirement(&path, prior)?;
         let mark = self.at;
-        let mut fields = self.metadata(&path)?;
+        let fields = self.metadata(&path)?;
         for key in fields.keys() {
             if Some(key.as_str()) == s.requires {
                 return Err(
@@ -347,23 +347,17 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 );
             }
         }
-        if let Some((key, value)) = requirement {
-            fields.insert(key.into(), value);
-        }
         self.record(path, span.start..self.at);
         Ok(Node {
             id: name,
             kind,
             payload,
-            fields,
+            requirement,
+            metadata: (!fields.is_empty()).then(|| Box::new(fields)),
         })
     }
 
-    fn requirement(
-        &mut self,
-        node: &str,
-        prior: &[Node<'s>],
-    ) -> Result<Option<(&'static str, Value)>, Error> {
+    fn requirement(&mut self, node: &str, prior: &[Node<'s>]) -> Result<Option<Box<str>>, Error> {
         let mark = self.at;
         self.trivia();
         if !self.rest().starts_with("requires") || self.identifier()? != "requires" {
@@ -392,10 +386,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         self.expect(".").map_err(|e| e.at(&path))?;
         let (port, _) = self.port(Expected::Outcome).map_err(|e| e.at(&path))?;
         self.record(path, start..self.at);
-        Ok(Some((
-            key,
-            Value::String(format!("{producer}.{}", port.name)),
-        )))
+        Ok(Some(format!("{producer}.{}", port.name).into_boxed_str()))
     }
 
     fn port(&mut self, expected: Expected<'s>) -> Result<(&'static Kind, Range<usize>), Error> {

@@ -23,7 +23,9 @@ pub(super) struct Node<'s> {
     pub id: &'s str,
     pub kind: &'static Kind,
     pub payload: Option<Value>,
-    pub fields: Object,
+    // A requirement is a scalar. A node with no other metadata needs no map.
+    pub requirement: Option<Box<str>>,
+    pub metadata: Option<Box<Object>>,
 }
 
 pub(super) struct Edge<'s> {
@@ -75,7 +77,12 @@ impl<'s> Node<'s> {
             (schema.id.into(), Field::Text(self.id)),
             (schema.action.unwrap_or(tag).into(), action),
         ];
-        keys.into_iter().chain(data(self.fields))
+        let requirement = schema
+            .requires
+            .zip(self.requirement)
+            .map(|(key, value)| (key.into(), Field::Data(Value::String(value.into_string()))));
+        let metadata = self.metadata.map_or_else(Object::new, |fields| *fields);
+        keys.into_iter().chain(requirement).chain(data(metadata))
     }
 }
 
