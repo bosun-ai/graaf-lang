@@ -1,8 +1,67 @@
 # Graaf
 
-Graaf is a text format for typed directed graphs. Define the graph once in Rust, derive its schema and load documents as `Checked<YourType>`. The type decides which connections are valid and which properties must hold.
+## Why Graaf?
+
+A release should only reach `publish` after a passing review. It’s easy to check the arrow from `review`. It’s harder to notice a new path through `explain` that bypasses the check.
+
+```graaf
+Release {
+    entry: review
+    review: Check
+    publish: Run("ship") requires review.pass
+    explain: Run("explain")
+
+    review.pass -> publish
+    review.fail -> explain
+}
+```
+
+`review.pass -> publish` adds a route. `requires review.pass` checks **every** route to `publish`. Add `explain -> publish` and the read fails with a counterexample.
 
 ```text
+release.graaf: steps[1].needs: publish requires review.pass
+  review.fail -> explain -> publish
+```
+
+Graaf is a text format for typed directed graphs. The host defines the vocabulary and rules once. The reader resolves names, decodes payloads and checks the graph before returning it. A Rust caller gets `Checked<G>`, with ordered adjacency and access to the original typed data. Nothing in the document executes.
+
+[Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
+
+## Try it
+
+With a checkout and a recent stable Rust toolchain, run the [complete release example](examples/release/schema.rs). It adds a build step. The first command succeeds. The second introduces a bypass and exits with an error.
+
+```sh
+cargo run --example release
+cargo run --example release -- --bypass
+```
+
+The example gives `review` a default `pass` result, so `review -> build` means `review.pass -> build`. A failed retry clears an earlier pass. The [outcome guide](docs/contracts.md) explains how to model retries, fallbacks and host policy.
+
+### Use the Rust crate
+
+The Cargo package is `graaf-lang`. The library and derive path stay `graaf`. While the repository is private, use SSH access and commit your application's lockfile to pin the revision.
+
+```sh
+cargo add graaf-lang --git ssh://git@github.com/bosun-ai/graaf-lang.git
+cargo add serde --features derive
+```
+
+### Use another language
+
+| Runtime | Package | Start here |
+| --- | --- | --- |
+| Python | `graaf-lang` • import `graaf_lang` | [`PyO3` and typed dictionaries](docs/bindings.md#python) |
+| TypeScript | `graaf-lang` | [Node and browsers](docs/bindings.md#typescript) |
+| Go | `github.com/bosun-ai/graaf-lang/bindings/go` | [Embedded WASI module](docs/bindings.md#go) |
+
+These packages use the Rust reader with the [`Graph` and `Dag` schemas](docs/bindings.md#the-shipped-graphs). The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
+
+## A network with cycles
+
+A transit network can have cycles and still require that every station is reachable from Central.
+
+```graaf
 Metro {
     entry: central
 
@@ -16,25 +75,7 @@ Metro {
 }
 ```
 
-This network has a cycle. Every station is reachable from Central. A build pipeline can use the same syntax and also require acyclicity.
-
-## Try it
-
-With a checkout and a recent stable Rust toolchain, run the metro example. It reads a document, checks it, traverses its connections and verifies a reachability witness against the original data. Pass `--schema` to print the combined JSON Schema.
-
-```sh
-cargo run --example metro
-cargo run --example metro -- --schema
-cargo run --example metro -- examples/metro.graaf
-cargo test --workspace --all-features --locked
-```
-
-For another Rust project with read access to this private repository, add the façade crate under its default name. Commit the application's lockfile to pin the revision. The crates have publishing disabled.
-
-```sh
-cargo add graaf --git ssh://git@github.com/bosun-ai/graaf-lang.git
-cargo add serde --features derive
-```
+Run `cargo run --example metro` to check and traverse this graph. Add `-- --schema` to print its JSON Schema or `-- examples/metro.graaf` to load a file.
 
 ## Define a graph
 
@@ -94,30 +135,7 @@ assert_eq!(reopened.graph().start, "central");
 
 Change `harbor` on the last line to `harbour` and the read fails at the unknown ID. Change `minutes` to `-1` and the unsigned integer rejects it. Remove the route and the reachability requirement reports the isolated stop.
 
-## Require an outcome
-
-A step can state a condition on every arrival. In this example the release host gives each step a default `pass` result. The second arrow only runs on failure.
-
-```text
-Release {
-    entry: review
-    review: Check
-    publish: Run("ship") requires review.pass
-    explain: Run("explain")
-
-    review -> publish
-    review.fail -> explain
-}
-```
-
-Adding `explain -> publish` would let a failed review reach publication. The parser rejects the change and reports the failing route. The latest review counts, so a failed retry clears an earlier pass. The [full example](examples/release/schema.rs) adds a build step. Try the good graph and then the bypass.
-
-```sh
-cargo run --example release
-cargo run --example release -- --bypass
-```
-
-## Choose a boundary
+## Rust API
 
 | Need | API |
 | --- | --- |
@@ -145,6 +163,12 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 - [Parser benchmarks](docs/benchmarks.md) compare the handwritten reader and Pest on the same typed graphs, including peak and retained heap.
 - [Borrowing tests](tests/borrowing.rs) show how to read a network without copying identifiers.
 - [Pipeline tests](tests/pipeline.rs) show a second domain with flattened actions, metadata, optional inputs and failure routes.
+- [Bindings](docs/bindings.md) covers the standard graph types, custom Rust hosts and diagnostics.
+- [Releasing](docs/releases.md) describes the version, package checks and publication controls.
 - [Contributing](AGENTS.md) describes the test-first workflow and CI checks.
 
 Graaf is experimental. The text codec supports the JSON-compatible subset of Serde. Entry IDs, node IDs and edge endpoints can [borrow directly from the input](docs/schema.md#borrowing-identifiers). Other payloads use owned values. Formatting drops comments. A structural proof says nothing about whether an external command will run successfully.
+
+## License
+
+[MIT](./LICENSE) © 2026 Bosun.ai.

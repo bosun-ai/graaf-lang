@@ -1,0 +1,151 @@
+package graaf_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/bosun-ai/graaf-lang/bindings/go"
+)
+
+func engineFor(t *testing.T) *graaf.Engine {
+	t.Helper()
+	engine, err := graaf.New(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := engine.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	return engine
+}
+
+func fixture(t *testing.T, name string) []byte {
+	t.Helper()
+	contents, err := os.ReadFile("../fixtures/publish." + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contents
+}
+
+var options = graaf.Options{Schema: "Dag", Document: "graphs/release.graaf"}
+
+func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
+	engine := engineFor(t)
+	ctx := t.Context()
+	graph, err := engine.Parse(ctx, string(fixture(t, "graaf")), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if graph.Nodes[1].ID != "publish" || graph.Nodes[1].Requires != "review.pass" {
+		t.Fatal(graph)
+	}
+	var want graaf.Graph
+	if err := json.Unmarshal(fixture(t, "json"), &want); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := json.Marshal(graph); err != nil {
+		t.Fatal(err)
+	} else if expected, err := json.Marshal(want); err != nil || !bytes.Equal(got, expected) {
+		t.Fatalf("got %s, expected %s (%v)", got, expected, err)
+	}
+	printed, err := engine.Format(ctx, graph, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := engine.Parse(ctx, printed, options)
+	if err != nil || again.Nodes[1].ID != "publish" {
+		t.Fatal(err)
+	}
+	names, err := engine.Schemas(ctx)
+	if err != nil || strings.Join(names, ",") != "Graph,Dag" {
+		t.Fatal(err, names)
+	}
+	schema, err := engine.Schema(ctx, "Dag")
+	if err != nil || !schema.Rules.Acyclic {
+		t.Fatal(err, schema)
+	}
+	hint, err := engine.Expected(ctx, "Dag { entry: a a: Node b: Node requires a.", options)
+	if err != nil || hint.Kind != "outcome" {
+		t.Fatal(err, hint)
+	}
+	graph.Edges[1].To = "missing"
+	_, err = engine.Format(ctx, graph, options)
+	var failure *graaf.Error
+	if !errors.As(err, &failure) || failure.Path != "edges[1].to" || failure.Document != options.Document {
+		t.Fatal(err)
+	}
+}
+
+func TestCounterexampleSpansCountBytes(t *testing.T) {
+	engine := engineFor(t)
+	broken := strings.NewReplacer("Publish", "🚀", "-> explain", "-> explain -> publish").Replace(string(fixture(t, "graaf")))
+	_, err := engine.Parse(t.Context(), broken, options)
+	var failure *graaf.Error
+	if !errors.As(err, &failure) || failure.Document != options.Document || failure.Path != "nodes[1].requires" || !strings.Contains(err.Error(), "review.fail -> explain -> publish") {
+		t.Fatal(err)
+	}
+	if len(failure.Route) != 2 || broken[failure.Span[0]:failure.Span[1]] != "review.pass" || !strings.Contains(broken[failure.Route[0][0]:failure.Route[0][1]], "explain") {
+		t.Fatalf("%+v", failure)
+	}
+}
+
+func TestIsolatedCallsShareAnEngine(t *testing.T) {
+	engine := engineFor(t)
+	for i := range 8 {
+		t.Run(string(rune('a'+i)), func(t *testing.T) {
+			t.Parallel()
+			cycle := "Graph { entry: id id: Node id -> id }"
+			if _, err := engine.Parse(t.Context(), cycle, graaf.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := engine.Parse(t.Context(), cycle, options); err == nil {
+				t.Fatal("wrong schema accepted")
+			}
+			if _, err := engine.Parse(t.Context(), strings.Replace(cycle, "Graph", "Dag", 1), options); err == nil {
+				t.Fatal("cycle accepted")
+			}
+		})
+	}
+}
+
+func TestGraphsConstructedInGoUseAnEmptyEdgeListByDefault(t *testing.T) {
+	engine := engineFor(t)
+	ctx := t.Context()
+	graph := graaf.Graph{Entry: "a", Nodes: []graaf.Node{{ID: "a"}}}
+	source, err := engine.Format(ctx, graph, graaf.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := engine.Parse(ctx, source, graaf.Options{})
+	if err != nil || len(read.Edges) != 0 || read.Nodes[0].ID != "a" {
+		t.Fatal(err, read)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := engine.Parse(ctx, source, graaf.Options{}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestRawDataPreservesJSONNumbersAndNull(t *testing.T) {
+	engine := engineFor(t)
+	ctx := t.Context()
+	graph, err := engine.Parse(ctx, "Graph { entry: a a: Data(18446744073709551615) b: Data(null) a -> b }", graaf.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(graph.Nodes[0].Kind.Data) != "18446744073709551615" || string(graph.Nodes[1].Kind.Data) != "null" {
+		t.Fatal(graph)
+	}
+	if _, err := engine.Format(ctx, graph, graaf.Options{}); err != nil {
+		t.Fatal(err)
+	}
+}

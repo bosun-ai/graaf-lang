@@ -1,0 +1,14 @@
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+
+function cargo(...args) {
+    return execFileSync("cargo", [...args, "--locked"], {encoding:"utf8"});
+}
+
+const {target_directory} = JSON.parse(cargo("metadata", "--no-deps", "--format-version=1"));
+const target = "wasm32-unknown-unknown";
+cargo("build", "--release", "--lib", "-p", "graaf-packages", "--target", target, "--features", "typescript");
+execFileSync("wasm-bindgen", [
+    join(target_directory, target, "release", "graaf_packages.wasm"),
+    "--target", "web", "--out-name", "native", "--out-dir", "dist",
+], {stdio:"inherit"});

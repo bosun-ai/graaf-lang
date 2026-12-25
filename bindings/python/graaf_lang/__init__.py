@@ -1,0 +1,161 @@
+"""Parse and format checked Graaf graphs. Spans use UTF-8 byte offsets."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Literal, TypeAlias, TypedDict, cast
+
+from ._native import request as _request
+
+__all__ = [
+    "Data", "Edge", "GraafError", "Graph", "Hint", "Json", "Node", "Rules", "Schema", "Span", "Variant",
+    "dumps", "expected", "load", "loads", "schema", "schemas",
+]
+
+Span: TypeAlias = tuple[int, int]
+Json: TypeAlias = "str | bool | int | float | None | list[Json] | dict[str, Json]"
+
+
+class Data(TypedDict):
+    Data: Json
+
+
+class _Metadata(TypedDict, total=False):
+    label: str
+    meta: dict[str, Json]
+
+
+class _Node(_Metadata, total=False):
+    requires: str
+
+
+class Node(_Node):
+    id: str
+    kind: Literal["Node"] | Data
+
+
+_Endpoints = TypedDict("_Endpoints", {"from": str, "to": str})
+
+
+class Edge(_Endpoints, _Metadata, total=False):
+    on: Literal["pass", "fail", "fallback"]
+
+
+class _Graph(TypedDict, total=False):
+    meta: dict[str, Json]
+
+
+class Graph(_Graph):
+    entry: str
+    nodes: list[Node]
+    edges: list[Edge]
+
+
+class Rules(TypedDict):
+    reachable: bool
+    acyclic: bool
+    unique_edges: bool
+    edge_rule: str | None
+
+
+class _Variant(TypedDict, total=False):
+    route_only: bool
+
+
+class Variant(_Variant):
+    name: str
+    field: str
+    unit: bool
+
+
+class Schema(_Endpoints):
+    name: str
+    rules: Rules
+    entry: str
+    nodes: str
+    edges: str
+    id: str
+    action: str
+    kinds: list[Variant]
+    ports: list[Variant]
+    port: str
+    requires: str
+    default_port: str
+    header: list[str]
+    footer: list[str]
+    parameters: list[str]
+
+
+class _Producers(TypedDict, total=False):
+    nodes: list[str]
+
+
+class Hint(_Producers):
+    kind: Literal["nodeKind", "outcome", "port", "parameterType", "requirement"]
+
+
+class GraafError(ValueError):
+    """The failing document, field, optional span and counterexample route."""
+
+    def __init__(
+        self,
+        document: str,
+        path: str,
+        message: str,
+        span: Span | None = None,
+        route: tuple[Span, ...] = (),
+    ):
+        super().__init__(f"{document}: {path}: {message}")
+        self.document = document
+        self.path = path
+        self.span = (span[0], span[1]) if span is not None else None
+        self.route = tuple((start, end) for start, end in route)
+
+
+def _call(op: str, schema: str, document: str = "<memory>", **arguments: object) -> Any:
+    try:
+        body = json.dumps(
+            dict(op=op, schema=schema, document=document, **arguments),
+            allow_nan=False, ensure_ascii=False, separators=(",", ":"),
+        )
+        result = json.loads(_request(body))
+    except (ValueError, TypeError, RecursionError) as error:
+        raise GraafError(document, "$", str(error)) from error
+    if "error" in result:
+        raise GraafError(**result["error"])
+    return result["ok"]
+
+
+def loads(source: str, *, schema: str = "Graph", document: str = "<memory>") -> Graph:
+    """Parse source under the schema selected by the caller."""
+    return cast(Graph, _call("parse", schema, document, source=source))
+
+
+def load(path: str | Path, *, schema: str = "Graph") -> Graph:
+    """Read UTF-8 bytes directly so offsets also work with CRLF files."""
+    try:
+        source = Path(path).read_bytes().decode("utf-8")
+    except (OSError, UnicodeError) as error:
+        raise GraafError(str(path), "$", str(error)) from error
+    return loads(source, schema=schema, document=str(path))
+
+
+def dumps(graph: Graph, *, schema: str = "Graph", document: str = "<memory>") -> str:
+    """Check graph data, including any edits, before writing Graaf text."""
+    return cast(str, _call("format", schema, document, graph=graph))
+
+
+def schemas() -> list[str]:
+    """List the graph types compiled into this package."""
+    return cast(list[str], _call("schemas", "Graph"))
+
+
+def schema(name: str = "Graph") -> Schema:
+    """Return the host's vocabulary and structural rules."""
+    return cast(Schema, _call("schema", name))
+
+
+def expected(prefix: str, *, schema: str = "Graph") -> Hint | None:
+    """Return the identifier category at the cursor, if any."""
+    return cast(Hint | None, _call("expected", schema, source=prefix))

@@ -1,0 +1,68 @@
+//! Measure public graph operations independently of the parser comparison.
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
+use graaf::Checked;
+use graaf_benchmarks::workloads;
+use schema::Release;
+use std::hint::black_box;
+
+#[path = "../../../examples/release/schema.rs"]
+mod schema;
+
+fn targets(graph: &Checked<Release>) -> usize {
+    (0..graph.graph().steps.len())
+        .flat_map(|source| graph.outgoing(source))
+        .map(|(target, _)| target)
+        .sum()
+}
+
+fn graphs(c: &mut Criterion) {
+    let mut group = c.benchmark_group("graph");
+    for (name, source) in workloads() {
+        let checked = graaf::from_str::<Release>(&source).unwrap();
+        let data = checked.graph();
+        let root = data
+            .steps
+            .iter()
+            .position(|node| node.id == data.start)
+            .unwrap();
+        let proof = checked.reachability_from(root).unwrap();
+        assert!(proof.verify(data, root));
+        assert_eq!(
+            graaf::from_str_with_spans::<Release>(&source)
+                .unwrap()
+                .0
+                .graph(),
+            data
+        );
+        let text = graaf::to_string(data).unwrap();
+        assert_eq!(graaf::from_str::<Release>(&text).unwrap().graph(), data);
+        let degrees: usize = (0..data.steps.len())
+            .map(|i| checked.outgoing(i).len())
+            .sum();
+        assert_eq!(degrees, data.edges.len());
+
+        group.throughput(Throughput::Bytes(source.len() as u64));
+        group.bench_function(BenchmarkId::new("with-spans", name), |b| {
+            b.iter(|| graaf::from_str_with_spans::<Release>(black_box(&source)).unwrap());
+        });
+        group.throughput(Throughput::Bytes(text.len() as u64));
+        group.bench_function(BenchmarkId::new("format", name), |b| {
+            b.iter(|| graaf::to_string(black_box(data)).unwrap());
+        });
+
+        group.throughput(Throughput::Elements(data.steps.len() as u64));
+        group.bench_function(BenchmarkId::new("outgoing", name), |b| {
+            b.iter(|| targets(black_box(&checked)));
+        });
+        group.bench_function(BenchmarkId::new("reachability", name), |b| {
+            b.iter(|| checked.reachability_from(black_box(root)).unwrap());
+        });
+        group.bench_function(BenchmarkId::new("verify", name), |b| {
+            b.iter(|| proof.verify(black_box(data), root));
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, graphs);
+criterion_main!(benches);

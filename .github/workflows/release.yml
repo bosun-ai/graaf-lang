@@ -1,0 +1,197 @@
+name: Check and release Graaf
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      retry:
+        description: Retry one distribution from its existing Graaf release tag
+        type: choice
+        required: true
+        default: checks
+        options: [checks, python, typescript, go]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  plan:
+    needs: checks
+    if: github.repository == 'bosun-ai/graaf-lang' && vars.GRAAF_RELEASES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY: ${{ inputs.retry }}
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "graaf-lang").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$RETRY" != checks ]]; then
+              test "$GITHUB_REF" = "refs/tags/v$version"
+              test "$(gh release view "v$version" --json isDraft --jq .isDraft)" = false
+            fi
+            target=$RETRY
+          else
+            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls")
+            if jq -e --arg repo "$GITHUB_REPOSITORY" 'any(.[]; .merged_at and .base.ref == "main" and .head.repo.full_name == $repo and (.head.ref | startswith("release-plz-")))' <<<"$prs"; then
+              target='release'
+            else
+              target='pr'
+            fi
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
+  release-pr:
+    needs: plan
+    if: needs.plan.outputs.target == 'pr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          token: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+      - name: Configure Git to use the job token only during release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+        run: gh auth setup-git --hostname github.com
+      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release-pr
+          version: "0.5.0"
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
+
+  crates:
+    needs: plan
+    if: needs.plan.outputs.target == 'release'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    timeout-minutes: 65
+    permissions:
+      contents: write
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: release-plz@0.5.0
+      - name: Publish in dependency order and create one workspace release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TOKEN: ${{ github.token }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          gh auth setup-git --hostname github.com
+          sh scripts/release-crates.sh
+      - name: Confirm the workspace release points to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          git fetch origin "refs/tags/v$VERSION:refs/tags/v$VERSION"
+          # A merge commit can wrap the release PR commit. Require identical files.
+          git merge-base --is-ancestor "v$VERSION" "$GITHUB_SHA"
+          git diff --exit-code "v$VERSION" "$GITHUB_SHA"
+          test "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = false
+
+  python:
+    needs: [plan, crates]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.crates.result == 'success' || needs.plan.outputs.target == 'python')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: python-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  typescript:
+    needs: [plan, crates]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.crates.result == 'success' || needs.plan.outputs.target == 'typescript')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - run: npm publish --ignore-scripts --access public "dist/graaf-lang-$VERSION.tgz"
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  go:
+    needs: [plan, crates]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.crates.result == 'success' || needs.plan.outputs.target == 'go')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: go
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: go
+          path: bindings/go
+      - name: Tag the nested module with its tested WASI binary
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git --hostname github.com
+          commit=$(sh scripts/go-commit.sh)
+          git push origin "${commit}:refs/tags/bindings/go/v$VERSION"

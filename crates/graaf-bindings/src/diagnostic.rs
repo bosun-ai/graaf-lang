@@ -1,0 +1,61 @@
+use serde::Serialize;
+use std::{error::Error, ops::Range};
+
+/// Only diagnostics leave the host. A source location is a pair of UTF-8 byte offsets.
+#[derive(Debug, Serialize, thiserror::Error)]
+#[error("{document}: {path}: {message}")]
+pub(crate) struct Diagnostic {
+    document: Box<str>,
+    path: Box<str>,
+    message: Box<str>,
+    span: Option<[usize; 2]>,
+    route: Vec<[usize; 2]>,
+    #[serde(skip)]
+    source: Option<Box<dyn Error + Send + Sync>>,
+}
+
+impl Diagnostic {
+    pub fn new(document: &str, path: &str, message: impl Into<Box<str>>) -> Self {
+        Self {
+            document: document.into(),
+            path: if matches!(path, "" | "." | "?") {
+                "$"
+            } else {
+                path
+            }
+            .into(),
+            message: message.into(),
+            span: None,
+            route: Vec::new(),
+            source: None,
+        }
+    }
+
+    pub fn caused_by(
+        document: &str,
+        path: &str,
+        error: impl Error + Send + Sync + 'static,
+    ) -> Self {
+        let mut diagnostic = Self::new(document, path, error.to_string());
+        diagnostic.source = Some(Box::new(error));
+        diagnostic
+    }
+
+    pub fn rule(document: &str, error: graaf::Violation) -> Self {
+        let mut diagnostic = Self::new(document, &error.path, error.message.as_str());
+        diagnostic.source = Some(Box::new(error));
+        diagnostic
+    }
+
+    pub fn syntax(document: &str, error: graaf::Error) -> Self {
+        let span = |range: Range<usize>| [range.start, range.end];
+        let description = error.to_string();
+        let prefix = format!("{document}: {}: ", error.path());
+        let message = description.strip_prefix(&prefix).unwrap_or(&description);
+        let mut diagnostic = Self::new(document, error.path(), message);
+        diagnostic.span = Some(span(error.span()));
+        diagnostic.route = error.route().iter().cloned().map(span).collect();
+        diagnostic.source = Some(Box::new(error));
+        diagnostic
+    }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "graaf-lang",
+  "version": "0.1.0",
+  "description": "Read and write typed Graaf graphs with checked routes",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bosun-ai/graaf-lang.git",
+    "directory": "bindings/typescript"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "node": "./dist/node.js",
+      "default": "./dist/browser.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/*.js",
+    "dist/index.d.ts",
+    "dist/native_bg.wasm",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node build.mjs && tsc",
+    "test": "node --test package.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}

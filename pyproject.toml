@@ -1,0 +1,28 @@
+[build-system]
+requires = ["maturin>=1.12,<2"]
+build-backend = "maturin"
+
+[project]
+name = "graaf-lang"
+dynamic = ["version"]
+description = "Read and write typed Graaf graphs with checked routes"
+readme = "bindings/python/README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[project.urls]
+Repository = "https://github.com/bosun-ai/graaf-lang"
+
+[tool.maturin]
+manifest-path = "bindings/Cargo.toml"
+features = ["python"]
+module-name = "graaf_lang._native"
+python-source = "bindings/python"
+locked = true
+exclude = ["bindings/go/**", "bindings/typescript/**", "**/__pycache__/**"]

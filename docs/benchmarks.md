@@ -4,10 +4,10 @@ Keep the handwritten reader for now. It used less peak heap and read all five in
 
 ## Reproduce the comparison
 
-Run from the Graaf workspace root on a quiet machine. The first command checks the workload without timing it.
+Run from the Graaf workspace root on a quiet machine. The first command checks both suites without timing them.
 
 ```sh
-cargo test -p graaf-benchmarks --bench parsers --locked
+cargo test -p graaf-benchmarks --benches --locked
 cargo bench -p graaf-benchmarks --bench parsers --locked
 cargo run --release -p graaf-benchmarks --example heap --locked
 ```
@@ -62,3 +62,25 @@ The separate [heap example](../crates/graaf-benchmarks/examples/heap.rs) uses dh
 | One 64 KiB block string | 66,651 | 83,599 | 65,645 |
 
 Both readers retain the same checked graph. Peak usage includes temporary parsing storage. The branches illustrate why allocation counts alone can mislead. Pest allocated 30,095 blocks and the handwritten reader allocated 31,059, yet the peak with Pest was 2.34× as high. The CSV also reports total allocated bytes and the document stage separately.
+
+## Graph operations
+
+The [graph benchmark](../crates/graaf-benchmarks/benches/graphs.rs) uses the same five inputs. It checks graph equality after printing, verifies a witness and counts all outgoing edges before timing. The source map case includes a complete read. The other cases reuse the checked graph. Verification uses a witness created outside its timing loop and reads the host data independently of the adjacency index.
+
+| Operation on the 10,000-node chain | Median |
+| --- | ---: |
+| Read, check and retain a source map | 13.34 ms |
+| Format the typed graph | 4.09 ms |
+| Scan all adjacency lists and sum the target indices | 10.94 µs |
+| Produce a reachability witness | 32.46 µs |
+| Verify the witness | 445.87 µs |
+
+The [measurement table](../benchmarks/apple-m3-max.csv) records 45 medians and 95% confidence intervals. Its heap columns come from the separate 20-case parser run. Empty cells mean the quantity was not measured. Throughput uses input bytes when reading, output bytes when formatting and node count for traversal and witness operations. The two suites ran separately on the same machine. The figures describe native Rust calls and exclude language binding overhead.
+
+Run both benchmark targets before exporting a fresh table. Criterion stores the per-iteration counts and times in each case's `new/sample.json`. Use a clean Criterion output directory to avoid mixing revisions. When `CARGO_TARGET_DIR` is set, pass the path to its `criterion` directory as the script's first argument.
+
+```sh
+cargo bench -p graaf-benchmarks --locked --bench parsers --bench graphs
+cargo run --release -p graaf-benchmarks --example heap --locked \
+  | python3 crates/graaf-benchmarks/report.py > target/measurements.csv
+```

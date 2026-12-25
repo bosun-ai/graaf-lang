@@ -1,0 +1,26 @@
+[workspace]
+release_always = false
+git_release_enable = false
+git_tag_enable = false
+changelog_update = false
+publish_timeout = "10m"
+
+# The language packages share the workspace version and one release tag.
+# Include their sources in change detection without publishing an adapter crate.
+[[package]]
+name = "graaf-packages"
+git_only = true
+git_tag_enable = true
+git_tag_name = "v{{ version }}"
+git_release_enable = true
+git_release_name = "Graaf v{{ version }}"
+changelog_update = true
+changelog_path = "CHANGELOG.md"
+changelog_include = [
+    "graaf-lang", "graaf-bindings", "graaf-contracts", "graaf-core",
+    "graaf-derive", "graaf-format", "graaf-schema", "graaf-schemars",
+]
+
+[[package]]
+name = "graaf-benchmarks"
+release = false

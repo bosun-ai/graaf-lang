@@ -1,0 +1,36 @@
+[package]
+name = "graaf-packages"
+description = "Opt-in Python, TypeScript and Go packages for Graaf"
+edition.workspace = true
+version.workspace = true
+publish = false
+repository.workspace = true
+license.workspace = true
+readme.workspace = true
+
+[dependencies]
+graaf = { package = "graaf-lang", version = "0.1.0", path = "..", optional = true }
+graaf-bindings = { version = "0.1.0", path = "../crates/graaf-bindings", optional = true }
+pyo3 = { version = "0.30.1", features = ["abi3-py310"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+thiserror = { version = "2", optional = true }
+wasm-bindgen = { version = "0.2.131", optional = true }
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+catalog = ["dep:graaf", "dep:graaf-bindings", "dep:serde", "dep:serde_json"]
+python = ["catalog", "dep:pyo3"]
+typescript = ["catalog", "dep:wasm-bindgen"]
+go = ["catalog", "dep:thiserror"]
+
+[[bin]]
+name = "graaf-go"
+path = "src/go.rs"
+required-features = ["go"]

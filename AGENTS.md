@@ -33,9 +33,13 @@ Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to
 cargo fmt --all -- --check
 cargo test --workspace --locked
 cargo test --workspace --all-features --locked
+cargo test -p graaf-benchmarks --benches --locked
+sh scripts/check-features.sh
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 proofs/check
 ```
+
+Keep all foreign runtimes behind independent, opt-in features in `bindings/`. Run the shared fixture and failure cases through the installed packages when an adapter or its wire contract changes. Use [the release guide](docs/releases.md) to check artifacts locally. Do not publish from a development checkout.
 
 Update the user guide and runnable examples with any public syntax or API change. Use Conventional Commits. Keep the repository private.

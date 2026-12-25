@@ -6,13 +6,15 @@ Graaf uses the Rust type that already owns a document's data. Add the graph attr
 
 | Package | Responsibility |
 | --- | --- |
-| `graaf` | Public entry point and derives. Enable `petgraph` for the optional adapter. |
+| `graaf-lang` | Public entry point and derives, imported as `graaf`. Enable `petgraph` for the optional adapter. |
 | `graaf-schema` | Static vocabulary and traits. It has no graph storage or parser. |
 | `graaf-core` | Checked construction, topology, witnesses and indexed traversal. |
 | `graaf-contracts` | Check required results across all arrivals and reconstruct a failing route. |
 | `graaf-format` | Text reader, printer and source locations. |
 | `graaf-derive` | Procedural macros that read field roles and Serde names. |
 | `graaf-schemars` | JSON Schema export with the graph contract. This is a separate dependency. |
+
+The [binding guide](bindings.md) explains the optional `graaf-bindings` host registry and the three features in the unpublished `graaf-packages` crate. [Benchmarks](benchmarks.md) live in the independent `graaf-benchmarks` package.
 
 Use the [metro example](../examples/metro.rs) as a small standalone consumer. The [pipeline example](../tests/pipeline.rs) covers parameter groups and a flattened enum. The [relations tests](../tests/relations.rs) show a custom edge rule and the petgraph adapter.
 
@@ -162,7 +164,7 @@ Ordinary JSON Schema tools consume the data schema. A Graaf-aware editor uses `x
 
 ## Graph libraries and revisions
 
-Enable the optional adapter with `cargo add graaf --git ssh://git@github.com/bosun-ai/graaf-lang.git --features petgraph`. `checked.to_petgraph()` builds a directed graph borrowing node and edge payloads. Its node indices match declaration positions. It retains parallel edges, self-loops and isolated nodes. Use `checked.outgoing(i)` when the sequence of transitions matters. It returns an empty iterator for an unknown index.
+Enable the optional adapter with `cargo add graaf-lang --git ssh://git@github.com/bosun-ai/graaf-lang.git --features petgraph`. `checked.to_petgraph()` builds a directed graph borrowing node and edge payloads. Its node indices match declaration positions. It retains parallel edges, self-loops and isolated nodes. Use `checked.outgoing(i)` when the sequence of transitions matters. It returns an empty iterator for an unknown index.
 
 Treat only external IDs as stable across edits. A proof and all positions refer to a particular document order. Recheck a changed document and regenerate its witnesses. For a breaking schema change, select a new header or schema version in the application and keep the old reader while migrating existing files.
 
