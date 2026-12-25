@@ -149,3 +149,23 @@ func TestRawDataPreservesJSONNumbersAndNull(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInvalidUTF8KeepsTheOriginalFileAndBytePosition(t *testing.T) {
+	engine := engineFor(t)
+	ctx := t.Context()
+	prefix := "Graph { entry: a a: Data(\"🚀\uFFFD"
+	if _, err := engine.Parse(ctx, prefix+"\") }", graaf.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	source := prefix + "\xff\") }"
+	opts := graaf.Options{Document: "invalid.graaf"}
+	_, parseErr := engine.Parse(ctx, source, opts)
+	_, hintErr := engine.Expected(ctx, source, opts)
+	for _, err := range []error{parseErr, hintErr} {
+		var failure *graaf.Error
+		if !errors.As(err, &failure) || failure.Document != opts.Document || failure.Path != "$" ||
+			failure.Span == nil || *failure.Span != (graaf.Span{len(prefix), len(prefix) + 1}) {
+			t.Errorf("expected a diagnostic at byte %d, got %v", len(prefix), err)
+		}
+	}
+}

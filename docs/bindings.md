@@ -136,7 +136,7 @@ Released module tags include the tested binary. Consumers of a tag need neither 
 
 For `Dag { entry: a a: Node b: Node requires a.` the hint is `outcome`. The other categories are `nodeKind`, `requirement`, `port` and `parameterType`. A `requirement` hint includes the node IDs declared so far. The absence of a hint is `None`, `null` or `nil`. See [completion semantics](format.md#completing-a-document).
 
-Errors include the document name, a Serde field path such as `nodes[1].requires` and, when available, a source span and an ordered route of spans. A span gives the start and exclusive end in **UTF-8 bytes**. Slice `source.encode("utf-8")` in Python, `new TextEncoder().encode(source)` in JavaScript or the source string directly in Go. Errors on edited values can have no text location. Use `document` or `Document` to label memory input. The default is `<memory>`.
+Errors include the document name, a Serde field path such as `nodes[1].requires` and, when available, a source span and an ordered route of spans. A span gives the start and exclusive end in **UTF-8 bytes**. Slice `source.encode("utf-8")` in Python, `new TextEncoder().encode(source)` in JavaScript or the source string directly in Go. Python file reads and Go source reads reject invalid UTF-8 and report the offending bytes in the original input. Errors on edited values can have no text location. Use `document` or `Document` to label memory input. The default is `<memory>`.
 
 ## Bring a Rust schema
 

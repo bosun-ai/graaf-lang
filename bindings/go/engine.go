@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
@@ -98,6 +99,15 @@ func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, fmt.Errorf("%s: $: %w", req.Document, err)
+	}
+	// encoding/json silently replaces invalid bytes, shifting source spans.
+	for i, r := range req.Source {
+		if r != utf8.RuneError {
+			continue
+		}
+		if _, size := utf8.DecodeRuneInString(req.Source[i:]); size == 1 {
+			return zero, &Error{Document: req.Document, Path: "$", Message: "invalid UTF-8", Span: &Span{i, i + 1}}
+		}
 	}
 	input, err := json.Marshal(req)
 	if err != nil {

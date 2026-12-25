@@ -57,6 +57,19 @@ class PackageTests(unittest.TestCase):
         with self.assertRaises(graaf.GraafError):
             graaf.loads(source.replace("Graph", "Dag"), schema="Dag")
 
+    def test_file_errors_keep_the_original_bytes_and_document(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "invalid.graaf"
+            prefix = 'Graph { entry: a a: Data("🚀\ufffd'.encode("utf-8")
+            file.write_bytes(prefix + b'\xff") }')
+            with self.assertRaises(graaf.GraafError) as raised:
+                graaf.load(file)
+            self.assertEqual(raised.exception.document, str(file))
+            self.assertEqual(raised.exception.path, "$")
+            self.assertEqual(raised.exception.span, (len(prefix), len(prefix) + 1))
+        with self.assertRaises(graaf.GraafError) as raised:
+            graaf.load("invalid\0file")
+        self.assertEqual(raised.exception.document, "invalid\0file")
 
     def test_graph_errors_always_retain_the_original_path(self):
         with tempfile.TemporaryDirectory() as folder:

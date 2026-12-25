@@ -136,7 +136,9 @@ def load(path: str | Path, *, schema: str = "Graph") -> Graph:
     """Read UTF-8 bytes directly so offsets also work with CRLF files."""
     try:
         source = Path(path).read_bytes().decode("utf-8")
-    except (OSError, UnicodeError) as error:
+    except UnicodeDecodeError as error:
+        raise GraafError(str(path), "$", "invalid UTF-8", (error.start, error.end)) from error
+    except (OSError, ValueError) as error:
         raise GraafError(str(path), "$", str(error)) from error
     return loads(source, schema=schema, document=str(path))
 
