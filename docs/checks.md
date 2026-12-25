@@ -48,7 +48,9 @@ Checked construction uses a temporary map from borrowed IDs to dense 32-bit posi
 
 With expected constant-time hash operations, topology construction and traversal cost O(V + E) plus the cost of hashing IDs and running host rules. A single outgoing lookup costs O(1) plus the degree of the source to iterate. Edge and node order are stable within the document. The optional petgraph conversion allocates its own graph structure and borrows the payloads.
 
-The text parser currently builds an owned intermediate value before typed deserialization. Peak memory can therefore exceed the retained size significantly. A normal successful read skips location strings. For a type or topology error, the syntax pass is repeated to locate the failure without rerunning host code. The editor API records a map eagerly. Applications processing untrusted documents should set input-size and resource limits appropriate to their use case.
+The parser retains two vectors of node and edge records during the syntax pass. IDs are slices into the source. Kinds and named ports refer to the schema. The Serde reader supplies fields one record at a time, so a plain transition needs no temporary dictionary. A host that uses `String` takes its own copies of IDs. A host that [borrows identifiers](schema.md#borrowing-identifiers) keeps the input alive instead. The parser still materializes payloads and metadata as JSON-compatible values. Some host representations, including flattened Serde fields, can allocate additional temporary storage.
+
+Peak memory includes these temporary records and can exceed the retained size significantly. A normal successful read skips location strings. For a type or topology error, the syntax pass is repeated to locate the failure without rerunning host code. The editor API records a map eagerly. Applications processing untrusted documents should set input-size and resource limits appropriate to their use case.
 
 ## Reproduce the checks
 

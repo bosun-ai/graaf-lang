@@ -17,7 +17,7 @@ Use the [metro example](../examples/metro.rs) as a small standalone consumer. Th
 
 ## Mapping Rust to text
 
-Derive `Serialize` to print, `Deserialize` to read, or both for a round trip. Loading requires owned data. Graph construction from values already in memory only needs graph traits. Derives use the `::graaf` crate path. If your application renames the dependency, expose that name at the crate root with `extern crate your_alias as graaf;`.
+Derive `Serialize` to print, `Deserialize` to read, or both for a round trip. Graph construction from values already in memory only needs graph traits. Derives use the `::graaf` crate path. If your application renames the dependency, expose that name at the crate root with `extern crate your_alias as graaf;`.
 
 | Derive | Attributes | Meaning |
 | --- | --- | --- |
@@ -62,6 +62,36 @@ fn route(from: &Station, edge: &Route, to: &Station) -> Result<(), String> {
 ```
 
 Use a dedicated ID newtype to enforce domain restrictions during deserialization. Host types decide how unknown fields, aliases, defaults and required values work. Prefer `#[serde(deny_unknown_fields)]` on ordinary records when typos must fail. Flattened types may need a custom deserializer. Graaf rejects duplicate record keys, graph role conflicts and missing endpoints independently of that choice.
+
+## Borrowing identifiers
+
+Use `String` for an independent graph. When the input stays in memory, use `&str` on entry, node ID and endpoint fields to avoid allocating a string for every occurrence. The graph then borrows the document. These two forms use the same reader and graph checks.
+
+```rust,ignore
+#[derive(Deserialize, graaf::Edge)]
+struct Line<'a> {
+    #[graaf(from)]
+    from: &'a str,
+    #[graaf(to)]
+    to: &'a str,
+    minutes: u16,
+}
+
+// On the graph type, pass the borrow through the collection.
+#[derive(Deserialize, graaf::GraphSchema)]
+struct Network<'a> {
+    #[graaf(entry)]
+    start: &'a str,
+    #[graaf(nodes)]
+    #[serde(borrow)]
+    stops: Vec<Stop<'a>>,
+    #[graaf(edges)]
+    #[serde(borrow)]
+    lines: Vec<Line<'a>>,
+}
+```
+
+The [complete test](../tests/borrowing.rs) also wraps a borrowed ID in a newtype. It checks that the returned slices point into the caller's string and that error ranges still match. Use owned types for other fields, including commands, labels and nested data. They may require escape processing, indentation removal or custom Serde decoding. Retaining an entire source buffer can cost more than copying a few short IDs.
 
 ## Schema interop
 
@@ -110,4 +140,4 @@ Treat only external IDs as stable across edits. A proof and all positions refer 
 
 ## Current limits
 
-The codec materializes JSON-compatible values. It cannot represent every Serde data model, borrowed payloads, non-string map keys with arbitrary structure, non-finite numbers or tagged YAML values faithfully. Use supported numeric ranges and finite floats. A custom Serializer and Deserializer must agree on graph names, roles and payload shape. Skipped variants are outside the vocabulary. The derives handle the supported graph roles, while custom representations may need manual trait implementations. The Schemars adapter expects an object-shaped root schema.
+The codec reads graph records through Serde and materializes ordinary fields as JSON-compatible values. It cannot represent every Serde data model, borrowed payloads, non-string map keys with arbitrary structure, non-finite numbers or tagged YAML values faithfully. Use supported numeric ranges and finite floats. A custom Serializer and Deserializer must agree on graph names, roles and payload shape. Skipped variants are outside the vocabulary. The derives handle the supported graph roles, while custom representations may need manual trait implementations. The Schemars adapter expects an object-shaped root schema.

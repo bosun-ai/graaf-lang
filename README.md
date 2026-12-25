@@ -115,7 +115,8 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 - [Writing documents](docs/format.md) covers strings, parameters, ports, edge order and the full grammar.
 - [Derives and schema interop](docs/schema.md) covers Serde, Schemars, custom rules and library adapters.
 - [Guarantees and cost](docs/checks.md) explains the proof, memory layout, measurements and limitations.
+- [Borrowing tests](tests/borrowing.rs) show how to read a network without copying identifiers.
 - [Pipeline tests](tests/pipeline.rs) show a second domain with flattened actions, metadata, optional inputs and failure routes.
 - [Contributing](AGENTS.md) describes the test-first workflow and CI checks.
 
-Graaf is experimental. The text codec currently uses the JSON-compatible subset of Serde and owns its decoded data. Formatting drops comments. A structural proof says nothing about whether an external command will run successfully.
+Graaf is experimental. The text codec supports the JSON-compatible subset of Serde. Entry IDs, node IDs and edge endpoints can [borrow directly from the input](docs/schema.md#borrowing-identifiers). Other payloads use owned values. Formatting drops comments. A structural proof says nothing about whether an external command will run successfully.

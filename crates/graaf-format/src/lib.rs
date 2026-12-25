@@ -1,10 +1,11 @@
 //! Graaf text codec. The schema describes graph syntax, and Serde decodes the data.
+mod de;
 mod parser;
 mod print;
 
 use graaf_core::Checked;
 use graaf_schema::GraphSchema;
-use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use std::{collections::HashMap, fmt, ops::Range};
 
 pub use parser::{Expected, expected};
@@ -44,10 +45,14 @@ impl std::error::Error for Error {}
 pub type SourceMap = HashMap<String, Range<usize>>;
 
 /// Load a typed graph, verifying its declared topology before returning.
+/// Entry IDs, node IDs and endpoints can borrow their text from `source`.
+/// Use owned fields for payloads and metadata.
 ///
 /// # Errors
 /// Returns a diagnostic on malformed syntax, incompatible data or violated graph rules.
-pub fn from_str<G: GraphSchema + DeserializeOwned>(source: &str) -> Result<Checked<G>, Error> {
+pub fn from_str<'s, G: GraphSchema + Deserialize<'s>>(
+    source: &'s str,
+) -> Result<Checked<G>, Error> {
     decode::<G, false>(source).map(|(graph, _)| graph)
 }
 
@@ -55,14 +60,14 @@ pub fn from_str<G: GraphSchema + DeserializeOwned>(source: &str) -> Result<Check
 ///
 /// # Errors
 /// As for [`from_str`].
-pub fn from_str_with_spans<G: GraphSchema + DeserializeOwned>(
-    source: &str,
+pub fn from_str_with_spans<'s, G: GraphSchema + Deserialize<'s>>(
+    source: &'s str,
 ) -> Result<(Checked<G>, SourceMap), Error> {
     decode::<G, true>(source)
 }
 
-fn decode<G: GraphSchema + DeserializeOwned, const MAP: bool>(
-    source: &str,
+fn decode<'s, G: GraphSchema + Deserialize<'s>, const MAP: bool>(
+    source: &'s str,
 ) -> Result<(Checked<G>, SourceMap), Error> {
     let (value, mut spans) = parser::parse::<MAP>(source, &G::SCHEMA)?;
     let mut locate = |path: &str| {
@@ -84,7 +89,7 @@ fn decode<G: GraphSchema + DeserializeOwned, const MAP: bool>(
             candidate = &candidate[..i];
         }
     };
-    let graph: G = serde_path_to_error::deserialize(value)
+    let graph: G = serde_path_to_error::deserialize(value.deserializer(&G::SCHEMA))
         .map_err(|e| Error::new(locate(&e.path().to_string()), e.to_string()))?;
     let checked = Checked::new(graph).map_err(|e| Error::new(locate(&e.path), e.to_string()))?;
     Ok((checked, spans))

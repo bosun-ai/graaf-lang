@@ -1,9 +1,10 @@
-use super::{Error, SourceMap};
+use super::{
+    Error, SourceMap,
+    de::{Document, Edge, Node, Object},
+};
 use graaf_schema::{GraphSchema, Kind, Schema};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::ops::Range;
-
-type Object = Map<String, Value>;
 
 /// The vocabulary an editor can offer at an unfinished identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,7 +35,10 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected> {
     parser.expected
 }
 
-pub fn parse<const MAP: bool>(source: &str, schema: &Schema) -> Result<(Value, SourceMap), Error> {
+pub fn parse<'s, const MAP: bool>(
+    source: &'s str,
+    schema: &'static Schema,
+) -> Result<(Document<'s>, SourceMap), Error> {
     let mut parser = Parser::<MAP>::new(source, schema);
     let value = parser.document()?;
     Ok((value, parser.spans))
@@ -44,12 +48,12 @@ struct Parser<'s, const MAP: bool> {
     source: &'s str,
     at: usize,
     spans: SourceMap,
-    schema: &'s Schema,
+    schema: &'static Schema,
     expected: Option<Expected>,
 }
 
 impl<'s, const MAP: bool> Parser<'s, MAP> {
-    fn new(source: &'s str, schema: &'s Schema) -> Self {
+    fn new(source: &'s str, schema: &'static Schema) -> Self {
         Self {
             source,
             schema,
@@ -193,7 +197,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         }
     }
 
-    fn document(&mut self) -> Result<Value, Error> {
+    fn document(&mut self) -> Result<Document<'s>, Error> {
         let s = self.schema;
         self.take("\u{feff}");
         let ty = self.identifier()?;
@@ -204,9 +208,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             ));
         }
         self.expect("{")?;
-        let mut root = Object::new();
-        let mut nodes = Vec::new();
-        let mut edges = Vec::new();
+        let mut graph = Document::default();
         while !self.take("}") {
             let start = self.at;
             let name = self.identifier()?;
@@ -229,16 +231,18 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             }
             if !explicit && s.parameters.contains(&name) && self.rest().starts_with('{') {
                 let parameters = self.parameters(name)?;
-                insert(&mut root, name, parameters, name_span)?;
+                insert(&mut graph.fields, name, parameters, name_span)?;
             } else if !explicit && !self.take(":") {
-                self.connections(name, name_span, &mut edges)?;
+                self.connections(name, name_span, &mut graph.edges)?;
             } else if !explicit && name == "entry" && s.entry.is_some() {
                 let key = s.entry.unwrap_or("entry");
                 self.trivia();
                 let pos = self.at;
                 let id = self.identifier()?;
                 self.record(key, pos..self.at);
-                insert(&mut root, key, id.into(), name_span)?;
+                if graph.entry.replace(id).is_some() {
+                    return Err(Error::new(name_span, "duplicate entry"));
+                }
             } else {
                 if self.cursor_after_trivia()
                     && (explicit
@@ -254,8 +258,8 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                     let kind = s.kinds.iter().find(|k| k.name == kind).ok_or_else(|| {
                         Error::new(pos..self.at, format!("unknown node kind '{kind}'"))
                     })?;
-                    let node = self.node(name, name_span, *kind, nodes.len())?;
-                    nodes.push(node);
+                    let node = self.node(name, name_span, kind, graph.nodes.len())?;
+                    graph.nodes.push(node);
                 } else {
                     if name == s.nodes || name == s.edges || Some(name) == s.entry {
                         return Err(Error::new(
@@ -264,7 +268,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                         ));
                     }
                     let data = self.value(name, 0)?;
-                    insert(&mut root, name, data, name_span)?;
+                    insert(&mut graph.fields, name, data, name_span)?;
                 }
             }
             self.separator()?;
@@ -273,18 +277,16 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         if !self.rest().is_empty() {
             return Err(self.error("unexpected text after graph"));
         }
-        root.insert(s.nodes.into(), nodes.into());
-        root.insert(s.edges.into(), edges.into());
-        Ok(root.into())
+        Ok(graph)
     }
 
     fn node(
         &mut self,
-        name: &str,
+        name: &'s str,
         span: Range<usize>,
-        kind: Kind,
+        kind: &'static Kind,
         i: usize,
-    ) -> Result<Value, Error> {
+    ) -> Result<Node<'s>, Error> {
         let s = self.schema;
         let path = Self::element(s.nodes, i);
         self.record(Self::member(&path, s.id), span.clone());
@@ -292,45 +294,47 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             .action
             .map_or_else(|| path.clone(), |a| Self::member(&path, a));
         let field = Self::member(&action, kind.field);
-        let mut record = Object::new();
         let payload = if kind.unit {
-            Value::String(kind.field.into())
+            if s.action.is_none() {
+                return Err(Error::new(
+                    span,
+                    "a unit variant requires a named kind field",
+                ));
+            }
+            None
+        } else if self.take("(") {
+            let value = self.value(&field, 0)?;
+            self.expect(")")?;
+            Some(value)
         } else {
-            let value = if self.take("(") {
-                let data = self.value(&field, 0)?;
-                self.expect(")")?;
-                data
-            } else {
-                let pos = self.at;
-                let data = self.object(&field, 0)?;
-                self.record(field, pos..self.at);
-                Value::Object(data)
-            };
-            Value::Object(Map::from_iter([(kind.field.to_owned(), value)]))
+            let pos = self.at;
+            let data = self.object(&field, 0)?;
+            self.record(field, pos..self.at);
+            Some(Value::Object(data))
         };
-        if let Some(key) = s.action {
-            record.insert(key.to_owned(), payload);
-        } else if let Value::Object(fields) = payload {
-            record = fields;
-        } else {
-            return Err(Error::new(
-                span,
-                "a unit variant requires a named kind field",
-            ));
-        }
-        record.insert(s.id.to_owned(), name.into());
         let mark = self.at;
-        for (key, value) in self.metadata(&path)? {
+        let fields = self.metadata(&path)?;
+        for key in fields.keys() {
+            if key == s.id || Some(key.as_str()) == s.action {
+                return Err(Error::new(
+                    mark..self.at,
+                    format!("duplicate field '{key}'"),
+                ));
+            }
             if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) {
                 return Err(Error::new(
                     mark..self.at,
                     "node metadata cannot change its kind",
                 ));
             }
-            insert(&mut record, &key, value, mark..self.at)?;
         }
         self.record(path, span.start..self.at);
-        Ok(record.into())
+        Ok(Node {
+            id: name,
+            kind,
+            payload,
+            fields,
+        })
     }
 
     fn metadata(&mut self, path: &str) -> Result<Object, Error> {
@@ -392,7 +396,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         &mut self,
         mut source: &'s str,
         mut span: Range<usize>,
-        edges: &mut Vec<Value>,
+        edges: &mut Vec<Edge<'s>>,
     ) -> Result<(), Error> {
         let s = self.schema;
         loop {
@@ -406,7 +410,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                     s.ports.iter().find(|p| p.name == name).ok_or_else(|| {
                         Error::new(start..self.at, format!("unknown port '{name}'"))
                     })?;
-                Some((kind.field, start..self.at))
+                Some((kind, start..self.at))
             } else {
                 None
             };
@@ -416,22 +420,35 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             let target = self.identifier()?;
             let target_span = target_start..self.at;
             let path = Self::element(s.edges, edges.len());
-            let mut props = if self.take("{") {
+            let props = if self.take("{") {
                 self.at -= 1;
                 self.object(&path, 0)?
             } else {
                 Object::new()
             };
-            if let (Some(key), Some((field, pos))) = (s.port, port) {
-                insert(&mut props, key, field.into(), pos.clone())?;
-                self.record(Self::member(&path, key), pos);
+            for (key, location) in [(s.from, &span), (s.to, &target_span)]
+                .into_iter()
+                .chain(s.port.zip(port.as_ref().map(|(_, pos)| pos)))
+            {
+                if props.contains_key(key) {
+                    return Err(Error::new(
+                        location.clone(),
+                        format!("duplicate field '{key}'"),
+                    ));
+                }
             }
-            insert(&mut props, s.from, source.into(), span.clone())?;
-            insert(&mut props, s.to, target.into(), target_span.clone())?;
+            if let (Some(key), Some((_, pos))) = (s.port, &port) {
+                self.record(Self::member(&path, key), pos.clone());
+            }
             self.record(Self::member(&path, s.from), span.clone());
             self.record(Self::member(&path, s.to), target_span.clone());
             self.record(path, span.start..self.at);
-            edges.push(Value::Object(props));
+            edges.push(Edge {
+                from: source,
+                to: target,
+                port: port.map(|(kind, _)| kind),
+                fields: props,
+            });
             self.trivia();
             if !self.rest().starts_with("->") && !self.rest().starts_with('.') {
                 return Ok(());

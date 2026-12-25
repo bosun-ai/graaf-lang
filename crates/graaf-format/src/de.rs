@@ -1,0 +1,175 @@
+//! Keep graph names in the input and feed records to Serde on demand.
+//! Ordinary data keeps the JSON-compatible Serde representation.
+use graaf_schema::{Kind, Schema};
+use serde::de::{
+    DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
+    value::{BorrowedStrDeserializer, MapAccessDeserializer, SeqDeserializer},
+};
+use serde_json::{Error, Map, Value};
+use std::borrow::Cow;
+
+pub(super) type Object = Map<String, Value>;
+
+#[derive(Default)]
+pub(super) struct Document<'s> {
+    pub fields: Object,
+    pub entry: Option<&'s str>,
+    pub nodes: Vec<Node<'s>>,
+    pub edges: Vec<Edge<'s>>,
+}
+
+pub(super) struct Node<'s> {
+    pub id: &'s str,
+    pub kind: &'static Kind,
+    pub payload: Option<Value>,
+    pub fields: Object,
+}
+
+pub(super) struct Edge<'s> {
+    pub from: &'s str,
+    pub to: &'s str,
+    pub port: Option<&'static Kind>,
+    pub fields: Object,
+}
+
+enum Field<'s> {
+    Text(&'s str),
+    Data(Value),
+    Nodes(&'static Schema, Vec<Node<'s>>),
+    Edges(&'static Schema, Vec<Edge<'s>>),
+}
+
+type Entry<'s> = (Cow<'static, str>, Field<'s>);
+
+fn data<'s>(map: Object) -> impl Iterator<Item = Entry<'s>> {
+    map.into_iter()
+        .map(|(key, value)| (Cow::Owned(key), Field::Data(value)))
+}
+
+impl<'s> Document<'s> {
+    pub fn deserializer(self, schema: &'static Schema) -> impl Deserializer<'s, Error = Error> {
+        let start = schema
+            .entry
+            .zip(self.entry)
+            .map(|(key, id)| (key.into(), Field::Text(id)));
+        let lists = [
+            (schema.nodes.into(), Field::Nodes(schema, self.nodes)),
+            (schema.edges.into(), Field::Edges(schema, self.edges)),
+        ];
+        record(data(self.fields).chain(start).chain(lists))
+    }
+}
+
+impl<'s> Node<'s> {
+    fn fields(self, schema: &'static Schema) -> impl Iterator<Item = Entry<'s>> {
+        let tag = self.kind.field;
+        let action = match (schema.action, self.payload) {
+            (Some(_), Some(value)) => {
+                Field::Data(Value::Object(Map::from_iter([(tag.to_owned(), value)])))
+            }
+            (None, Some(value)) => Field::Data(value),
+            (_, None) => Field::Text(tag),
+        };
+        let keys = [
+            (schema.id.into(), Field::Text(self.id)),
+            (schema.action.unwrap_or(tag).into(), action),
+        ];
+        keys.into_iter().chain(data(self.fields))
+    }
+}
+
+impl<'s> Edge<'s> {
+    fn fields(self, schema: &'static Schema) -> impl Iterator<Item = Entry<'s>> {
+        let keys = [
+            (schema.from.into(), Field::Text(self.from)),
+            (schema.to.into(), Field::Text(self.to)),
+        ];
+        let port = schema
+            .port
+            .zip(self.port)
+            .map(|(key, kind)| (key.into(), Field::Text(kind.field)));
+        keys.into_iter().chain(port).chain(data(self.fields))
+    }
+}
+
+struct Fields<'s, I> {
+    entries: I,
+    pending: Option<Field<'s>>,
+}
+
+fn record<'s, I: Iterator<Item = Entry<'s>>>(entries: I) -> MapAccessDeserializer<Fields<'s, I>> {
+    MapAccessDeserializer::new(Fields {
+        entries,
+        pending: None,
+    })
+}
+
+impl<'s, I: Iterator<Item = Entry<'s>>> MapAccess<'s> for Fields<'s, I> {
+    type Error = Error;
+
+    fn next_key_seed<K: DeserializeSeed<'s>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, Error> {
+        let Some((key, value)) = self.entries.next() else {
+            return Ok(None);
+        };
+        self.pending = Some(value);
+        seed.deserialize(key.into_deserializer()).map(Some)
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'s>>(&mut self, seed: V) -> Result<V::Value, Error> {
+        match self.pending.take() {
+            Some(Field::Text(id)) => seed.deserialize(Identifier(id)),
+            Some(Field::Data(value)) => seed.deserialize(value),
+            Some(Field::Nodes(schema, nodes)) => {
+                let rows = nodes.into_iter().map(|node| record(node.fields(schema)));
+                seed.deserialize(SeqDeserializer::new(rows))
+            }
+            Some(Field::Edges(schema, edges)) => {
+                let rows = edges.into_iter().map(|edge| record(edge.fields(schema)));
+                seed.deserialize(SeqDeserializer::new(rows))
+            }
+            None => Err(serde::de::Error::custom(
+                "expected a field name before its value",
+            )),
+        }
+    }
+}
+
+// A host can wrap an ID in a domain type, borrow it, or take an owned copy.
+struct Identifier<'s>(&'s str);
+
+impl<'de> Deserializer<'de> for Identifier<'de> {
+    type Error = Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        visitor.visit_borrowed_str(self.0)
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        visitor.visit_some(self)
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, Error> {
+        visitor.visit_newtype_struct(self)
+    }
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        _: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Error> {
+        visitor.visit_enum(BorrowedStrDeserializer::new(self.0))
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+        bytes byte_buf unit unit_struct seq tuple tuple_struct map struct identifier ignored_any
+    }
+}
