@@ -1,7 +1,7 @@
 use graaf::{Edge, GraphSchema, Node, NodeKind, Ports, Requirement};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize, Serialize, GraphSchema)]
+#[derive(Debug, Eq, PartialEq, Deserialize, Serialize, GraphSchema)]
 pub(super) struct Release {
     #[graaf(entry)]
     pub(super) start: String,
@@ -11,7 +11,7 @@ pub(super) struct Release {
     pub(super) edges: Vec<Route>,
 }
 
-#[derive(Debug, Deserialize, Serialize, Node)]
+#[derive(Debug, Eq, PartialEq, Deserialize, Serialize, Node)]
 pub(super) struct Step {
     #[graaf(id)]
     pub(super) id: String,
@@ -24,13 +24,13 @@ pub(super) struct Step {
     pub(super) label: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize, NodeKind)]
+#[derive(Debug, Eq, PartialEq, Deserialize, Serialize, NodeKind)]
 pub(super) enum Action {
     Check,
     Run(String),
 }
 
-#[derive(Debug, Deserialize, Serialize, Edge)]
+#[derive(Debug, Eq, PartialEq, Deserialize, Serialize, Edge)]
 pub(super) struct Route {
     #[graaf(from)]
     pub(super) from: String,
@@ -41,7 +41,7 @@ pub(super) struct Route {
     pub(super) on: Option<Outcome>,
 }
 
-#[derive(Debug, Deserialize, Serialize, Ports)]
+#[derive(Debug, Eq, PartialEq, Deserialize, Serialize, Ports)]
 pub(super) enum Outcome {
     #[graaf(default)]
     #[serde(rename = "approved")]

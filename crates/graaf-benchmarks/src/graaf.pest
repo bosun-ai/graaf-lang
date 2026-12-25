@@ -1,0 +1,35 @@
+// Whitespace is a separator between declarations. Commas are required in lists.
+comment = _{ "//" ~ (!"\n" ~ ANY)* }
+ws      = _{ (WHITE_SPACE | comment)* }
+gap     = _{ (WHITE_SPACE | comment)+ }
+sep     = _{ gap ~ ("," ~ ws)? | "," ~ ws }
+id      = @{ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_" | ("-" ~ !">"))* }
+
+document = _{ SOI ~ ws ~ ("\u{FEFF}" ~ ws)? ~ id ~ ws ~ "{" ~ ws
+             ~ (statement ~ (sep ~ statement)* ~ sep?)? ~ "}" ~ ws ~ EOI }
+statement = _{ explicit | id ~ ws ~ (":" ~ ws ~ (value | action) | parameters | chain) }
+explicit  =  { "node" ~ gap ~ id ~ ws ~ ":" ~ ws ~ action }
+action    =  { id ~ (ws ~ payload)? ~ (gap ~ "requires" ~ gap ~ requirement)? ~ metadata? }
+payload   =  { "(" ~ ws ~ value ~ ws ~ ")" | record }
+requirement = { id ~ ws ~ "." ~ ws ~ id }
+metadata  = _{ ws ~ "with" ~ ws ~ record }
+chain     =  { leg ~ (ws ~ leg)* }
+leg       = _{ ("." ~ ws ~ port ~ ws)? ~ "->" ~ ws ~ id ~ (ws ~ record)? }
+port      = @{ id }
+
+parameters = { "{" ~ ws ~ (parameter ~ (sep ~ parameter)* ~ sep?)? ~ "}" }
+parameter  = { key ~ ws ~ ":" ~ ws ~ id ~ (ws ~ (optional | default_value))? ~ metadata? }
+optional   = { "?" }
+default_value = { "=" ~ ws ~ value }
+
+record  =  { "{" ~ ws ~ (member ~ (sep ~ member)* ~ sep?)? ~ "}" }
+member  = _{ key ~ ws ~ ":" ~ ws ~ value }
+key     = _{ id | block | quoted }
+list    =  { "[" ~ ws ~ (value ~ (ws ~ "," ~ ws ~ value)* ~ (ws ~ ",")?)? ~ ws ~ "]" }
+value   = _{ record | list | block | quoted | number | literal }
+// Atomic runs let Pest skip to the next quote or escape in one scan.
+plain   = @{ (!("\"" | "\\") ~ ANY)* }
+quoted  = @{ "\"" ~ plain ~ ("\\" ~ ANY ~ plain)* ~ "\"" }
+block   = @{ "\"\"\"" ~ (!"\"\"\"" ~ ANY)* ~ "\"\"\"" }
+number  = @{ ("-" | ASCII_DIGIT) ~ (ASCII_DIGIT | "-" | "+" | "." | "e" | "E")* }
+literal = @{ ("true" | "false" | "null") ~ !(ASCII_ALPHANUMERIC | "_" | "-") }

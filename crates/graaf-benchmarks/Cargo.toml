@@ -1,0 +1,32 @@
+[package]
+name = "graaf-benchmarks"
+description = "Criterion and heap comparisons for Graaf readers"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[package.metadata.cargo-shear]
+# Used by the diagnostics compiled from graaf-format/src/diagnostic.rs.
+ignored = ["thiserror"]
+
+[lints]
+workspace = true
+
+[dependencies]
+graaf = { version = "0.1.0", path = "../.." }
+graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
+pest = "2.9.3"
+pest_derive = "2.9.3"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+serde_path_to_error = "0.1.20"
+thiserror = "2.0.24"
+
+[dev-dependencies]
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+dhat = "0.3.3"
+
+[[bench]]
+name = "parsers"
+harness = false

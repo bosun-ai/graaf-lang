@@ -60,6 +60,8 @@ The parser retains two vectors of node and edge records during the syntax pass. 
 
 Peak memory includes these temporary records and can exceed the retained size significantly. A normal successful read skips location strings. For a type or topology error, the syntax pass is repeated to locate the failure without rerunning host code. The editor API records a map eagerly. Applications processing untrusted documents should set input-size and resource limits appropriate to their use case.
 
+The [Criterion benchmarks](benchmarks.md) compare the handwritten reader with a Pest implementation and measure the heap in a separate process.
+
 ## Reproduce the checks
 
 ```sh

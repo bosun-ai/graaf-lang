@@ -142,6 +142,7 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 - [Required results](docs/contracts.md) explains retries, fallbacks and counterexamples.
 - [Lean 4 proofs](proofs/README.md) states the mathematical claims and how to reproduce them.
 - [Guarantees and cost](docs/checks.md) explains the proof, memory layout, measurements and limitations.
+- [Parser benchmarks](docs/benchmarks.md) compare the handwritten reader and Pest on the same typed graphs, including peak and retained heap.
 - [Borrowing tests](tests/borrowing.rs) show how to read a network without copying identifiers.
 - [Pipeline tests](tests/pipeline.rs) show a second domain with flattened actions, metadata, optional inputs and failure routes.
 - [Contributing](AGENTS.md) describes the test-first workflow and CI checks.
