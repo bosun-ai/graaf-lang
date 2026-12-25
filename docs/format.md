@@ -35,6 +35,16 @@ The [pipeline test](../tests/pipeline.rs) supplies this vocabulary. `Review`, `P
 
 A node named `entry` needs the explicit form `node entry: Interchange` in a graph with an entry field. Ordinary references still use `entry`, as in `entry -> museum`. A graph field and a node can share a name because node declarations have an uppercase kind following the colon.
 
+## Required results
+
+A schema with a requirement field can ask for one named result on a node. Place `requires` after the payload and before `with`. A line break is fine.
+
+```text
+publish: Run("ship") requires review.pass with { label: "Publish" }
+```
+
+The step must be reachable and every route to it must have `pass` as the latest result of `review`. This adds no edge. A later review replaces the result. Both the producer ID and port are checked, including forward references. Only actual results can be required. Read the [release example](contracts.md) for retry and routing semantics.
+
 ## Data
 
 Records use braces, lists use brackets and strings use JSON escapes. Record keys can be identifiers or quoted strings. Lists require commas. Other declarations need whitespace or a comma between them. Trailing commas are allowed. Use `//` for line comments outside strings.
@@ -73,7 +83,8 @@ This is a guide to the parser. `id` matches `[A-Za-z_][A-Za-z0-9_-]*`. A dash fo
 document   = id "{" statement* "}"
 statement  = entry | node | chain | parameters | field
 entry      = "entry" ":" id
-node       = ["node"] id ":" Kind [ "(" value ")" | record ] [metadata]
+node       = ["node"] id ":" Kind [ "(" value ")" | record ] [requirement] [metadata]
+requirement = "requires" id "." id
 chain      = id ( ["." id] "->" id [record] )+
 parameters = group "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
 metadata   = "with" record
@@ -90,10 +101,12 @@ The schema specifies whether an entry or parameter group exists and whether a ki
 
 `graaf::to_string` groups data fields, node declarations, edges and any footer fields. It sorts map entries, wraps long lists and retains payload strings. It discards comments and formatting choices. It may join consecutive edges when the result expands to the same sequence of connections.
 
+`from_file` and `from_str_at` preserve the document path. Plain `from_str` labels the document `<memory>`. Inspect `error.document()` and `error.path()` separately. The field path uses the Serde names, with `$` for the whole graph. `error.route()` gives the source spans of a failing route in traversal order.
+
 `Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A host error with no exact location falls back to the nearest enclosing path or the whole document. For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. String keys containing dots or brackets can share a display path.
 
 ## Completing a document
 
-Editors can pass the text before the cursor, including a partial word, to `graaf::expected::<G>(prefix)`. For the pipeline above, `Pipeline { check: Sh` asks for a node kind, `Pipeline { check.f` for a port and `Pipeline { params { dest: Pa` for a parameter type. Read kind and port names from `graaf::schema_for!(G)`. The host supplies parameter types.
+Editors can pass the text before the cursor, including a partial word, to `graaf::expected::<G>(prefix)`. For the pipeline above, `Pipeline { check: Sh` asks for a node kind, `Pipeline { check.f` for a port and `Pipeline { params { dest: Pa` for a parameter type. Read kind and port names from `graaf::schema_for!(G)`. The host supplies parameter types. After `requires `, `Expected::Requirement` includes the node IDs declared so far. After the dot, `Expected::Outcome` asks for the schema's result ports. Exclude ports marked `route_only`.
 
 This helper uses the same parser as a full read. It never runs the host deserializer or graph checks. It offers no suggestions inside comments or strings and stops at an earlier syntax error. Its result describes a position in the grammar. A complete document still needs to pass `graaf::from_str`.

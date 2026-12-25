@@ -9,6 +9,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+graaf-contracts = { version = "0.1.0", path = "../graaf-contracts" }
 graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
 petgraph = { version = "0.8", default-features = false, optional = true }
 

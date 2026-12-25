@@ -412,3 +412,46 @@ fn checking_out_a_pipeline_with_windows_line_endings_keeps_the_same_commands() {
     let reopened = graaf::from_str::<Build>(&printed).unwrap();
     assert_eq!(reopened.graph(), unix.graph());
 }
+
+#[test]
+fn diagnostics_name_the_document_and_the_most_specific_field() {
+    for (from, to, path) in [
+        ("needed: 2", "needed: 700", "jobs[1].approval.needed"),
+        ("check.failure", "check.missing", "links[2].on"),
+        ("-> notify", "-> missing", "links[2].target"),
+        ("needed: 2", "needed: ?", "jobs[1].approval.needed"),
+        ("Pipeline {", "Other {", "$"),
+        ("Pipeline {", r#"Pipeline { title: "Twice""#, "title"),
+        (
+            "Pipeline {",
+            "Pipeline { params { limit: ? }",
+            "params.limit.type",
+        ),
+        (
+            "Pipeline {",
+            "Pipeline { params { limit: Count limit: Count }",
+            "params.limit",
+        ),
+        (
+            "Pipeline {",
+            "Pipeline { params { limit: Count with { required: true } }",
+            "params.limit.required",
+        ),
+        ("label:", "key:", "jobs[0].key"),
+        ("label:", "shell_command:", "jobs[0].shell_command"),
+        (
+            "-> notify",
+            r#"-> notify { target: "notify" }"#,
+            "links[2].target",
+        ),
+        ("-> notify", r#"-> notify { on: "Success" }"#, "links[2].on"),
+    ] {
+        let source = PIPELINE.replace(from, to);
+        let error = graaf::from_str::<Build>(&source).unwrap_err();
+        assert!(error.to_string().contains("<memory>"), "{error}");
+        assert_eq!(error.path(), path, "{error}");
+        let named = graaf::from_str_at::<Build>("ci/check.graaf", &source).unwrap_err();
+        assert_eq!(named.path(), path);
+        assert!(named.to_string().contains("ci/check.graaf"), "{named}");
+    }
+}

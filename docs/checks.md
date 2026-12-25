@@ -32,7 +32,13 @@ The verifier rejects an unknown root, missing or repeated tree edges, an out-of-
 - **Unique edges** uses a set of ordered pairs. Different payloads and ports cannot distinguish two edges under this rule. Use a host rule for domain constraints and omit this option when parallel edges carry meaning.
 - **Typed endpoint rules** run on the resolved source, edge and target. Their correctness depends on the host's implementation. They can enforce local relationships such as a route going from a producer to a consumer of a compatible kind.
 
-The graph checks are structural. A workflow with conditions may have routes that never fire. Runtime availability, permissions, termination, data-dependent joins and command outcomes require their own contracts.
+These checks are structural. A workflow with conditions may have routes that never fire. Runtime availability, permissions, termination and data-dependent joins require their own contracts.
+
+## Every arrival has a required result
+
+[Requirements](contracts.md) add a separate check on the transitions supplied by the host. A transition includes both an edge and one possible result of its source. For each distinct reference, keep the current vertex and one Boolean that records whether the producer's latest result matches. The initial state is the entry with that flag clear. A transition out of the producer sets the flag according to the actual result. Any other transition preserves it.
+
+A target satisfies the requirement exactly when it can be reached with the flag set and cannot be reached with the flag clear. [Lean proves](../proofs/Graaf/Outcomes.lean) this agrees with tracking the full result. A predecessor per reached state lets the checker reconstruct a failing route without retaining complete paths. The Rust search uses a queue. The [Lean reference procedure](../proofs/Graaf/Decision.lean) independently expands a set of states to closure.
 
 ## Memory and performance
 
@@ -48,6 +54,8 @@ Checked construction uses a temporary map from borrowed IDs to dense 32-bit posi
 
 With expected constant-time hash operations, topology construction and traversal cost O(V + E) plus the cost of hashing IDs and running host rules. A single outgoing lookup costs O(1) plus the degree of the source to iterate. Edge and node order are stable within the document. The optional petgraph conversion allocates its own graph structure and borrows the payloads.
 
+With R uses of D distinct requirements, the checker groups references in O(R log(D + 1)) comparisons. It scans at most two states per node and visits each enabled outcome at most twice per distinct requirement. For T outcomes over E edges, the searches cost O(D × (V + E + T)), plus host mapping and vocabulary lookup. The searches share results for repeated uses and run one at a time. Temporary storage is O(V + E + R) for the built-in representation. No predecessor or outcome table survives construction. When there are no requirements, the host outcome callback and the searches are skipped.
+
 The parser retains two vectors of node and edge records during the syntax pass. IDs are slices into the source. Kinds and named ports refer to the schema. The Serde reader supplies fields one record at a time, so a plain transition needs no temporary dictionary. A host that uses `String` takes its own copies of IDs. A host that [borrows identifiers](schema.md#borrowing-identifiers) keeps the input alive instead. The parser still materializes payloads and metadata as JSON-compatible values. Some host representations, including flattened Serde fields, can allocate additional temporary storage.
 
 Peak memory includes these temporary records and can exceed the retained size significantly. A normal successful read skips location strings. For a type or topology error, the syntax pass is repeated to locate the failure without rerunning host code. The editor API records a map eagerly. Applications processing untrusted documents should set input-size and resource limits appropriate to their use case.
@@ -55,10 +63,13 @@ Peak memory includes these temporary records and can exceed the retained size si
 ## Reproduce the checks
 
 ```sh
-cargo test --test proofs --locked
+cargo test --test proofs --test requirements --locked
+proofs/check
 cargo run --release --example measure --locked -- 10000 10
 ```
 
-The [proof tests](../tests/proofs.rs) compare the production traversal with independent transitive closure for every directed graph on one, two or three vertices, including self-loops. They cover 1,570 graph-and-root combinations, damage witnesses and check a 50,000-vertex chain. This is exhaustive at those sizes. The general argument above applies to arbitrary finite inputs. No proof assistant has verified the implementation.
+The [proof tests](../tests/proofs.rs) compare the production traversal with independent transitive closure for every directed graph on one, two or three vertices, including self-loops. They cover 1,570 graph-and-root combinations, damage witnesses and check a 50,000-vertex chain. This is exhaustive at those sizes. The [Lean proofs](../proofs/README.md) establish soundness and completeness of the mathematical witness checkers for arbitrary finite graphs. The Rust tests exercise the implementation independently. Equivalence between Rust and Lean remains unproved.
+
+The [requirement tests](../tests/requirements.rs) compare 4,096 combinations of two-node graphs and requirements with the proved decision procedure. They replay every reported failure against the original edge list. See [the comparison method](../proofs/README.md#checking-rust-against-lean).
 
 The [measurement program](../examples/measure.rs) generates one chain and performs a warm-up before reporting mean time for three separate operations. The two parse measurements include typed decoding, reachability, cycle checks and dropping each result. The traversal follows the chain using an already checked graph. Timings depend on the machine, build and graph shape. Use representative documents and memory profiling before setting a performance target.

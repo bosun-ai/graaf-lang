@@ -1,0 +1,37 @@
+# Graph proofs
+
+Run `proofs/check` from the repository root with Lean 4 on the path. With elan, the [toolchain file](lean-toolchain) selects the tested release. The suite uses Lean's own distribution, builds in a temporary directory, treats warnings as errors and [audits theorem dependencies](Audit.lean) against Lean's [standard axioms](https://lean-lang.org/doc/reference/latest/Axioms/). Cargo builds and Graaf documents need no proof tooling.
+
+The [release example](../docs/contracts.md) shows what the result means in a Graaf document.
+
+## What the tests mean
+
+| Claim | Evidence for one instance | General Lean results |
+| --- | --- | --- |
+| Every vertex is reachable | Original edge positions in discovery order | [A tree proves coverage. Every fully reachable graph admits a tree.](Graaf/Reachability.lean) |
+| The target is unreachable | A set containing the entry, excluding the target and closed under outgoing edges | [A cut rules out every path. Every missing path admits a cut.](Graaf/Reachability.lean) |
+| Every path to a live target crosses a marked edge | A path to the target and a cut after removing the marked edges | [A gate has a certificate. A bypass has a replayable route.](Graaf/Policy.lean) |
+| Every cycle uses a marked edge | A rank per vertex that falls along every unmarked edge | [Such ranks exist exactly when there is no unmarked cycle. A budget on marked traversals limits the length of one walk.](Graaf/Rank.lean) |
+| A fact holds on every arrival at a live target | One positive trace and a set of possible states closed under all transitions | [Either the requirement holds or a trace reaches the target without the fact, provided the target is live.](Graaf/Contracts.lean) |
+| The latest result matches on every arrival | A producer ID and a required result | [Tracking one Boolean agrees with tracking the latest result.](Graaf/Outcomes.lean) |
+| The decision procedure distinguishes success, a failing arrival and an unreachable target | A finite list of transitions | [The search covers every reachable state and returns exactly the right verdict.](Graaf/Decision.lean) |
+
+Soundness means accepted evidence implies the claim. Completeness means evidence exists when the claim holds, subject to the hypotheses in the theorem. A rejected witness can just be a bad witness. Use a separate counterexample to disprove a claim.
+
+[Graph examples](Checks.lean) include parallel edges, a wrong root, malformed evidence and a retry. [Contract examples](ContractTests.lean) distinguish an edge label from a fact. The same edge may carry both successful and failed outcomes in a host that allows a step to continue after failure. The fact starts absent. An outcome can establish, preserve or clear it. A disconnected target cannot satisfy the requirement.
+
+## Checking Rust against Lean
+
+[DecisionCases.lean](DecisionCases.lean) enumerates all subsets of the eight possible labelled edges between two vertices, including self-loops and parallel results. It tries both choices of entry, producer, target and required result. That gives 256 graphs × 16 requirements. The Lean model computes 256 satisfied cases (`+`), 3,328 violations (`-`) and 512 unreachable targets (`?`).
+
+`proofs/check` regenerates the [answer table](decisions.txt) in a temporary directory and compares every cell. Each row is an edge set and each column is a requirement. The bit order is documented in the generator. `cargo test --test requirements --locked` reads that same table, constructs typed Rust graphs through the public API and replays all failing routes. The two suites run separately so Rust users do not need Lean installed.
+
+To review a deliberate change, compare the generated output with the table and review the proofs, the examples and the Rust implementation together. An agreement at these sizes does not prove equivalence for all Rust inputs.
+
+## Scope
+
+Vertices are dense indices. A graph may contain self-loops and parallel edges. A mark is chosen for one claim at a time. For a route policy it identifies an edge of interest. For a path limit it identifies transitions that spend one unit of a shared, nonrenewable budget. The path limit counts transitions in a single walk. It says nothing about total work across branches or whether an external action finishes.
+
+The Lean checkers are executable mathematical models. The Rust [proof tests](../tests/proofs.rs) exercise the production traversal and verifier. The Lean model checks all endpoints, while the Rust witness verifier checks selected edges and relies on checked construction for the rest. The parser, ID resolution, Rust implementations and the host's translation of outcomes into transitions remain outside these proofs.
+
+When adding a graph rule, give it a precise proposition, prove the checker sound in Lean, and test the Rust API on real documents. State the completeness conditions and test damaged evidence. Keep proof syntax out of Graaf documents.

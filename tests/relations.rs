@@ -94,10 +94,17 @@ struct Shuttle {
     routes: Vec<Route>,
 }
 
-fn route(from: &Station, edge: &Route, to: &Station) -> Result<(), String> {
+fn route(from: &Station, edge: &Route, to: &Station) -> Result<(), graaf::Violation> {
     match (&from.category, &to.category) {
         (Category::Metro, Category::Hub { .. }) if edge.minutes > 0 => Ok(()),
-        _ => Err("shuttles must link a metro stop to a hub in positive time".into()),
+        (Category::Metro, Category::Hub { .. }) => Err(graaf::Violation::at(
+            "minutes",
+            "shuttles need positive time",
+        )),
+        _ => Err(graaf::Violation::at(
+            "$",
+            "shuttles must link a metro stop to a hub",
+        )),
     }
 }
 
@@ -107,7 +114,11 @@ fn the_host_can_require_specific_endpoint_types_and_edge_data() {
     let checked = graaf::from_str::<Shuttle>(source).unwrap();
     let mut city = checked.into_inner();
     city.routes[0].minutes = 0;
-    assert!(graaf::Checked::new(city).is_err());
+    let invalid = graaf::Checked::new(city).unwrap_err();
+    assert_eq!(invalid.path, "routes[0].minutes");
+    let zero = source.replace("minutes: 3", "minutes: 0");
+    let error = graaf::from_str::<Shuttle>(&zero).unwrap_err();
+    assert_eq!(&zero[error.span()], "0");
     let wrong = source.replace("a -> b", "b -> a");
     let err = graaf::from_str::<Shuttle>(&wrong).unwrap_err();
     assert!(err.to_string().contains("metro stop to a hub"));

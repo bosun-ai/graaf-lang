@@ -1,0 +1,10 @@
+Release {
+    entry: review
+    publish: Run("ship") requires review.pass with { label: "Publish" }
+    review: Check
+    build: Run("build")
+    explain: Run("explain")
+
+    review -> build -> publish
+    review.fail -> explain
+}

@@ -1,10 +1,33 @@
 # Working on Graaf
 
-Start a behavior change with a failing high-level test that uses the public Rust API and a real graph document. Run it before implementing the change. Check the user-visible error and source range for invalid text. Keep a round-trip test when changing formatting or syntax.
+Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to load and independent of any one application. Use one vocabulary for node IDs, ports and paths across graph syntax, schemas, diagnostics and integrations.
 
-Keep graph identity and topology independent of the text format. Domain vocabulary lives on host types. Keep Schemars and graph-library adapters optional for the application. Avoid duplicating Serde field names or payload types.
+## Start with behavior
 
-All crates inherit the workspace lint configuration. Pedantic Clippy lints are errors. Run the same checks as CI before handing off changes.
+- Write a failing high-level test through the public Rust API using a real document. Run it before implementing the behavior. Test successful reads, adversarial inputs, exact errors and source locations. Keep round-trip tests for syntax and formatting.
+- Use Lean 4 as the sole proof language for mathematical claims. State the model, assumptions and limits. Prove soundness and, where claimed, completeness. Check counterexamples and damaged evidence. Keep implementation tests in Rust. A proof about a model alone does not establish that Rust implements it.
+- Run `proofs/check` when graph rules or proofs change. Keep proof tools out of normal builds and graph documents.
+
+## Design around the domain
+
+- Follow domain-driven design. Name each file for the domain concept whose behavior it owns. Put decisions with the type that has the information to make them. Separate graph policy from parsing, storage, I/O and adapters.
+- Follow John Ousterhout's guidance on deep modules. Hide representation, algorithms, invariants and changeable decisions behind a small interface. Keep helpers private. Avoid forwarding layers and exposing internals for tests.
+- `lib.rs` and `mod.rs` may only declare modules and export or re-export the minimal contract used elsewhere. Keep all behavior and types in domain files. Proc-macro exports must be at the crate root in Rust. Keep those entries to the required export declarations and put expansion logic in domain files.
+- Create a dedicated crate when it gives a domain its own clear responsibility and improves the dependency direction, optionality or reuse. Keep implementation details within their owner.
+- Parse into strong types that enforce their own invariants. Prefer small direct constructors such as `new` or `try_new` and conversions such as `TryFrom`. Avoid `.build()` ceremonies. Keep invalid states unrepresentable and never release a partially checked graph.
+- A port has one meaning. An edge adds a route. A requirement checks every arrival without adding or filtering routes. Only the host can define outcome semantics and mandatory policy. A document cannot weaken them. Return a useful counterexample or explain what cannot be proved.
+- Keep host types and Serde derives as the source of truth. Keep the graph model independent of its text representation. Keep schema interop and graph-library adapters optional, with dedicated crates where appropriate. Avoid duplicating field names, payload types or application-specific rules.
+
+## Errors and paths
+
+- Define all Rust errors with `thiserror`. Preserve structured causes and context. Avoid string-only errors and manual `Error` implementations.
+- Every error must identify the affected path. Every parse error must **also** carry the document path, the most specific known field or element path, and the source range when available. Preserve these through all conversions. Report the actual file path for file input. Give in-memory input a meaningful source name and use an explicit root for failures before a field is known.
+- Assert these paths in tests. Diagnostics should tell the author what failed, where, and how to find the offending route.
+
+## Performance and delivery
+
+- Treat memory layout as part of graph design. Prefer compact indices, ordered contiguous adjacency, borrowed data and traversal without recursion. Avoid needless allocations, copies, repeated scans and conversions. Measure time, peak memory and retained memory on representative graphs before claiming improvements.
+- All crates inherit the workspace lints. Pedantic Clippy lints are errors. Add dependencies through Cargo. Run the same checks as CI before handoff.
 
 ```sh
 cargo fmt --all -- --check
@@ -12,6 +35,7 @@ cargo test --workspace --locked
 cargo test --workspace --all-features --locked
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
+proofs/check
 ```
 
 Update the user guide and runnable examples with any public syntax or API change. Use Conventional Commits. Keep the repository private.

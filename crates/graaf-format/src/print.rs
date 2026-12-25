@@ -1,5 +1,5 @@
 use super::Error;
-use graaf_schema::{GraphSchema, Kind, Schema};
+use graaf_schema::{GraphSchema, Kind, Requirement, Schema, is_identifier as identifier};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Write;
@@ -13,7 +13,11 @@ type Object = Map<String, Value>;
 /// or an identifier cannot be expressed in Graaf.
 pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error> {
     let schema = &G::SCHEMA;
-    let raw = serde_json::to_value(graph).map_err(|e| Error::new(0..0, e.to_string()))?;
+    let raw =
+        serde_path_to_error::serialize(graph, serde_json::value::Serializer).map_err(|e| {
+            let path = e.path().to_string();
+            Error::caused_by(0..0, e.into_inner()).at(&path)
+        })?;
     let mut root = object(raw)?;
     let nodes = sequence(&mut root, schema.nodes)?;
     let edges = sequence(&mut root, schema.edges)?;
@@ -24,7 +28,7 @@ pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error>
     let mut text = format!("{} {{\n", schema.name);
     for &field in schema.header {
         if let Some(value) = root.remove(field) {
-            graph_field(&mut text, field, value, schema)?;
+            graph_field(&mut text, field, value, schema).map_err(|e| e.at(field))?;
         }
     }
     let footer: Vec<_> = schema
@@ -33,13 +37,15 @@ pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error>
         .filter_map(|&f| root.remove(f).map(|v| (f, v)))
         .collect();
     for (field, value) in sorted(root) {
-        graph_field(&mut text, &field, value, schema)?;
+        graph_field(&mut text, &field, value, schema).map_err(|e| e.at(&field))?;
     }
     if let Some(id) = entry {
         let _ = writeln!(text, "    entry: {id}");
     }
-    for node in nodes {
-        write_node(&mut text, object(node)?, schema)?;
+    for (i, node) in nodes.into_iter().enumerate() {
+        object(node)
+            .and_then(|row| write_node(&mut text, row, schema))
+            .map_err(|e| e.under(&format!("{}[{i}]", schema.nodes)))?;
     }
     if !edges.is_empty() {
         text.push('\n');
@@ -49,7 +55,7 @@ pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error>
     if !footer.is_empty() {
         text.push('\n');
         for (field, value) in footer {
-            graph_field(&mut text, field, value, schema)?;
+            graph_field(&mut text, field, value, schema).map_err(|e| e.at(field))?;
         }
     }
     text.push_str("}\n");
@@ -131,24 +137,14 @@ fn sequence(map: &mut Object, key: &str) -> Result<Vec<Value>, Error> {
     match map.remove(key) {
         Some(Value::Array(values)) => Ok(values),
         None => Ok(Vec::new()),
-        _ => Err(Error::new(0..0, format!("expected a list in '{key}'"))),
+        _ => Err(Error::new(0..0, format!("expected a list in '{key}'")).at(key)),
     }
-}
-
-fn identifier(value: &str) -> bool {
-    value.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 fn take_id(map: &mut Object, key: &str) -> Result<String, Error> {
     match map.remove(key) {
         Some(Value::String(id)) if identifier(&id) => Ok(id),
-        _ => Err(Error::new(
-            0..0,
-            format!("expected an identifier in '{key}'"),
-        )),
+        _ => Err(Error::new(0..0, format!("expected an identifier in '{key}'")).at(key)),
     }
 }
 
@@ -197,6 +193,17 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
         data(text, &payload, 1);
         text.push(')');
     }
+    if let Some(key) = schema.requires
+        && let Some(value) = node.remove(key)
+        && !value.is_null()
+    {
+        let Value::String(reference) = value else {
+            return Err(Error::new(0..0, "expected a node.port reference").at(key));
+        };
+        let fact =
+            Requirement::try_from(reference).map_err(|e| Error::caused_by(0..0, e).at(key))?;
+        let _ = write!(text, " requires {fact}");
+    }
     if !node.is_empty() {
         text.push_str(" with ");
         data(text, &Value::Object(node), 1);
@@ -207,10 +214,11 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
 
 fn write_edges(text: &mut String, edges: Vec<Value>, schema: &Schema) -> Result<(), Error> {
     let mut previous = None;
-    for raw in edges {
-        let mut edge = object(raw)?;
-        let from = take_id(&mut edge, schema.from)?;
-        let to = take_id(&mut edge, schema.to)?;
+    for (i, raw) in edges.into_iter().enumerate() {
+        let context = |e: Error| e.under(&format!("{}[{i}]", schema.edges));
+        let mut edge = object(raw).map_err(context)?;
+        let from = take_id(&mut edge, schema.from).map_err(context)?;
+        let to = take_id(&mut edge, schema.to).map_err(context)?;
         let port = schema.port.and_then(|key| {
             let value = edge.get(key)?.as_str()?;
             let kind = schema.ports.iter().find(|k| k.field == value)?;

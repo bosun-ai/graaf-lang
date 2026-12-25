@@ -45,17 +45,21 @@ fn time<T>(rounds: u32, mut run: impl FnMut() -> T) -> std::time::Duration {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let count: usize = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "10000".into())
-        .parse()?;
-    let rounds: u32 = std::env::args()
-        .nth(2)
-        .unwrap_or_else(|| "10".into())
-        .parse()?;
-    if count == 0 || rounds == 0 {
-        return Err("provide a positive node count and iteration count".into());
-    }
+    let mut args = std::env::args().skip(1);
+    let count = args
+        .next()
+        .as_deref()
+        .unwrap_or("10000")
+        .parse::<std::num::NonZeroUsize>()
+        .map_err(|error| graaf::Violation::at("arguments.count", error.to_string()))?
+        .get();
+    let rounds = args
+        .next()
+        .as_deref()
+        .unwrap_or("10")
+        .parse::<std::num::NonZeroU32>()
+        .map_err(|error| graaf::Violation::at("arguments.rounds", error.to_string()))?
+        .get();
     let mut source = String::from("Chain { entry: v0\n");
     for id in 0..count {
         writeln!(source, "v{id}: Stop")?;

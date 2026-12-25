@@ -1,11 +1,12 @@
 //! Keep graph names in the input and feed records to Serde on demand.
 //! Ordinary data keeps the JSON-compatible Serde representation.
+use crate::Error;
 use graaf_schema::{Kind, Schema};
 use serde::de::{
     DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
     value::{BorrowedStrDeserializer, MapAccessDeserializer, SeqDeserializer},
 };
-use serde_json::{Error, Map, Value};
+use serde_json::{Map, Value};
 use std::borrow::Cow;
 
 pub(super) type Object = Map<String, Value>;
@@ -121,7 +122,9 @@ impl<'s, I: Iterator<Item = Entry<'s>>> MapAccess<'s> for Fields<'s, I> {
     fn next_value_seed<V: DeserializeSeed<'s>>(&mut self, seed: V) -> Result<V::Value, Error> {
         match self.pending.take() {
             Some(Field::Text(id)) => seed.deserialize(Identifier(id)),
-            Some(Field::Data(value)) => seed.deserialize(value),
+            Some(Field::Data(value)) => seed
+                .deserialize(value)
+                .map_err(|error| Error::caused_by(0..0, error)),
             Some(Field::Nodes(schema, nodes)) => {
                 let rows = nodes.into_iter().map(|node| record(node.fields(schema)));
                 seed.deserialize(SeqDeserializer::new(rows))

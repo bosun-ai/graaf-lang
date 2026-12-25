@@ -94,11 +94,36 @@ assert_eq!(reopened.graph().start, "central");
 
 Change `harbor` on the last line to `harbour` and the read fails at the unknown ID. Change `minutes` to `-1` and the unsigned integer rejects it. Remove the route and the reachability requirement reports the isolated stop.
 
+## Require an outcome
+
+A step can state a condition on every arrival. In this example the release host gives each step a default `pass` result. The second arrow only runs on failure.
+
+```text
+Release {
+    entry: review
+    review: Check
+    publish: Run("ship") requires review.pass
+    explain: Run("explain")
+
+    review -> publish
+    review.fail -> explain
+}
+```
+
+Adding `explain -> publish` would let a failed review reach publication. The parser rejects the change and reports the failing route. The latest review counts, so a failed retry clears an earlier pass. The [full example](examples/release/schema.rs) adds a build step. Try the good graph and then the bypass.
+
+```sh
+cargo run --example release
+cargo run --example release -- --bypass
+```
+
 ## Choose a boundary
 
 | Need | API |
 | --- | --- |
-| Read validated text | `graaf::from_str::<G>(text)` |
+| Read a file and retain its path in errors | `graaf::from_file::<G>(path)` |
+| Read a named buffer, including borrowed IDs | `graaf::from_str_at::<G>(path, text)` |
+| Read anonymous text | `graaf::from_str::<G>(text)` |
 | Point an editor at source values | `graaf::from_str_with_spans::<G>(text)` |
 | Ask for a completion at a partial word | `graaf::expected::<G>(prefix)` |
 | Check a value built in Rust or decoded from JSON | `graaf::Checked::new(value)` |
@@ -114,6 +139,8 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 
 - [Writing documents](docs/format.md) covers strings, parameters, ports, edge order and the full grammar.
 - [Derives and schema interop](docs/schema.md) covers Serde, Schemars, custom rules and library adapters.
+- [Required results](docs/contracts.md) explains retries, fallbacks and counterexamples.
+- [Lean 4 proofs](proofs/README.md) states the mathematical claims and how to reproduce them.
 - [Guarantees and cost](docs/checks.md) explains the proof, memory layout, measurements and limitations.
 - [Borrowing tests](tests/borrowing.rs) show how to read a network without copying identifiers.
 - [Pipeline tests](tests/pipeline.rs) show a second domain with flattened actions, metadata, optional inputs and failure routes.

@@ -1,0 +1,166 @@
+use graaf_schema::Violation;
+use serde::de::{Expected, Unexpected};
+use std::{collections::HashMap, fmt, ops::Range, path::Path};
+
+/// Source locations for diagnostics emitted by the host after parsing.
+pub type SourceMap = HashMap<String, Range<usize>>;
+
+/// A source document, field, byte range and explanation of a failed operation.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct Error {
+    details: Box<Diagnostic>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{document}: {path}: {message}", document = .document.display())]
+struct Diagnostic {
+    document: Box<Path>,
+    path: Box<str>,
+    span: Range<usize>,
+    message: Box<str>,
+    route: Box<[Range<usize>]>,
+    #[source]
+    source: Option<Box<dyn std::error::Error + Send + Sync>>,
+    scalar: Option<Box<str>>,
+}
+
+impl Error {
+    pub(super) fn new(span: Range<usize>, message: impl Into<String>) -> Self {
+        Self {
+            details: Box::new(Diagnostic {
+                document: Path::new("<memory>").into(),
+                path: "$".into(),
+                span,
+                message: message.into().into_boxed_str(),
+                route: Box::default(),
+                source: None,
+                scalar: None,
+            }),
+        }
+    }
+
+    pub(super) fn caused_by(
+        span: Range<usize>,
+        reason: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self::new(span, reason.to_string()).with_source(reason)
+    }
+
+    pub(super) fn with_source(
+        mut self,
+        reason: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        self.details.source = Some(Box::new(reason));
+        self
+    }
+
+    /// Attach the name of a document read by a host application.
+    #[must_use]
+    pub fn in_document(mut self, path: &Path) -> Self {
+        if !path.as_os_str().is_empty() {
+            self.details.document = path.into();
+        }
+        self
+    }
+
+    pub(super) fn at(mut self, path: &str) -> Self {
+        if self.details.path.as_ref() == "$" && !matches!(path, "" | ".") {
+            self.details.path = path.into();
+        }
+        self
+    }
+
+    pub(super) fn under(mut self, path: &str) -> Self {
+        self.details.path = if self.details.path.as_ref() == "$" {
+            path.into()
+        } else {
+            format!("{path}.{}", self.details.path).into_boxed_str()
+        };
+        self
+    }
+
+    pub(super) fn rule(violation: Violation, edges: &str, spans: &SourceMap, len: usize) -> Self {
+        let mut error = Self::new(location(spans, &violation.path, len), &violation.message)
+            .at(&violation.path);
+        error.details.route = violation
+            .route()
+            .iter()
+            .filter_map(|index| spans.get(&format!("{edges}[{index}]")).cloned())
+            .collect();
+        error.with_source(violation)
+    }
+
+    pub(super) fn locate(mut self, source: &str, spans: &SourceMap) -> Self {
+        // Serde buffers flattened records before decoding them. It can report
+        // only the parent path in that case. Narrow it only if the offending
+        // literal uniquely identifies a field inside that record.
+        if let Some(value) = self.details.scalar.take() {
+            let prefix = format!("{}.", self.details.path);
+            let mut matching = spans.iter().filter(|(key, range)| {
+                key.starts_with(&prefix) && source[(*range).clone()] == *value
+            });
+            if let Some((path, _)) = matching.next()
+                && matching.next().is_none()
+            {
+                self.details.path = path.as_str().into();
+            }
+        }
+        self.details.span = location(spans, &self.details.path, source.len());
+        self
+    }
+
+    /// The caller-supplied document name, or `<memory>` for anonymous input.
+    #[must_use]
+    pub fn document(&self) -> &Path {
+        &self.details.document
+    }
+
+    /// Serialized field path, with `$` for the whole graph.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.details.path
+    }
+
+    /// Byte offsets, with an exclusive end. Empty for output errors or EOF.
+    #[must_use]
+    pub fn span(&self) -> Range<usize> {
+        self.details.span.clone()
+    }
+
+    /// Source spans of the edges in the counterexample, in traversal order.
+    #[must_use]
+    pub fn route(&self) -> &[Range<usize>] {
+        &self.details.route
+    }
+}
+
+fn location(spans: &SourceMap, mut path: &str, len: usize) -> Range<usize> {
+    loop {
+        if let Some(span) = spans.get(path) {
+            return span.clone();
+        }
+        let Some(i) = path.rfind(['.', '[']) else {
+            return 0..len;
+        };
+        path = &path[..i];
+    }
+}
+
+impl serde::de::Error for Error {
+    fn custom<T: fmt::Display>(message: T) -> Self {
+        Self::new(0..0, message.to_string())
+    }
+
+    fn invalid_value(value: Unexpected<'_>, expected: &dyn Expected) -> Self {
+        let mut error = Self::custom(format_args!("invalid value: {value}, expected {expected}"));
+        error.details.scalar = match value {
+            Unexpected::Unsigned(v) => Some(v.to_string().into()),
+            Unexpected::Signed(v) => Some(v.to_string().into()),
+            Unexpected::Bool(v) => Some(v.to_string().into()),
+            Unexpected::Str(v) => Some(serde_json::Value::from(v).to_string().into()),
+            _ => None,
+        };
+        error
+    }
+}

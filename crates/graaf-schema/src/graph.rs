@@ -1,0 +1,125 @@
+use crate::{Edge, Kind, Node, Outcomes, Violation};
+use serde::Serialize;
+
+/// Structural requirements selected by the host type.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct Rules {
+    pub reachable: bool,
+    pub acyclic: bool,
+    /// At most one connection per ordered pair, regardless of payload.
+    pub unique_edges: bool,
+    /// Host-defined constraint. Interop clients must call the host to evaluate it.
+    pub edge_rule: Option<&'static str>,
+    /// Host-defined rules for translating routing decisions to actual results.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome_rule: Option<&'static str>,
+}
+
+/// The graph mapping, independent of the format used for ordinary data.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Schema {
+    pub name: &'static str,
+    pub entry: Option<&'static str>,
+    pub nodes: &'static str,
+    pub edges: &'static str,
+    pub id: &'static str,
+    pub action: Option<&'static str>,
+    pub kinds: &'static [Kind],
+    pub from: &'static str,
+    pub to: &'static str,
+    pub port: Option<&'static str>,
+    pub ports: &'static [Kind],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_port: Option<&'static str>,
+    pub rules: Rules,
+    /// Graph fields to print first, in the requested order.
+    pub header: &'static [&'static str],
+    /// Graph fields to print after the connections.
+    pub footer: &'static [&'static str],
+    /// Maps supporting the compact typed parameter syntax.
+    pub parameters: &'static [&'static str],
+}
+
+/// The typed view used for checking. Implementations must preserve order and
+/// identity while borrowed. The derive reads directly from the annotated fields.
+pub trait GraphSchema {
+    type Node: Node;
+    type Edge: Edge;
+    const SCHEMA: Schema;
+    fn nodes(&self) -> &[Self::Node];
+    fn edges(&self) -> &[Self::Edge];
+    /// Optional domain constraint on two resolved node types and their edge.
+    ///
+    /// # Errors
+    /// Return a user-facing explanation of why the edge is illegal.
+    fn check_edge(
+        _index: usize,
+        _from: &Self::Node,
+        _edge: &Self::Edge,
+        _to: &Self::Node,
+    ) -> Result<(), Violation> {
+        Ok(())
+    }
+    /// One set of possible results per edge in storage order. Only requested
+    /// when a node declares a requirement. Include every possible fallback.
+    ///
+    /// # Errors
+    /// Reject host behavior that cannot be described as sequential transitions.
+    fn outcomes(&self) -> Result<Vec<Outcomes>, Violation> {
+        Ok(self
+            .edges()
+            .iter()
+            .map(|edge| {
+                edge.port()
+                    .filter(|name| {
+                        !Self::SCHEMA
+                            .ports
+                            .iter()
+                            .any(|kind| kind.name == *name && kind.route_only)
+                    })
+                    .map_or(Outcomes::Unknown, Outcomes::One)
+            })
+            .collect())
+    }
+
+    fn entry(&self) -> Option<&str> {
+        None
+    }
+}
+
+// A host can check an edited document by reference without cloning its data.
+impl<G: GraphSchema> GraphSchema for &G {
+    type Node = G::Node;
+    type Edge = G::Edge;
+    const SCHEMA: Schema = G::SCHEMA;
+    fn nodes(&self) -> &[Self::Node] {
+        G::nodes(self)
+    }
+    fn edges(&self) -> &[Self::Edge] {
+        G::edges(self)
+    }
+    fn entry(&self) -> Option<&str> {
+        G::entry(self)
+    }
+    fn outcomes(&self) -> Result<Vec<Outcomes>, Violation> {
+        G::outcomes(self)
+    }
+    fn check_edge(
+        index: usize,
+        from: &Self::Node,
+        edge: &Self::Edge,
+        to: &Self::Node,
+    ) -> Result<(), Violation> {
+        G::check_edge(index, from, edge, to)
+    }
+}
+
+/// Get the graph contract without instantiating the document.
+#[macro_export]
+macro_rules! schema_for {
+    ($ty:ty) => {
+        <$ty as $crate::GraphSchema>::SCHEMA
+    };
+}

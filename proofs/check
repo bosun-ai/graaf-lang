@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+
+version=$(sed -n 's|^leanprover/lean4:v||p' lean-toolchain)
+case "$(lean --version)" in
+  *"version $version,"*) ;;
+  *) echo "Use Lean $version (see proofs/lean-toolchain)." >&2; exit 1 ;;
+esac
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+mkdir "$out/Graaf"
+export LEAN_PATH="$out"
+
+for module in Reachability Policy Rank Contracts Outcomes Decision; do
+  lean -DwarningAsError=true -o "$out/Graaf/$module.olean" "Graaf/$module.lean"
+done
+lean -DwarningAsError=true Checks.lean
+lean -DwarningAsError=true ContractTests.lean
+lean -DwarningAsError=true Audit.lean
+lean -DwarningAsError=true --run DecisionCases.lean > "$out/decisions.txt"
+diff -u decisions.txt "$out/decisions.txt"

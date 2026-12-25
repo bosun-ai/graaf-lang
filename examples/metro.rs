@@ -2,7 +2,6 @@
 use graaf::{Edge, GraphSchema, Node, NodeKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 
 #[derive(GraphSchema, Deserialize, Serialize, JsonSchema)]
 #[graaf(require(reachable))]
@@ -43,7 +42,7 @@ struct Route {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let source = match std::env::args().nth(1) {
+    let checked = match std::env::args().nth(1) {
         Some(name) if name == "--schema" => {
             println!(
                 "{}",
@@ -51,19 +50,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
             return Ok(());
         }
-        Some(name) => Cow::Owned(std::fs::read_to_string(name)?),
-        None => Cow::Borrowed(include_str!("metro.graaf")),
+        Some(name) => graaf::from_file::<Metro>(name)?,
+        None => graaf::from_str_at::<Metro>("metro.graaf", include_str!("metro.graaf"))?,
     };
-    let checked = graaf::from_str::<Metro>(&source).map_err(|error| {
-        let span = error.span();
-        format!("bytes {}..{}: {error}", span.start, span.end)
-    })?;
     let metro = checked.graph();
     let root = metro
         .stops
         .iter()
         .position(|stop| stop.id == metro.start)
-        .ok_or("missing entry")?;
+        .expect("checked entry");
     let proof = checked.reachability_from(root)?;
     assert!(proof.verify(metro, root));
     println!(

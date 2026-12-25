@@ -1,0 +1,92 @@
+use crate::{Error, SourceMap, parser};
+use graaf_core::Checked;
+use graaf_schema::GraphSchema;
+use serde::{Deserialize, de::DeserializeOwned};
+use std::path::Path;
+
+/// Load an owned graph and retain the file name on every error.
+///
+/// # Errors
+/// Returns an error if reading or parsing the file fails.
+pub fn from_file<G: GraphSchema + DeserializeOwned>(
+    path: impl AsRef<Path>,
+) -> Result<Checked<G>, Error> {
+    let path = path.as_ref();
+    let source =
+        std::fs::read_to_string(path).map_err(|e| Error::caused_by(0..0, e).in_document(path))?;
+    from_str_at(path, &source)
+}
+
+/// Borrow graph IDs from a named buffer, such as a file open in an editor.
+///
+/// # Errors
+/// As for [`from_str`], with the supplied document name.
+pub fn from_str_at<'s, G: GraphSchema + Deserialize<'s>>(
+    path: impl AsRef<Path>,
+    source: &'s str,
+) -> Result<Checked<G>, Error> {
+    from_str(source).map_err(|e| e.in_document(path.as_ref()))
+}
+
+/// Load a typed graph, verifying its declared topology before returning.
+/// Entry IDs, node IDs and endpoints can borrow their text from `source`.
+/// Use owned fields for payloads and metadata.
+///
+/// # Errors
+/// Returns a diagnostic on malformed syntax, incompatible data or violated graph rules.
+pub fn from_str<'s, G: GraphSchema + Deserialize<'s>>(
+    source: &'s str,
+) -> Result<Checked<G>, Error> {
+    decode::<G, false>(source).map(|(graph, _)| graph)
+}
+
+/// Load a typed graph with paths in the Serde representation for host diagnostics.
+///
+/// # Errors
+/// As for [`from_str`].
+pub fn from_str_with_spans<'s, G: GraphSchema + Deserialize<'s>>(
+    source: &'s str,
+) -> Result<(Checked<G>, SourceMap), Error> {
+    decode::<G, true>(source)
+}
+
+fn decode<'s, G: GraphSchema + Deserialize<'s>, const MAP: bool>(
+    source: &'s str,
+) -> Result<(Checked<G>, SourceMap), Error> {
+    let (value, mut spans) = parser::parse::<MAP>(source, &G::SCHEMA).map_err(|error| {
+        if MAP {
+            error
+        } else {
+            parser::parse::<true>(source, &G::SCHEMA)
+                .err()
+                .unwrap_or(error)
+        }
+    })?;
+    let mut locations = || {
+        // Recover locations only on error. Never invoke the host's deserializer
+        // or graph rules twice.
+        if !MAP && let Ok((_, found)) = parser::parse::<true>(source, &G::SCHEMA) {
+            spans = found;
+        }
+    };
+    let graph: G = match serde_path_to_error::deserialize(value.deserializer(&G::SCHEMA)) {
+        Ok(graph) => graph,
+        Err(error) => {
+            locations();
+            let path = error.path().to_string();
+            return Err(error.into_inner().at(&path).locate(source, &spans));
+        }
+    };
+    match Checked::new(graph) {
+        Ok(checked) => Ok((checked, spans)),
+        Err(violation) => {
+            locations();
+            Err(Error::rule(
+                violation,
+                G::SCHEMA.edges,
+                &spans,
+                source.len(),
+            ))
+        }
+    }
+}

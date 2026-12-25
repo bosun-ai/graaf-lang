@@ -1,0 +1,12 @@
+[package]
+name = "graaf-contracts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
+
+[lints]
+workspace = true
