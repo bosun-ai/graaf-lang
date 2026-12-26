@@ -1,4 +1,4 @@
-use crate::{Edge, Kind, Node, Outcomes, Violation};
+use crate::{Edge, EdgeVariant, Kind, Node, Outcomes, Violation};
 use serde::Serialize;
 
 /// Structural requirements selected by the host type.
@@ -28,7 +28,12 @@ pub struct Schema {
     pub from: &'static str,
     pub to: &'static str,
     pub port: Option<&'static str>,
-    pub ports: &'static [Kind],
+    pub ports: &'static [EdgeVariant],
+    /// Every arrow needs an explicit kind when this is true.
+    pub kind_required: bool,
+    /// A non-optional field needs the default value supplied to Serde.
+    #[serde(skip)]
+    pub implicit: Option<&'static EdgeVariant>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -40,6 +45,23 @@ pub struct Schema {
     pub footer: &'static [&'static str],
     /// Maps supporting the compact typed parameter syntax.
     pub parameters: &'static [&'static str],
+}
+
+impl Schema {
+    /// Evaluate endpoint references once when deriving this graph.
+    ///
+    /// # Panics
+    /// An unknown node kind makes a derived schema invalid at compile time.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn check_kinds(self) -> Self {
+        let mut ports = self.ports;
+        while let [kind, rest @ ..] = ports {
+            kind.check_kinds(self.kinds);
+            ports = rest;
+        }
+        self
+    }
 }
 
 /// The typed view used for checking. Implementations must preserve order and
@@ -72,14 +94,8 @@ pub trait GraphSchema {
             .edges()
             .iter()
             .map(|edge| {
-                edge.port()
-                    .filter(|name| {
-                        !Self::SCHEMA
-                            .ports
-                            .iter()
-                            .any(|kind| kind.name == *name && kind.route_only)
-                    })
-                    .map_or(Outcomes::Unknown, Outcomes::One)
+                edge.variant()
+                    .map_or(Outcomes::Unknown, EdgeVariant::outcomes)
             })
             .collect())
     }

@@ -5,11 +5,13 @@ use graaf_benchmarks::workloads;
 use schema::Release;
 use std::hint::black_box;
 
+#[path = "../../../examples/codebase/schema.rs"]
+mod code;
 #[path = "../../../examples/release/schema.rs"]
 mod schema;
 
-fn targets(graph: &Checked<Release>) -> usize {
-    (0..graph.graph().steps.len())
+fn targets<G: graaf::GraphSchema>(graph: &Checked<G>) -> usize {
+    (0..graph.graph().nodes().len())
         .flat_map(|source| graph.outgoing(source))
         .map(|(target, _)| target)
         .sum()
@@ -59,6 +61,17 @@ fn graphs(c: &mut Criterion) {
         });
         group.bench_function(BenchmarkId::new("verify", name), |b| {
             b.iter(|| proof.verify(black_box(data), root));
+        });
+    }
+    for (name, source) in graaf_benchmarks::code_graphs() {
+        let checked = graaf::from_str::<code::Codebase>(&source).unwrap();
+        let data = checked.graph();
+        group.throughput(Throughput::Elements(data.nodes.len() as u64));
+        group.bench_function(BenchmarkId::new("construct", name), |b| {
+            b.iter(|| Checked::new(black_box(data)).unwrap());
+        });
+        group.bench_function(BenchmarkId::new("outgoing", name), |b| {
+            b.iter(|| targets(black_box(&checked)));
         });
     }
     group.finish();

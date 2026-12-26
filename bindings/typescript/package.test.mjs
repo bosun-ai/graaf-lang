@@ -24,7 +24,7 @@ test("path and route survive a non-ASCII prefix", () => {
         assert.ok(error instanceof GraafError);
         assert.equal(error.document, options.document);
         assert.equal(error.path, "nodes[1].requires");
-        assert.match(error.message, /review.fail -> explain -> publish/);
+        assert.match(error.message, /review -fail-> explain -> publish/);
         assert.equal(error.route.length, 2);
         assert.equal(Buffer.from(broken).subarray(...error.span).toString(), "review.pass");
         assert.match(Buffer.from(broken).subarray(...error.route[0]).toString(), /explain/);
@@ -45,4 +45,11 @@ test("the host selects the schema", () => {
     assert.equal(parse(cycle).entry, "id");
     assert.throws(() => parse(cycle, options), GraafError);
     assert.throws(() => parse(cycle.replace("Graph","Dag"), options), GraafError);
+});
+
+test("named arrows and editor hints share the Rust vocabulary", () => {
+    assert.deepEqual(schema().ports.map(p => p.role), ["outcome","outcome","route"]);
+    assert.deepEqual(expected("Graph { a: Node a -fa"), {kind:"edgeKind",names:["pass","fail","fallback"]});
+    const old = parse("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }");
+    assert.ok(format(old).includes("a -pass-> b -fail-> c"));
 });

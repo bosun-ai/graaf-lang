@@ -76,6 +76,16 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 	if err != nil || hint.Kind != "outcome" {
 		t.Fatal(err, hint)
 	}
+	if schema.Ports[0].Role != "outcome" || schema.Ports[2].Role != "route" || schema.Ports[0].Payload != "unit" {
+		t.Fatal(schema.Ports)
+	}
+	hint, err = engine.Expected(ctx, "Dag { a: Node a -fa", options)
+	if err != nil || hint == nil || hint.Kind != "edgeKind" || strings.Join(hint.Names, ",") != "pass,fail,fallback" {
+		t.Fatal(hint, err)
+	}
+	if !strings.Contains(printed, "review -pass-> publish") {
+		t.Fatal(printed)
+	}
 	graph.Edges[1].To = "missing"
 	_, err = engine.Format(ctx, graph, options)
 	var failure *graaf.Error
@@ -89,7 +99,7 @@ func TestCounterexampleSpansCountBytes(t *testing.T) {
 	broken := strings.NewReplacer("Publish", "🚀", "-> explain", "-> explain -> publish").Replace(string(fixture(t, "graaf")))
 	_, err := engine.Parse(t.Context(), broken, options)
 	var failure *graaf.Error
-	if !errors.As(err, &failure) || failure.Document != options.Document || failure.Path != "nodes[1].requires" || !strings.Contains(err.Error(), "review.fail -> explain -> publish") {
+	if !errors.As(err, &failure) || failure.Document != options.Document || failure.Path != "nodes[1].requires" || !strings.Contains(err.Error(), "review -fail-> explain -> publish") {
 		t.Fatal(err)
 	}
 	if len(failure.Route) != 2 || broken[failure.Span[0]:failure.Span[1]] != "review.pass" || !strings.Contains(broken[failure.Route[0][0]:failure.Route[0][1]], "explain") {

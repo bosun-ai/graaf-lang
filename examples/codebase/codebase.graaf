@@ -1,0 +1,11 @@
+Codebase {
+    src: Directory("src")
+    lib-rs: File("src/lib.rs")
+    parse: Symbol("parse")
+    verify: Symbol("verify")
+
+    src -contains-> lib-rs -declares { line: 12 }-> parse
+    parse -uses { kind: "call", site_count: 2 }-> verify
+    lib-rs -declares { line: 38 }-> verify
+    lib-rs -references(23)-> verify
+}

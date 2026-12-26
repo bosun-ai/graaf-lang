@@ -43,8 +43,7 @@ enum Asymmetric {
 }
 ```
 
-A schema can have at most one default result. A routing label cannot also
-serve as that default.
+The older `Ports` derive permits at most one default result. A routing label cannot serve as that default.
 
 ```compile_fail
 #[derive(graaf::Ports)]
@@ -58,5 +57,72 @@ enum Ambiguous {
 #[derive(graaf::Ports)]
 enum Invalid {
     #[graaf(route_only, default)] Limit,
+}
+```
+
+A relationship must reference node kinds declared by its graph.
+
+```compile_fail,E0080
+#[derive(graaf::GraphSchema)]
+struct Code {
+    #[graaf(nodes)] nodes: Vec<Entity>,
+    #[graaf(edges)] edges: Vec<Link>,
+}
+#[derive(graaf::Node)]
+struct Entity { #[graaf(id)] id: String, #[graaf(kind)] kind: Item }
+#[derive(graaf::NodeKind)]
+enum Item { File, Symbol }
+#[derive(graaf::Edge)]
+struct Link {
+    #[graaf(from)] from: String, #[graaf(to)] to: String,
+    #[graaf(kind)] relation: Relation,
+}
+#[derive(graaf::EdgeKind)]
+enum Relation { #[graaf(from(Fiel), to(Symbol))] Declares }
+```
+
+A default must have enough information to construct the edge from a plain arrow.
+
+```compile_fail
+#[derive(graaf::EdgeKind)]
+enum Connection { #[graaf(default)] Train(u32) }
+```
+
+A named edge has exactly one role.
+
+```compile_fail
+#[derive(graaf::EdgeKind)]
+enum Role { #[graaf(outcome, route)] Paid }
+```
+
+A stored tag cannot also name a different relationship on input.
+
+```compile_fail
+#[derive(graaf::EdgeKind)]
+enum Conflicting {
+    #[serde(alias = "Calls")] References,
+    Calls,
+}
+```
+
+An untagged route may only catch string conditions. A catch-all value could
+silently accept a malformed record as a custom route.
+
+```compile_fail
+#[derive(graaf::EdgeKind)]
+enum Permissive {
+    #[graaf(outcome, default)] Passed,
+    Declares { line: u32 },
+    #[serde(untagged)] #[graaf(route)] Custom(serde_json::Value),
+}
+```
+
+An untagged route needs a default so that the reader accepts a plain arrow.
+
+```compile_fail
+#[derive(graaf::EdgeKind)]
+enum NoDefault {
+    #[graaf(outcome)] Passed,
+    #[serde(untagged)] #[graaf(route)] Custom(String),
 }
 ```

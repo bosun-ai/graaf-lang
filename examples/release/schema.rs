@@ -1,4 +1,4 @@
-use graaf::{Edge, GraphSchema, Node, NodeKind, Ports, Requirement};
+use graaf::{Edge, EdgeKind, GraphSchema, Node, NodeKind, Requirement};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Eq, PartialEq, Deserialize, Serialize, GraphSchema)]
@@ -36,17 +36,18 @@ pub(super) struct Route {
     pub(super) from: String,
     #[graaf(to)]
     pub(super) to: String,
-    #[graaf(ports)]
+    #[graaf(kind)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) on: Option<Outcome>,
 }
 
-#[derive(Debug, Eq, PartialEq, Deserialize, Serialize, Ports)]
+#[derive(Debug, Eq, PartialEq, Deserialize, Serialize, EdgeKind)]
 pub(super) enum Outcome {
-    #[graaf(default)]
+    #[graaf(outcome, default)]
     #[serde(rename = "approved")]
     Pass,
+    #[graaf(outcome)]
     Fail,
-    #[graaf(route_only)]
+    #[graaf(route)]
     Limit,
 }

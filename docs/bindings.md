@@ -11,8 +11,8 @@ Dag {
     publish: Data("ship") requires review.pass with { label: "Publish" }
     explain: Data({ reason: "needs changes" })
 
-    review.pass -> publish
-    review.fail -> explain
+    review -pass-> publish
+    review -fail-> explain
 }
 ```
 
@@ -21,14 +21,14 @@ Select the schema in the caller. The document header must match. This keeps a fi
 | Schema | Entry | Cycles | Disconnected nodes | Repeated source and target |
 | --- | --- | --- | --- | --- |
 | `Graph` (default) | Required | Allowed | Allowed | Allowed |
-| `Dag` | Required | Rejected | Rejected | Rejected, even with different ports |
+| `Dag` | Required | Rejected | Rejected | Rejected, even with different edge kinds |
 
 Both schemas check unique IDs, the entry, endpoints and declared requirements. They use the same [Rust types](../bindings/src/catalog.rs).
 
 - `Node` has no payload. `Data(value)` carries any supported [ordinary value](format.md#data), including a record, list or `null`.
-- A plain arrow means `pass`. Explicit source ports are `pass`, `fail` and `fallback`. The last is a routing label and cannot establish a result. Read the [rules for every arrival](contracts.md).
+- A plain arrow means `pass`. The packaged schemas define `-pass->` and `-fail->` as outcomes and `-fallback->` as a route without a known result. Only the first two can appear in `requires`. Read the [rules for every arrival](contracts.md).
 - Put a record in the graph's `meta:` field. Nodes accept `with { label: "…", meta: { … } }`. Edge records take the same two optional fields directly after the target.
-- The result has `entry`, `nodes` and `edges` in declaration order. A node has `id`, `kind` and an optional `requires` string such as `review.pass`. A kind is `"Node"` or `{"Data": value}`. An edge has `from`, `to` and an optional `on` port. An omitted `on` stays omitted. An empty metadata record is omitted when writing.
+- The result has `entry`, `nodes` and `edges` in declaration order. A node has `id`, `kind` and an optional `requires` string such as `review.pass`. A kind is `"Node"` or `{"Data": value}`. An edge has `from`, `to` and an optional `on` condition. An omitted `on` stays omitted. An empty metadata record is omitted when writing.
 
 The returned values are ordinary editable data. Each formatter decodes and checks that data again. Once a caller edits a value, the original successful read says nothing about the edited graph. The formatter drops comments and may join adjacent arrows into chains.
 
@@ -134,7 +134,9 @@ Released module tags include the tested binary. Consumers of a tag need neither 
 | Read vocabulary and rules | `schema("Dag")` | `schema("Dag")` | `engine.Schema(ctx, "Dag")` |
 | Ask what goes at the cursor | `expected(prefix, schema="Dag")` | `expected(prefix, options)` | `engine.Expected(ctx, prefix, opts)` |
 
-For `Dag { entry: a a: Node b: Node requires a.` the hint is `outcome`. The other categories are `nodeKind`, `requirement`, `port` and `parameterType`. A `requirement` hint includes the node IDs declared so far. The absence of a hint is `None`, `null` or `nil`. See [completion semantics](format.md#completing-a-document).
+For `Dag { entry: a a: Node b: Node requires a.` the hint is `outcome`. For `Dag { entry: a a: Node a -fa` the hint is `{"kind":"edgeKind","names":["pass","fail","fallback"]}`. Filter these names by the unfinished word in the editor. A restricted outcome hint also includes `names`. Other categories are `nodeKind`, `requirement`, `port` (older dot syntax) and `parameterType`. A `requirement` hint includes the node IDs declared so far. The absence of a hint is `None`, `null` or `nil`. See [completion semantics](format.md#completing-a-document).
+
+The schema’s `ports` array gives the text and Serde names, `role`, `payload` and the allowed `from` and `to` node kinds. An empty list allows every kind. See [the Rust schema](schema.md#edge-kinds) for the shapes of the three payload forms.
 
 Errors include the document name, a Serde field path such as `nodes[1].requires` and, when available, a source span and an ordered route of spans. A span gives the start and exclusive end in **UTF-8 bytes**. Slice `source.encode("utf-8")` in Python, `new TextEncoder().encode(source)` in JavaScript or the source string directly in Go. Python file reads and Go source reads reject invalid UTF-8 and report the offending bytes in the original input. Errors on edited values can have no text location. Use `document` or `Document` to label memory input. The default is `<memory>`.
 
@@ -149,7 +151,7 @@ let hosts = graphs![Release, Metro];
 let response = hosts.call(r#"{"op":"schema","schema":"Release"}"#);
 ```
 
-Each type must implement `GraphSchema`, `Serialize` and `DeserializeOwned`. The [host test](../bindings/tests/host.rs) registers the existing release schema and checks its renamed fields, result requirement and failing route. The registry dispatches only to compiled types. Register each schema name once.
+Each type must implement `GraphSchema`, `Serialize` and `DeserializeOwned`. The [host test](../bindings/tests/host.rs) registers the release and code index schemas. It tests result requirements, typed edge payloads, endpoint checks on edited data and filtered completion in the middle of a chain. The registry dispatches only to compiled types. Register each schema name once.
 
 A request has `op`, `schema` and optional `document` fields. `parse` and `expected` take `source`. `format` takes the graph's Serde representation in `graph`. `schema` returns the graph vocabulary. `schemas` needs no schema name. A reply is either `{"ok": …}` or `{"error": …}`. No operation executes a node.
 

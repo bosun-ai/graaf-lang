@@ -1,18 +1,35 @@
-use crate::Kind;
+use crate::EdgeVariant;
 
-/// Named outgoing routes encoded by an edge enum.
-pub trait Ports {
-    const PORTS: &'static [Kind];
-    const DEFAULT_PORT: Option<&'static str> = None;
-    fn port(&self) -> Option<&'static str>;
+/// Vocabulary of an edge enum. A host may also have an untagged route.
+pub trait EdgeKind {
+    const PORTS: &'static [EdgeVariant];
+    const DEFAULT: Option<&'static EdgeVariant> = None;
+    const DEFAULT_PORT: Option<&'static str> = match Self::DEFAULT {
+        Some(kind) => Some(kind.name),
+        None => None,
+    };
+    const OPTIONAL: bool = false;
+
+    fn variant(&self) -> Option<&'static EdgeVariant>;
+    fn port(&self) -> Option<&'static str> {
+        self.variant().map(|kind| kind.name)
+    }
+    fn missing(&self) -> bool {
+        false
+    }
 }
 
-impl<T: Ports> Ports for Option<T> {
-    const PORTS: &'static [Kind] = T::PORTS;
-    const DEFAULT_PORT: Option<&'static str> = T::DEFAULT_PORT;
+impl<T: EdgeKind> EdgeKind for Option<T> {
+    const PORTS: &'static [EdgeVariant] = T::PORTS;
+    const DEFAULT: Option<&'static EdgeVariant> = T::DEFAULT;
+    const OPTIONAL: bool = true;
 
-    fn port(&self) -> Option<&'static str> {
-        self.as_ref().map_or(T::DEFAULT_PORT, T::port)
+    fn variant(&self) -> Option<&'static EdgeVariant> {
+        self.as_ref().map_or(T::DEFAULT, T::variant)
+    }
+
+    fn missing(&self) -> bool {
+        self.is_none() && T::DEFAULT.is_none()
     }
 }
 
@@ -21,14 +38,22 @@ pub trait Edge {
     const FROM: &'static str;
     const TO: &'static str;
     const PORT: Option<&'static str> = None;
-    const PORTS: &'static [Kind] = &[];
+    const PORTS: &'static [EdgeVariant] = &[];
     const DEFAULT_PORT: Option<&'static str> = None;
+    const KIND_REQUIRED: bool = false;
+    const IMPLICIT: Option<&'static EdgeVariant> = None;
 
     fn source_id(&self) -> &str;
     fn target_id(&self) -> &str;
 
-    fn port(&self) -> Option<&'static str> {
+    fn variant(&self) -> Option<&'static EdgeVariant> {
         None
+    }
+    fn port(&self) -> Option<&'static str> {
+        self.variant().map(|kind| kind.name)
+    }
+    fn missing_kind(&self) -> bool {
+        false
     }
 }
 
@@ -38,7 +63,7 @@ pub trait Edge {
 pub enum Outcomes {
     /// This edge is possible, but cannot prove a fact about its source.
     Unknown,
-    /// Exactly one named port.
+    /// Exactly one named result.
     One(&'static str),
     /// Multiple possible outcomes. An empty set disables the edge in this model.
     AnyOf(&'static [&'static str]),

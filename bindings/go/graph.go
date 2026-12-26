@@ -59,30 +59,35 @@ type Edge struct {
 }
 
 type Variant struct {
-	Name      string `json:"name"`
-	Field     string `json:"field"`
-	Unit      bool   `json:"unit"`
-	RouteOnly bool   `json:"route_only"`
+	Name      string   `json:"name"`
+	Field     string   `json:"field"`
+	Unit      bool     `json:"unit"`
+	RouteOnly bool     `json:"route_only"`
+	Role      string   `json:"role,omitempty"`
+	Payload   string   `json:"payload,omitempty"`
+	From      []string `json:"from,omitempty"`
+	To        []string `json:"to,omitempty"`
 }
 
 type Schema struct {
-	Entry       string    `json:"entry"`
-	Nodes       string    `json:"nodes"`
-	Edges       string    `json:"edges"`
-	ID          string    `json:"id"`
-	Action      string    `json:"action"`
-	From        string    `json:"from"`
-	To          string    `json:"to"`
-	Port        string    `json:"port"`
-	Requires    string    `json:"requires"`
-	Header      []string  `json:"header"`
-	Footer      []string  `json:"footer"`
-	Parameters  []string  `json:"parameters"`
-	Name        string    `json:"name"`
-	Kinds       []Variant `json:"kinds"`
-	Ports       []Variant `json:"ports"`
-	DefaultPort string    `json:"default_port"`
-	Rules       struct {
+	Entry        string    `json:"entry"`
+	Nodes        string    `json:"nodes"`
+	Edges        string    `json:"edges"`
+	ID           string    `json:"id"`
+	Action       string    `json:"action"`
+	From         string    `json:"from"`
+	To           string    `json:"to"`
+	Port         string    `json:"port"`
+	Requires     string    `json:"requires"`
+	Header       []string  `json:"header"`
+	Footer       []string  `json:"footer"`
+	Parameters   []string  `json:"parameters"`
+	Name         string    `json:"name"`
+	Kinds        []Variant `json:"kinds"`
+	Ports        []Variant `json:"ports"`
+	KindRequired bool      `json:"kind_required"`
+	DefaultPort  string    `json:"default_port"`
+	Rules        struct {
 		Reachable   bool `json:"reachable"`
 		Acyclic     bool `json:"acyclic"`
 		UniqueEdges bool `json:"unique_edges"`
@@ -92,6 +97,7 @@ type Schema struct {
 type Hint struct {
 	Kind  string   `json:"kind"`
 	Nodes []string `json:"nodes,omitempty"`
+	Names []string `json:"names,omitempty"`
 }
 
 // Span indexes UTF-8 bytes from the start up to, but excluding, the end.

@@ -1,0 +1,11 @@
+Order {
+    entry: pending
+    pending: Pending
+    paid: Paid
+    shipped: Shipped
+    delivered: Delivered requires pending.pay
+    cancelled: Cancelled
+
+    pending -pay-> paid -ship-> shipped -deliver-> delivered
+    pending -cancel-> cancelled
+}

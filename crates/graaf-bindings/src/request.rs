@@ -90,6 +90,8 @@ impl<'a> Request<'a> {
                     Some(Expected::NodeKind) => json!({"kind":"nodeKind"}),
                     Some(Expected::Requirement(ids)) => json!({"kind":"requirement","nodes":ids}),
                     Some(Expected::Outcome) => json!({"kind":"outcome"}),
+                    Some(Expected::EdgeKind(names)) => json!({"kind":"edgeKind","names":names}),
+                    Some(Expected::Outcomes(names)) => json!({"kind":"outcome","names":names}),
                     Some(Expected::Port) => json!({"kind":"port"}),
                     Some(Expected::ParameterType) => json!({"kind":"parameterType"}),
                     None => serde_json::Value::Null,

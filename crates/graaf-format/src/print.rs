@@ -1,12 +1,12 @@
 use super::Error;
-use graaf_schema::{GraphSchema, Kind, Requirement, Schema, is_identifier as identifier};
+use graaf_schema::{GraphSchema, Kind, Payload, Requirement, Schema, is_identifier as identifier};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Write;
 
 type Object = Map<String, Value>;
 
-/// Print a graph in declaration order. Consecutive plain transitions become chains.
+/// Print a graph in declaration order. Consecutive connections can share a chain.
 ///
 /// # Errors
 /// Returns an error when the Serde representation disagrees with the graph schema
@@ -219,30 +219,64 @@ fn write_edges(text: &mut String, edges: Vec<Value>, schema: &Schema) -> Result<
         let mut edge = object(raw).map_err(context)?;
         let from = take_id(&mut edge, schema.from).map_err(context)?;
         let to = take_id(&mut edge, schema.to).map_err(context)?;
-        let port = schema.port.and_then(|key| {
-            let value = edge.get(key)?.as_str()?;
-            let kind = schema.ports.iter().find(|k| k.field == value)?;
-            edge.remove(key);
-            Some(kind.name)
-        });
-        if previous.as_ref() != Some(&from) || port.is_some() || !edge.is_empty() {
+        if previous.as_ref() != Some(&from)
+            || text
+                .rsplit_once('\n')
+                .is_some_and(|(_, line)| line.len() > 90)
+        {
             if !text.ends_with('\n') {
                 text.push('\n');
             }
             let _ = write!(text, "    {from}");
-            if let Some(port) = port {
-                let _ = write!(text, ".{port}");
-            }
         }
-        let _ = write!(text, " -> {to}");
-        previous = if edge.is_empty() {
-            Some(to)
-        } else {
+        write_arrow(text, &mut edge, schema).map_err(context)?;
+        text.push_str(&to);
+        if !edge.is_empty() {
             text.push(' ');
             data(text, &Value::Object(edge), 1);
-            None
-        };
+        }
+        previous = Some(to);
     }
+    Ok(())
+}
+
+fn write_arrow(text: &mut String, edge: &mut Object, schema: &Schema) -> Result<(), Error> {
+    let Some(key) = schema.port else {
+        text.push_str(" -> ");
+        return Ok(());
+    };
+    let named = match edge.get(key) {
+        Some(Value::String(tag)) => schema
+            .ports
+            .iter()
+            .find(|kind| kind.unit && kind.field == tag),
+        Some(Value::Object(object)) if object.len() == 1 => schema
+            .ports
+            .iter()
+            .find(|kind| !kind.unit && object.contains_key(kind.field)),
+        _ => None,
+    };
+    let Some(kind) = named else {
+        if schema.kind_required && edge.get(key).is_none_or(Value::is_null) {
+            return Err(Error::new(0..0, "expected an edge kind").at(key));
+        }
+        // Untagged host conditions stay in the edge record.
+        text.push_str(" -> ");
+        return Ok(());
+    };
+    let _ = write!(text, " -{}", kind.name);
+    if let Some(Value::Object(mut object)) = edge.remove(key) {
+        let payload = object.remove(kind.field).expect("matched edge variant");
+        if kind.payload == Payload::Record {
+            text.push(' ');
+            data(text, &payload, 1);
+        } else {
+            text.push('(');
+            data(text, &payload, 1);
+            text.push(')');
+        }
+    }
+    text.push_str("-> ");
     Ok(())
 }
 

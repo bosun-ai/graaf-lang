@@ -121,12 +121,13 @@ impl Route {
         for &(edge, port) in &self.hops {
             let route = &graph.edges()[edge as usize];
             text.push_str(route.source_id());
-            if let Some(name) = port
+            if let Some(name) = port.or_else(|| route.port())
                 && (Some(name) != G::SCHEMA.default_port || route.port() != Some(name))
             {
-                let _ = write!(text, ".{name}");
+                let _ = write!(text, " -{name}-> ");
+            } else {
+                text.push_str(" -> ");
             }
-            text.push_str(" -> ");
         }
         text.push_str(graph.nodes()[self.target].id());
         text

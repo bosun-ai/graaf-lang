@@ -1,6 +1,6 @@
 # Working on Graaf
 
-Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to load and independent of any one application. Use one vocabulary for node IDs, ports and paths across graph syntax, schemas, diagnostics and integrations.
+Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to load and independent of any one application. Use one vocabulary for node IDs, edge kinds, outcomes and paths across graph syntax, schemas, diagnostics and integrations.
 
 ## Start with behavior
 
@@ -15,7 +15,8 @@ Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to
 - `lib.rs` and `mod.rs` may only declare modules and export or re-export the minimal contract used elsewhere. Keep all behavior and types in domain files. Proc-macro exports must be at the crate root in Rust. Keep those entries to the required export declarations and put expansion logic in domain files.
 - Create a dedicated crate when it gives a domain its own clear responsibility and improves the dependency direction, optionality or reuse. Keep implementation details within their owner.
 - Parse into strong types that enforce their own invariants. Prefer small direct constructors such as `new` or `try_new` and conversions such as `TryFrom`. Avoid `.build()` ceremonies. Keep invalid states unrepresentable and never release a partially checked graph.
-- A port has one meaning. An edge adds a route. A requirement checks every arrival without adding or filtering routes. Only the host can define outcome semantics and mandatory policy. A document cannot weaken them. Return a useful counterexample or explain what cannot be proved.
+- Each arrow adds one edge in source order. Keep the kind and its data on that arrow. Never inherit a kind across a chain or infer extra edges. The schema owns the vocabulary, payload shapes, permitted endpoints and default.
+- All edges contribute to topology. A structural relationship never schedules work. A route permits a transition. Only an outcome can name a required result. A requirement checks every arrival without changing routes. The host owns the actual results and mandatory policy. Return a useful counterexample or explain what cannot be proved.
 - Keep host types and Serde derives as the source of truth. Keep the graph model independent of its text representation. Keep schema interop and graph-library adapters optional, with dedicated crates where appropriate. Avoid duplicating field names, payload types or application-specific rules.
 
 ## Errors and paths
@@ -26,7 +27,7 @@ Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to
 
 ## Performance and delivery
 
-- Treat memory layout as part of graph design. Prefer compact indices, ordered contiguous adjacency, borrowed data and traversal without recursion. Avoid needless allocations, copies, repeated scans and conversions. Measure time, peak memory and retained memory on representative graphs before claiming improvements.
+- Treat memory layout as part of graph design. Prefer compact indices, ordered contiguous adjacency, borrowed data and traversal without recursion. Avoid needless allocations, copies, repeated scans and conversions. Measure time, peak memory and retained memory on representative graphs before claiming improvements. Keep relationship constraints in static schema data and graph payloads in the host’s types. Exercise both plain and named arrows in the parser benchmarks.
 - All crates inherit the workspace lints. Pedantic Clippy lints are errors. Add dependencies through Cargo. Run the same checks as CI before handoff.
 
 ```sh

@@ -42,6 +42,13 @@ interface Variant {
     route_only?: boolean;
 }
 
+export interface EdgeVariant extends Variant {
+    role: "relation" | "route" | "outcome";
+    payload: "unit" | "newtype" | "record";
+    from: string[];
+    to: string[];
+}
+
 export interface Schema {
     name: SchemaName;
     entry: string;
@@ -53,7 +60,8 @@ export interface Schema {
     from: string;
     to: string;
     port: string;
-    ports: Variant[];
+    ports: EdgeVariant[];
+    kind_required: boolean;
     requires: string;
     default_port: string;
     rules: { reachable: boolean; acyclic: boolean; unique_edges: boolean; edge_rule: string | null };
@@ -63,7 +71,9 @@ export interface Schema {
 }
 
 export type Hint =
-    | { kind: "nodeKind" | "port" | "outcome" | "parameterType" }
+    | { kind: "nodeKind" | "port" | "parameterType" }
+    | { kind: "edgeKind"; names: string[] }
+    | { kind: "outcome"; names?: string[] }
     | { kind: "requirement"; nodes: string[] };
 
 interface Diagnostic {

@@ -37,7 +37,7 @@ fn a_new_bypass_reports_the_failing_route_and_the_guard_it_violates() {
     );
     assert!(
         err.to_string()
-            .contains("review.fail -> explain -> build -> publish"),
+            .contains("review -fail-> explain -> build -> publish"),
         "{err}"
     );
     assert_eq!(err.path(), "steps[0].needs");
@@ -102,7 +102,7 @@ fn the_checker_rejects_a_bypass_in_an_edited_graph() {
     assert_eq!(err.path, "steps[0].needs");
     assert!(
         err.to_string()
-            .contains("review.fail -> explain -> publish")
+            .contains("review -fail-> explain -> publish")
     );
 }
 
@@ -168,7 +168,7 @@ fn named_documents_keep_their_path_for_syntax_payload_and_rule_failures() {
         ("review.pass", "review.no", "steps[0].needs"),
         ("review.pass", "typo.pass", "steps[0].needs"),
         ("entry: review", "entry: !", "start"),
-        ("review.fail", "review.broken", "edges[2].on"),
+        ("review -fail", "review -broken", "edges[2].on"),
         ("label: \"Publish\"", "label: 1", "steps[0].label"),
         ("-> explain", "-> missing", "edges[2].to"),
     ] {
@@ -221,7 +221,7 @@ fn results(graph: &Fallback) -> Result<Vec<graaf::Outcomes>, graaf::Violation> {
 fn routing_fallbacks_cannot_prove_success_and_broken_host_rules_fail_closed() {
     let source = r#"Fallback { mode: "ambiguous" entry: review review: Check ship: Check requires review.pass review -> ship }"#;
     for (mode, field, reason) in [
-        ("ambiguous", "steps[1].needs", "review.fail -> ship"),
+        ("ambiguous", "steps[1].needs", "review -fail-> ship"),
         ("disabled", "steps[1].needs", "unreachable"),
         ("unknown", "steps[1].needs", "ship requires review.pass"),
         ("missing", "edges", "one outcome"),

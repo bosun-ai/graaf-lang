@@ -6,8 +6,11 @@ use serde_json::{Value, json};
 #[path = "../../examples/release/schema.rs"]
 mod release;
 
+#[path = "../../examples/codebase/schema.rs"]
+mod code;
+
 fn call(request: &Value) -> Value {
-    let catalog = graphs![release::Release];
+    let catalog = graphs![release::Release, code::Codebase];
     serde_json::from_str(&catalog.call(&request.to_string())).unwrap()
 }
 
@@ -34,7 +37,7 @@ fn a_rust_host_exposes_its_actual_type_and_cannot_drop_its_rules() {
         err["message"]
             .as_str()
             .unwrap()
-            .contains("review.fail -> explain -> build -> publish")
+            .contains("review -fail-> explain -> build -> publish")
     );
     let typo = read(&source.replace("-> publish", "-> puplish"));
     assert_eq!(typo["error"]["path"], "edges[1].to");
@@ -45,4 +48,30 @@ fn a_rust_host_exposes_its_actual_type_and_cannot_drop_its_rules() {
     let unknown = call(&json!({"op":"parse","source":source,"schema":"Other","document":file}));
     assert_eq!(unknown["error"]["path"], "schema");
     assert_eq!(unknown["error"]["document"], file);
+}
+
+#[test]
+fn registered_relationships_keep_their_serde_shape_and_endpoint_rules() {
+    let source = include_str!("../../examples/codebase/codebase.graaf");
+    let schema = call(&json!({"op":"schema","schema":"Codebase"}));
+    assert_eq!(schema["ok"]["ports"][1]["from"], json!(["File"]));
+    assert_eq!(schema["ok"]["ports"][1]["role"], "relation");
+    let parsed = call(&json!({"op":"parse","schema":"Codebase","source":source}));
+    let mut graph = parsed["ok"].clone();
+    assert_eq!(graph["edges"][1]["relation"]["declares"]["line"], 12);
+    let write = |graph: &Value| call(&json!({"op":"format","schema":"Codebase","graph":graph}));
+    assert!(
+        write(&graph)["ok"]
+            .as_str()
+            .unwrap()
+            .contains("-references(23)->")
+    );
+    graph["edges"][0]["to"] = json!("parse");
+    assert_eq!(write(&graph)["error"]["path"], "edges[0].relation");
+    let prefix = source.split("-declares").next().unwrap();
+    let hints = call(&json!({"op":"expected","schema":"Codebase","source":format!("{prefix}-")}));
+    assert_eq!(
+        hints["ok"],
+        json!({"kind":"edgeKind","names":["declares","references"]})
+    );
 }

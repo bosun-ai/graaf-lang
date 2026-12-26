@@ -1,21 +1,31 @@
-use crate::expansion::implementation;
+use crate::{edge_options::EdgeOptions, expansion::implementation};
 use proc_macro2::TokenStream as Tokens;
 use quote::quote;
 use serde_derive_internals::{
     ast::{Container, Data, Style, Variant},
     attr::{RenameRule, TagType},
 };
+use std::collections::BTreeSet;
 use syn::{Error, Result};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Vocabulary {
+    Nodes,
+    Edges,
+    Ports,
+}
+
 pub(super) fn kinds(c: &Container) -> Result<Tokens> {
-    vocabulary(c, false)
+    vocabulary(c, Vocabulary::Nodes)
 }
-
+pub(super) fn edge_kinds(c: &Container) -> Result<Tokens> {
+    vocabulary(c, Vocabulary::Edges)
+}
 pub(super) fn ports(c: &Container) -> Result<Tokens> {
-    vocabulary(c, true)
+    vocabulary(c, Vocabulary::Ports)
 }
 
-fn vocabulary(c: &Container, ports: bool) -> Result<Tokens> {
+fn vocabulary(c: &Container, vocabulary: Vocabulary) -> Result<Tokens> {
     let Data::Enum(variants) = &c.data else {
         return Err(Error::new_spanned(&c.ident, "expected an enum"));
     };
@@ -25,121 +35,163 @@ fn vocabulary(c: &Container, ports: bool) -> Result<Tokens> {
             "expected an externally tagged enum",
         ));
     }
-    let mut kinds = Vec::new();
-    let mut fields = std::collections::BTreeSet::new();
+    let mut items = Vec::new();
+    let mut fields = BTreeSet::new();
+    let mut names = BTreeSet::new();
     let mut arms = Vec::new();
     let mut default = None;
     for variant in variants {
-        let role = port_role(variant, ports, default.is_some())?;
-        let route_only = role == PortRole::RouteOnly;
-        let attr = &variant.attrs;
-        if attr.skip_serializing() || attr.skip_deserializing() {
-            continue;
-        }
+        let legacy = vocabulary == Vocabulary::Ports;
         let unit = matches!(variant.style, Style::Unit);
-        if ports && !unit {
+        let ident = &variant.ident;
+        if !included(variant, vocabulary)? {
+            if vocabulary == Vocabulary::Edges {
+                // A catch-all value could turn a malformed tagged payload into a route.
+                arms.push(quote! { Self::#ident(condition) => {
+                    let _: &::std::string::String = condition;
+                    None
+                }, });
+            }
             continue;
         }
-        if attr.untagged() || matches!(variant.style, Style::Tuple) {
-            return Err(Error::new_spanned(
-                &variant.ident,
-                "expected an externally tagged unit, newtype or record",
-            ));
-        }
-        let field = attr.name().serialize_name();
-        if field != attr.name().deserialize_name() && !attr.aliases().contains(field) {
-            return Err(Error::new_spanned(
-                &variant.ident,
-                "serialized variant needs a matching name or alias on input",
-            ));
-        }
-        if !fields.insert(field) {
-            return Err(Error::new_spanned(
-                &variant.ident,
-                "duplicate serialized variant name",
-            ));
-        }
-        let mut name = variant.ident.to_string();
-        if !name.is_ascii() || !name.starts_with(|ch: char| ch.is_ascii_uppercase()) {
-            return Err(Error::new_spanned(
-                &variant.ident,
-                "use an ASCII variant starting with an uppercase letter",
-            ));
-        }
-        if ports {
-            name = RenameRule::SnakeCase.apply_to_variant(&name);
-            let ident = &variant.ident;
-            arms.push(quote!(Self::#ident => Some(#name),));
-            if role == PortRole::Default {
-                default = Some(name.clone());
+        let (pattern, payload) = shape(variant)?;
+        let (name, field) = variant_names(variant, &mut fields)?;
+        if vocabulary == Vocabulary::Nodes {
+            arms.push(quote!(#pattern => #name,));
+            items.push(quote!{ ::graaf::Kind { name: #name, field: #field, unit: #unit, route_only: false } });
+        } else {
+            let name = RenameRule::SnakeCase.apply_to_variant(&name);
+            if !names.insert(name.clone()) {
+                return Err(Error::new_spanned(ident, "duplicate edge name"));
             }
+            let EdgeOptions {
+                role,
+                default: is_default,
+                from,
+                to,
+            } = EdgeOptions::parse(variant, legacy)?;
+            let index = items.len();
+            if is_default && default.replace(index).is_some() {
+                return Err(Error::new_spanned(
+                    ident,
+                    "only one edge kind can be the default",
+                ));
+            }
+            arms.push(quote!(#pattern => Some(&<Self as ::graaf::EdgeKind>::PORTS[#index]),));
+            items.push(quote! { ::graaf::EdgeVariant::new(
+                #name, #field, ::graaf::EdgeRole::#role, ::graaf::Payload::#payload, &[#(#from),*], &[#(#to),*]
+            ) });
         }
-        kinds.push(quote! { ::graaf::Kind { name: #name, field: #field, unit: #unit, route_only: #route_only } });
     }
-    let access = ports.then(|| {
-        let fallback = (arms.len() < variants.len()).then(|| quote!(_ => None,));
-        let default =
-            default.map(|name| quote!(const DEFAULT_PORT: Option<&'static str> = Some(#name);));
-        quote! {
-            #default
-            fn port(&self) -> Option<&'static str> {
-                match self { #(#arms)* #fallback }
-            }
-        }
-    });
-    let (interface, items) = if ports {
-        (quote!(::graaf::Ports), quote!(PORTS))
+    if vocabulary == Vocabulary::Edges && items.len() < variants.len() && default.is_none() {
+        return Err(Error::new_spanned(
+            &c.ident,
+            "an untagged route needs a default for plain arrows",
+        ));
+    }
+    let skipped = arms.len() < variants.len();
+    if vocabulary == Vocabulary::Nodes {
+        let fallback = skipped.then(|| quote!(_ => "",));
+        Ok(implementation(
+            c,
+            &quote!(::graaf::NodeKind),
+            &quote! {
+                const KINDS: &'static [::graaf::Kind] = &[#(#items),*];
+                fn kind_name(&self) -> &'static str { match self { #(#arms)* #fallback } }
+            },
+        ))
     } else {
-        (quote!(::graaf::NodeKind), quote!(KINDS))
-    };
-    Ok(implementation(
-        c,
-        &interface,
-        &quote! {
-            #access
-            const #items: &'static [::graaf::Kind] = &[#(#kinds),*];
-        },
-    ))
-}
-
-#[derive(PartialEq, Eq)]
-enum PortRole {
-    Named,
-    Default,
-    RouteOnly,
-}
-
-fn port_role(variant: &Variant, ports: bool, already_set: bool) -> Result<PortRole> {
-    let mut role = PortRole::Named;
-    for attr in variant
-        .original
-        .attrs
-        .iter()
-        .filter(|a| a.path().is_ident("graaf"))
-    {
-        attr.parse_nested_meta(|meta| {
-            if !ports
-                || !matches!(variant.style, Style::Unit)
-                || variant.attrs.skip_serializing()
-                || variant.attrs.skip_deserializing()
-            {
-                return Err(meta.error("expected a named port"));
-            }
-            if role != PortRole::Named {
-                return Err(meta.error("each port has only one role"));
-            }
-            role = if meta.path.is_ident("route_only") {
-                PortRole::RouteOnly
-            } else if meta.path.is_ident("default") {
-                if already_set {
-                    return Err(meta.error("only one port can be the default"));
-                }
-                PortRole::Default
-            } else {
-                return Err(meta.error("expected default or route_only"));
-            };
-            Ok(())
-        })?;
+        let fallback = skipped.then(|| quote!(_ => None,));
+        let default = default.map(|i| quote!(const DEFAULT: Option<&'static ::graaf::EdgeVariant> = Some(&<Self as ::graaf::EdgeKind>::PORTS[#i]);));
+        Ok(implementation(
+            c,
+            &quote!(::graaf::EdgeKind),
+            &quote! {
+                const PORTS: &'static [::graaf::EdgeVariant] = &[#(#items),*];
+                #default
+                fn variant(&self) -> Option<&'static ::graaf::EdgeVariant> { match self { #(#arms)* #fallback } }
+            },
+        ))
     }
-    Ok(role)
+}
+
+fn variant_names<'a>(
+    variant: &'a Variant<'_>,
+    inputs: &mut BTreeSet<&'a str>,
+) -> Result<(String, &'a str)> {
+    let attr = &variant.attrs;
+    let ident = &variant.ident;
+    let field = attr.name().serialize_name();
+    if field != attr.name().deserialize_name() && !attr.aliases().contains(field) {
+        return Err(Error::new_spanned(
+            ident,
+            "serialized variant needs a matching name or alias on input",
+        ));
+    }
+    for input in attr.aliases() {
+        if !inputs.insert(input) {
+            return Err(Error::new_spanned(
+                ident,
+                format!("duplicate input name '{input}'"),
+            ));
+        }
+    }
+    let name = ident.to_string();
+    if !name.is_ascii() || !name.starts_with(|ch: char| ch.is_ascii_uppercase()) {
+        return Err(Error::new_spanned(
+            ident,
+            "use an ASCII variant starting with an uppercase letter",
+        ));
+    }
+    Ok((name, field))
+}
+
+fn shape(variant: &Variant) -> Result<(Tokens, Tokens)> {
+    let ident = &variant.ident;
+    match variant.style {
+        Style::Unit if !variant.attrs.untagged() => Ok((quote!(Self::#ident), quote!(Unit))),
+        Style::Newtype if !variant.attrs.untagged() => {
+            Ok((quote!(Self::#ident(..)), quote!(Newtype)))
+        }
+        Style::Struct if !variant.attrs.untagged() => {
+            Ok((quote!(Self::#ident{..}), quote!(Record)))
+        }
+        _ => Err(Error::new_spanned(
+            ident,
+            "expected an externally tagged unit, newtype or record",
+        )),
+    }
+}
+
+fn included(variant: &Variant, vocabulary: Vocabulary) -> Result<bool> {
+    let attr = &variant.attrs;
+    let legacy = vocabulary == Vocabulary::Ports;
+    let unit = matches!(variant.style, Style::Unit);
+    let ident = &variant.ident;
+    let skip = attr.skip_serializing() || attr.skip_deserializing() || (legacy && !unit);
+    if skip || vocabulary == Vocabulary::Nodes {
+        if let Some(a) = variant
+            .original
+            .attrs
+            .iter()
+            .find(|a| a.path().is_ident("graaf"))
+        {
+            return Err(Error::new_spanned(a, "expected a named edge variant"));
+        }
+        if skip {
+            if vocabulary == Vocabulary::Edges {
+                return Err(Error::new_spanned(
+                    ident,
+                    "an edge kind must support both reading and writing",
+                ));
+            }
+            return Ok(false);
+        }
+    }
+    if attr.untagged() && vocabulary == Vocabulary::Edges {
+        // A host may encode custom routes in the ordinary edge record.
+        EdgeOptions::parse(variant, false)?;
+        return Ok(false);
+    }
+    Ok(true)
 }

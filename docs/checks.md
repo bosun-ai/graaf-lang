@@ -6,7 +6,7 @@ A Graaf value is a finite directed multigraph. Its vertices are the positions in
 
 A read has three stages.
 
-1. Parse the text into its Serde data shape. Reject malformed syntax, conflicting declarations and unknown node kinds or ports.
+1. Parse the text into its Serde data shape. Reject malformed syntax, conflicting declarations and unknown node or edge kinds.
 2. Deserialize the host type. This is where range checks, data types, defaults and custom deserializers apply.
 3. Construct `Checked<G>`. Resolve the IDs, apply the schema's edge rules, build ordered adjacency and enforce the requested topology.
 
@@ -29,18 +29,22 @@ The verifier rejects an unknown root, missing or repeated tree edges, an out-of-
 ## Other properties
 
 - **Acyclicity** uses an iterative depth-first search of every component. An edge to an active ancestor closes a directed cycle. In a cycle the first discovered vertex cannot finish before every reachable vertex on that cycle has been explored, so some edge returns to an active vertex.
-- **Unique edges** uses a set of ordered pairs. Different payloads and ports cannot distinguish two edges under this rule. Use a host rule for domain constraints and omit this option when parallel edges carry meaning.
-- **Typed endpoint rules** run on the resolved source, edge and target. Their correctness depends on the host's implementation. They can enforce local relationships such as a route going from a producer to a consumer of a compatible kind.
+- **Unique edges** uses a set of ordered pairs. Different payloads and edge kinds cannot distinguish two edges under this rule. Use a host rule for domain constraints and omit this option when parallel edges carry meaning.
+- **Endpoint kinds** are checked on each resolved edge. Each nonempty list must contain the actual node kind on that side. [Lean proves both directions](../proofs/Graaf/Relations.lean) for individual links and lists of links. A host can supply an additional Rust rule over the two nodes and the edge payload. That function remains the host’s responsibility.
 
 These checks are structural. A workflow with conditions may have routes that never fire. Runtime availability, permissions, termination and data-dependent joins require their own contracts.
 
 ## Every arrival has a required result
+
+Structural relationships count for every check above. They never supply execution transitions. For fixed host results, [removing structural relationships](../proofs/Graaf/Relations.lean) preserves the execution traces and the verdict of each requirement. A target reachable only over structural relationships fails the execution check.
 
 [Requirements](contracts.md) add a separate check on the transitions supplied by the host. A transition includes both an edge and one possible result of its source. For each distinct reference, keep the current vertex and one Boolean that records whether the producer's latest result matches. The initial state is the entry with that flag clear. A transition out of the producer sets the flag according to the actual result. Any other transition preserves it.
 
 A target satisfies the requirement exactly when it can be reached with the flag set and cannot be reached with the flag clear. [Lean proves](../proofs/Graaf/Outcomes.lean) this agrees with tracking the full result. A predecessor per reached state lets the checker reconstruct a failing route without retaining complete paths. The Rust search uses a queue. The [Lean reference procedure](../proofs/Graaf/Decision.lean) independently expands a set of states to closure.
 
 ## Memory and performance
+
+Edge kinds, allowed endpoints and roles live in the static schema. The original host edge owns its enum and any payload. A larger enum can still increase the size of the host’s edge array. The adjacency index keeps the same two integers per edge.
 
 Checked construction uses a temporary map from borrowed IDs to dense 32-bit positions and a temporary vector of resolved pairs. Counting outgoing edges and filling the destination slices backwards preserves the original order of each source's transitions. The maps and temporary pairs are dropped after construction.
 

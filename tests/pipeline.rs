@@ -103,7 +103,7 @@ fn a_consumer_can_follow_transitions_in_declaration_order_and_reopen_the_documen
     assert_eq!(build.links[1].source, "review");
     assert_eq!(build.links[1].target, "release");
     let printed = graaf::to_string(build).unwrap();
-    assert!(printed.contains("check.success -> review"));
+    assert!(printed.contains("check -success-> review"));
     assert!(printed.contains("review: Review"));
     let reopened = graaf::from_str::<Build>(&printed).unwrap();
     assert_eq!(reopened.graph(), build);
@@ -454,4 +454,24 @@ fn diagnostics_name_the_document_and_the_most_specific_field() {
         assert_eq!(named.path(), path);
         assert!(named.to_string().contains("ci/check.graaf"), "{named}");
     }
+}
+
+#[test]
+fn each_arrow_in_a_chain_selects_its_own_result() {
+    let source = PIPELINE.replace(
+        "check.success -> review -> release",
+        "check -success-> review // middle\n -failure-> release",
+    );
+    let checked = graaf::from_str::<Build>(&source).unwrap();
+    assert_eq!(checked.graph().links[1].on, Some(Outcome::Failure));
+    let printed = graaf::to_string(checked.graph()).unwrap();
+    assert!(
+        printed.contains("check -success-> review -failure-> release"),
+        "{printed}"
+    );
+    assert!(printed.contains("check -failure-> notify"));
+    assert_eq!(
+        graaf::from_str::<Build>(&printed).unwrap().graph(),
+        checked.graph()
+    );
 }

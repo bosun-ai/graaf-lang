@@ -1,6 +1,7 @@
 import Lean
 import Graaf.Rank
-import Graaf.Decision
+import Graaf.Chain
+import Graaf.Relations
 
 open Lean in
 run_cmd do

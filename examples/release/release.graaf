@@ -6,5 +6,5 @@ Release {
     explain: Run("explain")
 
     review -> build -> publish
-    review.fail -> explain
+    review -fail-> explain
 }

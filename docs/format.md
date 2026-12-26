@@ -17,8 +17,8 @@ Pipeline {
     release: ShellCommand("ship")
     notify: ShellCommand("explain")
 
-    check.success -> review -> release
-    check.failure -> notify
+    check -success-> review -> release
+    check -failure-> notify
 }
 ```
 
@@ -29,11 +29,29 @@ The [pipeline test](../tests/pipeline.rs) supplies this vocabulary. `Review`, `P
 - `check: ShellCommand("cargo test")` declares a node. Its ID is `check`. The string is the payload of the Rust enum variant `ShellCommand`.
 - `with { label: "Verify" }` belongs to the enclosing node. The same field name may appear inside the action and on its enclosing node. Metadata cannot replace the ID or inject another action.
 - `entry: check` points to the host's entry field. A schema without an entry can describe an empty graph, multiple components or isolated nodes.
-- `check.success -> review -> release` adds two edges in order. Only the first has a named port. A label after a dot is a source port. A typo here is an error.
-- `a -> b { minutes: 3 } -> c { minutes: 6 }` associates data with each individual edge. Metadata cannot replace endpoints or a port already written after a dot.
+- `check -success-> review -> release` adds two edges in order. The first names its kind. The second uses the schema’s default.
+- `a -> b { minutes: 3 } -> c { minutes: 6 }` associates data with each individual edge. Metadata cannot replace endpoints or a kind already written on an arrow.
 - Declarations can appear before or after their references. Reordering connections may change what a consumer does. The formatter preserves node order and edge order separately.
 
 A node named `entry` needs the explicit form `node entry: Interchange` in a graph with an entry field. Ordinary references still use `entry`, as in `entry -> museum`. A graph field and a node can share a name because node declarations have an uppercase kind following the colon.
+
+## Named arrows
+
+The schema defines each relationship’s name, data and permitted endpoints. Use a space before a named arrow. In `src-file -declares { line: 12 }-> parse` the first dash belongs to an ID. The next starts an edge.
+
+| Form | Meaning |
+| --- | --- |
+| `a -> b` | Plain connection, or the default kind in a typed schema |
+| `src -contains-> file` | Unit variant without a payload |
+| `file -references(23)-> symbol` | Newtype variant carrying one value |
+| `file -declares { line: 12 }-> symbol` | Record variant with named fields |
+| `a -train(120)-> b { platform: 3 }` | A value on the kind and a separate field on the edge |
+
+In `api -publishes-> queue -delivers-> worker -writes-> db` there are three directed edges. Each arrow applies only to its two neighbors. No kind carries over and the reader infers no additional edges. The [chain model](../proofs/Graaf/Chain.lean) proves that splitting a chain at a shared ID preserves the ordered connections. Forward references work in each form.
+
+The [code index](../examples/codebase/codebase.graaf) uses `file -declares { line: 12 }-> parse` to connect a `File` to a `Symbol` at a particular line. An unknown kind, missing payload, wrong scalar type or disallowed endpoint fails the read. The [schema guide](schema.md#edge-kinds) shows how to define these rules.
+
+Older documents may use `review.fail -> explain` for a unit outcome or route. The formatter writes `review -fail-> explain`. Structural relationships and payloads use the named arrow form. The dot in `requires review.pass` still names a result.
 
 ## Required results
 
@@ -43,7 +61,7 @@ A schema with a requirement field can ask for one named result on a node. Place 
 publish: Run("ship") requires review.pass with { label: "Publish" }
 ```
 
-The step must be reachable and every route to it must have `pass` as the latest result of `review`. This adds no edge. A later review replaces the result. Both the producer ID and port are checked, including forward references. Only actual results can be required. Read the [release example](contracts.md) for retry and routing semantics.
+The step must be reachable and every route to it must have `pass` as the latest result of `review`. This adds no edge. A later review replaces the result. Both the producer ID and result are checked, including forward references. Only actual results can be required. Read the [release example](contracts.md) for retry and routing semantics.
 
 ## Data
 
@@ -85,7 +103,8 @@ statement  = entry | node | chain | parameters | field
 entry      = "entry" ":" id
 node       = ["node"] id ":" Kind [ "(" value ")" | record ] [requirement] [metadata]
 requirement = "requires" id "." id
-chain      = id ( ["." id] "->" id [record] )+
+chain      = id ( arrow id [record] )+
+arrow      = "->" | "-" id [ "(" value ")" | record ] "->" | "." id "->"
 parameters = group "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
 metadata   = "with" record
 field      = id ":" value
@@ -107,6 +126,17 @@ The schema specifies whether an entry or parameter group exists and whether a ki
 
 ## Completing a document
 
-Editors can pass the text before the cursor, including a partial word, to `graaf::expected::<G>(prefix)`. For the pipeline above, `Pipeline { check: Sh` asks for a node kind, `Pipeline { check.f` for a port and `Pipeline { params { dest: Pa` for a parameter type. Read kind and port names from `graaf::schema_for!(G)`. The host supplies parameter types. After `requires `, `Expected::Requirement` includes the node IDs declared so far. After the dot, `Expected::Outcome` asks for the schema's result ports. Exclude ports marked `route_only`.
+Pass the text before the cursor, including any partial word, to `graaf::expected::<G>(prefix)`. The editor filters suggestions by the letters typed.
+
+| Cursor follows | Suggestion |
+| --- | --- |
+| `check: Sh` | `NodeKind` uses `schema.kinds` |
+| `check -fa` | `EdgeKind(names)` includes the allowed names for this source, even mid-chain |
+| `params { dest: Pa` | `ParameterType` uses host-supplied types |
+| `requires ` | `Requirement(ids)` contains the IDs declared so far |
+| `requires check.` | `Outcome` uses outcomes from `schema.ports`, or `Outcomes(names)` provides a list filtered by the producer kind |
+| `check.` | `Port` uses variants that support the older dot notation, or `EdgeKind(names)` provides the filtered list |
+
+If a source has not yet been declared, completion can offer all otherwise eligible names. The reader checks endpoints once it has the complete graph.
 
 This helper uses the same parser as a full read. It never runs the host deserializer or graph checks. It offers no suggestions inside comments or strings and stops at an earlier syntax error. Its result describes a position in the grammar. A complete document still needs to pass `graaf::from_str`.

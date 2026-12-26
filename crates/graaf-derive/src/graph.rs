@@ -104,32 +104,8 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
         check,
         outcomes,
     } = options(c)?;
-    let (outcome_rule, predict) = if let Some(handler) = outcomes {
-        (
-            quote!(Some(stringify!(#handler))),
-            quote! {
-                fn outcomes(&self) -> ::std::result::Result<::std::vec::Vec<::graaf::Outcomes>, ::graaf::Violation> {
-                    #handler(self)
-                }
-            },
-        )
-    } else {
-        (quote!(None), Tokens::new())
-    };
-    let (edge_rule, check_edge) = if let Some(handler) = check {
-        (
-            quote!(Some(stringify!(#handler))),
-            quote! {
-                fn check_edge(index: usize, from: &Self::Node, edge: &Self::Edge, to: &Self::Node) -> ::std::result::Result<(), ::graaf::Violation> {
-                    #handler(from, edge, to).map_err(|why: ::graaf::Violation| {
-                        why.under(format!("{}[{}]",Self::SCHEMA.edges,index))
-                    })
-                }
-            },
-        )
-    } else {
-        (quote!(None), Tokens::new())
-    };
+    let (outcome_rule, predict) = outcome_handler(outcomes.as_ref());
+    let (edge_rule, check_edge) = edge_handler(check.as_ref());
     let fields = Roles::new(c, &["entry", "nodes", "edges"])?;
     let nodes = fields.require("nodes")?;
     let edges = fields.require("edges")?;
@@ -159,7 +135,7 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
     } else {
         (quote!(None), quote!(None))
     };
-    Ok(implementation(
+    let generated = implementation(
         c,
         &quote!(::graaf::GraphSchema),
         &quote! {
@@ -175,15 +151,55 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
                 to: <Self::Edge as ::graaf::Edge>::TO,
                 port: <Self::Edge as ::graaf::Edge>::PORT,
                 ports: <Self::Edge as ::graaf::Edge>::PORTS,
+                kind_required: <Self::Edge as ::graaf::Edge>::KIND_REQUIRED,
+                implicit: <Self::Edge as ::graaf::Edge>::IMPLICIT,
                 requires: <Self::Node as ::graaf::Node>::REQUIRES,
                 default_port: <Self::Edge as ::graaf::Edge>::DEFAULT_PORT,
                 rules: ::graaf::Rules { reachable: #reachable, acyclic: #acyclic, unique_edges: #unique, edge_rule: #edge_rule, outcome_rule: #outcome_rule }
-            };
+            }.check_kinds();
             #predict
             #check_edge
             fn entry(&self) -> Option<&str> { #entry }
             fn nodes(&self) -> &[Self::Node] { #access }
             fn edges(&self) -> &[Self::Edge] { &self.#right }
         },
-    ))
+    );
+    let ident = &c.ident;
+    let check = c.generics.params.is_empty().then(|| {
+        quote! {
+            const _: () = { let _ = <#ident as ::graaf::GraphSchema>::SCHEMA; };
+        }
+    });
+    Ok(quote!(#generated #check))
+}
+
+fn outcome_handler(outcomes: Option<&syn::Path>) -> (Tokens, Tokens) {
+    if let Some(handler) = outcomes {
+        (
+            quote!(Some(stringify!(#handler))),
+            quote! {
+                fn outcomes(&self) -> ::std::result::Result<::std::vec::Vec<::graaf::Outcomes>, ::graaf::Violation> {
+                    #handler(self)
+                }
+            },
+        )
+    } else {
+        (quote!(None), Tokens::new())
+    }
+}
+fn edge_handler(check: Option<&syn::Path>) -> (Tokens, Tokens) {
+    if let Some(handler) = check {
+        (
+            quote!(Some(stringify!(#handler))),
+            quote! {
+                fn check_edge(index: usize, from: &Self::Node, edge: &Self::Edge, to: &Self::Node) -> ::std::result::Result<(), ::graaf::Violation> {
+                    #handler(from, edge, to).map_err(|why: ::graaf::Violation| {
+                        why.under(format!("{}[{}]",Self::SCHEMA.edges,index))
+                    })
+                }
+            },
+        )
+    } else {
+        (quote!(None), Tokens::new())
+    }
 }

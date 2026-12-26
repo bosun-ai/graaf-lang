@@ -70,7 +70,20 @@ impl Adjacency {
                     ),
                 ));
             }
-            G::check_edge(i, &nodes[from as usize], edge, &nodes[to as usize])?;
+            let source = &nodes[from as usize];
+            let target = &nodes[to as usize];
+            if let Some(field) = schema.port {
+                if let Some(kind) = edge.variant() {
+                    kind.check(source.kind_name(), target.kind_name(), field)
+                        .map_err(|why| why.under(format!("{}[{i}]", schema.edges)))?;
+                } else if edge.missing_kind() {
+                    return Err(Violation::at(
+                        format!("{}[{i}].{field}", schema.edges),
+                        "expected an edge kind",
+                    ));
+                }
+            }
+            G::check_edge(i, source, edge, target)?;
             offsets[from as usize + 1] += 1;
             resolved.push((from, to));
         }

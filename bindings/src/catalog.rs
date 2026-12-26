@@ -1,4 +1,4 @@
-use graaf::{Edge, GraphSchema, Node, NodeKind, Ports, Requirement};
+use graaf::{Edge, EdgeKind, GraphSchema, Node, NodeKind, Requirement};
 use graaf_bindings::{Registry, graphs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -60,7 +60,7 @@ struct Connection {
     from: String,
     #[graaf(to)]
     to: String,
-    #[graaf(ports)]
+    #[graaf(kind)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     on: Option<Port>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,12 +69,13 @@ struct Connection {
     meta: Map<String, Value>,
 }
 
-#[derive(Deserialize, Serialize, Ports)]
+#[derive(Deserialize, Serialize, EdgeKind)]
 #[serde(rename_all = "snake_case")]
 enum Port {
-    #[graaf(default)]
+    #[graaf(outcome, default)]
     Pass,
+    #[graaf(outcome)]
     Fail,
-    #[graaf(route_only)]
+    #[graaf(route)]
     Fallback,
 }

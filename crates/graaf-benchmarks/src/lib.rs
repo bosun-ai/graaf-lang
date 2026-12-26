@@ -21,4 +21,4 @@ mod workloads;
 pub use comparison::{Parsed, Reader};
 pub use diagnostic::Error;
 use diagnostic::SourceMap;
-pub use workloads::workloads;
+pub use workloads::{code_graphs, workloads};

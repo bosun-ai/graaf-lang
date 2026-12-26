@@ -1,6 +1,6 @@
 # Comparing Graaf readers
 
-Keep the handwritten reader for now. It used less peak heap and read all five inputs faster in this run. The biggest difference showed up in long chains. The smallest showed up in a single large block of text.
+Graaf uses the handwritten reader. In this run it read all eight inputs faster than the experimental Pest reader. Checking the 100,000-edge code index took 84.47 ms with the handwritten reader and 254.21 ms with Pest. Both produced the same typed graph.
 
 ## Reproduce the comparison
 
@@ -8,7 +8,7 @@ Run from the Graaf workspace root on a quiet machine. The first command checks b
 
 ```sh
 cargo test -p graaf-benchmarks --benches --locked
-cargo bench -p graaf-benchmarks --bench parsers --locked
+cargo bench -p graaf-benchmarks --bench parsers --bench graphs --locked
 cargo run --release -p graaf-benchmarks --example heap --locked
 ```
 
@@ -33,54 +33,73 @@ Add another release-shaped input in [workloads.rs](../crates/graaf-benchmarks/sr
 
 When testing inside a host application, keep its existing lockfile and check which versions Cargo selected. This workspace locks Pest 2.9.5. The comparison crate also works with Pest 2.8.6. A host that already uses Pest for other features can run the experiment with its own version.
 
+## Workloads
+
+Each [code index](../examples/codebase/schema.rs) has one directory, a file and a symbol per source file, and four relationships per file. A chain connects the directory to a file, its declaration and its use of another symbol. A separate reference carries a line number. These cases exercise unit, newtype and record variants, mixed chains, parallel edges, cycles and both endpoint constraints.
+
 ## Local measurements
 
 Apple M3 Max, macOS 26.3.1, Rust 1.99.0 for `aarch64-apple-darwin`, Cargo bench profile, Criterion 0.8.2 and Pest 2.9.5. Each row uses the median of 100 samples after a three-second warm-up with a five-second measurement target. The machine was also running desktop applications. Timings are local observations. CI checks the workloads without enforcing timing thresholds.
 
 | [Input](../crates/graaf-benchmarks/src/workloads.rs) | Bytes | Document, handwritten | Document, Pest | Checked, handwritten | Checked, Pest | Pest / handwritten, checked |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Release](../examples/release/release.graaf) | 231 | 1.22 µs | 9.29 µs | 4.11 µs | 12.25 µs | 2.98× |
-| Chain of 100 nodes | 2,981 | 16.84 µs | 159.49 µs | 59.51 µs | 202.27 µs | 3.40× |
-| Chain of 10,000 nodes | 356,679 | 1.71 ms | 16.56 ms | 5.95 ms | 21.61 ms | 3.63× |
-| 1,000 branches sharing one requirement | 100,607 | 551.77 µs | 3.08 ms | 1.33 ms | 3.87 ms | 2.91× |
-| One 64 KiB block string | 65,600 | 27.05 µs | 69.00 µs | 27.85 µs | 70.06 µs | 2.52× |
+| [Release](../examples/release/release.graaf) | 231 | 1.22 µs | 9.88 µs | 3.85 µs | 12.63 µs | 3.28× |
+| Chain of 100 nodes | 2,981 | 15.88 µs | 179.73 µs | 58.54 µs | 222.88 µs | 3.81× |
+| Chain of 10,000 nodes | 356,679 | 1.54 ms | 18.73 ms | 5.80 ms | 22.99 ms | 3.96× |
+| 1,000 branches sharing one requirement | 100,607 | 565.37 µs | 3.32 ms | 1.24 ms | 3.97 ms | 3.20× |
+| One 64 KiB block string | 65,600 | 26.87 µs | 68.07 µs | 27.46 µs | 69.42 µs | 2.53× |
+| Code index, 1,000 edges | 42,295 | 301.48 µs | 1.79 ms | 768.58 µs | 2.27 ms | 2.95× |
+| Code index, 10,000 edges | 445,045 | 3.08 ms | 19.64 ms | 7.87 ms | 24.19 ms | 3.07× |
+| Code index, 100,000 edges | 4,675,045 | 33.66 ms | 202.06 ms | 84.47 ms | 254.21 ms | 3.01× |
 
-The document stage on the 10,000-node chain took 9.71× as long with Pest. Both readers then pay for typed decoding and graph construction, which narrows the difference to 3.63× for a checked read. The two stages are timed independently, so subtracting their medians gives only an approximation of the additional work.
-
-Criterion stores the full distributions and confidence intervals under `target/criterion/<stage>/<reader>/<case>/new/`. The table uses `median.point_estimate` in `estimates.json` in nanoseconds. The central value printed in the terminal can instead be the regression slope or mean.
+The two stages are timed independently. Subtracting their medians gives only an approximation of the additional work.
 
 ## Heap usage
 
-The separate [heap example](../crates/graaf-benchmarks/examples/heap.rs) uses dhat 0.3.3. Each measurement warms the reader first, enables tracking for one read and records live bytes while the result is still held. It checks that dropping the result releases every tracked byte. Source text, stack usage, allocator overhead and profiler bookkeeping are excluded.
+The [heap probe](../crates/graaf-benchmarks/examples/heap.rs) warms each case once, then measures one read with dhat. Retained bytes are measured with the result live. The probe checks that dropping it releases every tracked byte. Source text, stack usage, allocator overhead and profiler bookkeeping are excluded.
 
 | Checked read | Handwritten peak bytes | Pest peak bytes | Retained bytes, either reader |
 | --- | ---: | ---: | ---: |
-| Release | 2,330 | 7,856 | 665 |
-| Chain of 100 nodes | 27,547 | 102,480 | 16,407 |
-| Chain of 10,000 nodes | 3,288,211 | 7,864,400 | 1,706,605 |
-| 1,000 branches | 927,037 | 2,165,420 | 199,668 |
-| One 64 KiB block string | 66,651 | 83,599 | 65,645 |
+| [Release](../examples/release/release.graaf) | 1,607 | 8,112 | 665 |
+| Chain of 100 nodes | 26,523 | 101,456 | 16,407 |
+| Chain of 10,000 nodes | 3,157,139 | 7,733,328 | 1,706,605 |
+| 1,000 branches sharing one requirement | 918,167 | 2,157,228 | 199,668 |
+| One 64 KiB block string | 65,978 | 83,599 | 65,645 |
+| Code index, 1,000 edges | 492,507 | 1,766,579 | 106,861 |
+| Code index, 10,000 edges | 5,373,511 | 15,622,023 | 1,095,361 |
+| Code index, 100,000 edges | 52,082,679 | 132,545,431 | 15,410,333 |
 
-Both readers retain the same checked graph. Peak usage includes temporary parsing storage. The branches illustrate why allocation counts alone can mislead. Pest allocated 30,095 blocks and the handwritten reader allocated 31,059, yet the peak with Pest was 2.34× as high. The CSV also reports total allocated bytes and the document stage separately.
+The compact index for 50,001 nodes and 100,000 edges takes 1,000,008 bytes. The rest of the retained heap belongs to the host graph. The reader keeps the edge kind and its payload in the host’s enum. Endpoint rules are shared by all edges of that kind. See [the layout](checks.md#memory-and-performance).
+
+For the 10,000-node plain chain the [previous run](../benchmarks/apple-m3-max.csv) retained 1,706,605 bytes and peaked at 3,288,211 bytes. The new reader retains the same number of bytes and peaks at 3,157,139 bytes. Optional temporary payloads and metadata are stored behind pointers so that an empty edge record stays small.
 
 ## Graph operations
 
-The [graph benchmark](../crates/graaf-benchmarks/benches/graphs.rs) uses the same five inputs. It checks graph equality after printing, verifies a witness and counts all outgoing edges before timing. The source map case includes a complete read. The other cases reuse the checked graph. Verification uses a witness created outside its timing loop and reads the host data independently of the adjacency index.
+The [graph benchmark](../crates/graaf-benchmarks/benches/graphs.rs) separates graph construction from decoding. `Checked::new(&graph)` borrows the already decoded data, resolves identifiers, checks both endpoint kinds and builds the adjacency index. Traversal reuses that index and sums every destination position.
+
+| Code index edges | Nodes | Construct from a borrowed graph | Scan all outgoing edges |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 501 | 38.06 µs | 0.84 µs |
+| 10,000 | 5,001 | 396.44 µs | 8.24 µs |
+| 100,000 | 50,001 | 4.75 ms | 83.55 µs |
+
+The release-shaped graphs also exercise formatting, source locations and reachability. Verification uses a witness created outside its timing loop and reads the host data independently of the adjacency index.
 
 | Operation on the 10,000-node chain | Median |
 | --- | ---: |
-| Read, check and retain a source map | 13.34 ms |
-| Format the typed graph | 4.09 ms |
-| Scan all adjacency lists and sum the target indices | 10.94 µs |
-| Produce a reachability witness | 32.46 µs |
-| Verify the witness | 445.87 µs |
+| Read, check and retain a source map | 13.57 ms |
+| Format the typed graph | 4.07 ms |
+| Scan all adjacency lists and sum the target indices | 10.97 µs |
+| Produce a reachability witness | 33.53 µs |
+| Verify the witness | 421.05 µs |
 
-The [measurement table](../benchmarks/apple-m3-max.csv) records 45 medians and 95% confidence intervals. Its heap columns come from the separate 20-case parser run. Empty cells mean the quantity was not measured. Throughput uses input bytes when reading, output bytes when formatting and node count for traversal and witness operations. The two suites ran separately on the same machine. The figures describe native Rust calls and exclude language binding overhead.
+The [measurement table](../benchmarks/typed-edges-apple-m3-max.csv) records 63 medians and 95% confidence intervals. Its heap columns come from the separate 32-case parser run. Empty cells mean the quantity was not measured. Throughput uses input bytes when reading, output bytes when formatting and node count for construction, traversal and witness operations. The figures describe native Rust calls and exclude language binding overhead.
 
-Run both benchmark targets before exporting a fresh table. Criterion stores the per-iteration counts and times in each case's `new/sample.json`. Use a clean Criterion output directory to avoid mixing revisions. When `CARGO_TARGET_DIR` is set, pass the path to its `criterion` directory as the script's first argument.
+Run both benchmark targets before exporting a fresh table. Criterion stores the per-iteration counts and times in each case’s `new/sample.json`. Use a clean Criterion output directory to avoid mixing revisions.
 
 ```sh
+export CRITERION_HOME="$(mktemp -d)"
 cargo bench -p graaf-benchmarks --locked --bench parsers --bench graphs
 cargo run --release -p graaf-benchmarks --example heap --locked \
-  | python3 crates/graaf-benchmarks/report.py > target/measurements.csv
+  | python3 crates/graaf-benchmarks/report.py "$CRITERION_HOME" > target/measurements.csv
 ```

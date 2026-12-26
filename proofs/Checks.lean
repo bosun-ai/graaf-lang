@@ -1,4 +1,5 @@
 import Graaf.Rank
+import Graaf.Chain
 
 open Graaf
 
@@ -51,3 +52,9 @@ example : NoFreeCycle line := rank_acyclic (ranks := [2,1,0]) (height := 3) (by 
 example {v n k : Nat} (w : Walk retry 0 v n k) (budget : k ≤ 2) : n ≤ 3 := by
   exact Nat.le_trans (path_limit (ranks := [1,0,0]) (height := 2) (by decide) w budget)
     (by decide)
+
+-- A chain keeps every label with its own destination, including on a return.
+example : Chain.expand "a" [(0, "b"), (5, "c"), (7, "a")] =
+    [("a", 0, "b"), ("b", 5, "c"), ("c", 7, "a")] := by decide
+example : Chain.expand "a" [("calls", "b"), ("reads", "c")] =
+    [("a", "calls", "b"), ("b", "reads", "c")] := by decide

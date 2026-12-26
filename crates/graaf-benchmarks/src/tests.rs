@@ -10,8 +10,8 @@ const RELEASE: &str = r#"Release {
     publish: Run("ship") requires review.pass with { label: "Publish" }
     explain: Run("explain")
 
-    review.pass -> publish
-    review.fail -> explain
+    review -pass-> publish
+    review -fail-> explain
 }"#;
 
 #[test]
@@ -37,7 +37,7 @@ fn either_reader_preserves_the_release_decision_and_its_ordered_routes() {
         assert!(
             failure
                 .to_string()
-                .contains("review.fail -> explain -> publish")
+                .contains("review -fail-> explain -> publish")
         );
     }
 }
@@ -46,10 +46,10 @@ fn either_reader_preserves_the_release_decision_and_its_ordered_routes() {
 fn either_reader_rejects_bad_syntax_and_unknown_vocabulary() {
     for source in [
         RELEASE.replace("Check", "Chekc"),
-        RELEASE.replace(".fail", ".unknown"),
+        RELEASE.replace("-fail", "-unknown"),
         RELEASE.replace("label:", "label: null, label:"),
         RELEASE.replace("Run(\"ship\")", "Run(\"ship\""),
-        RELEASE.replace("review.pass ->", "review.pass >"),
+        RELEASE.replace("review -pass->", "review -pass >"),
         format!("{RELEASE} garbage"),
     ] {
         for reader in Reader::ALL {
@@ -162,5 +162,50 @@ fn typed_parameters_nested_records_and_lists_survive_both_readers() {
     for reader in Reader::ALL {
         let actual = reader.checked::<Pipeline>(source).unwrap();
         assert_eq!(actual.graph(), expected.graph());
+    }
+}
+
+#[path = "../../../examples/codebase/schema.rs"]
+mod code;
+
+#[test]
+fn both_readers_agree_on_typed_chains_and_reject_invalid_legs() {
+    let source = include_str!("../../../examples/codebase/codebase.graaf");
+    let expected = graaf::from_str::<code::Codebase>(source).unwrap();
+    for reader in Reader::ALL {
+        let actual = reader.checked::<code::Codebase>(source).unwrap();
+        assert_eq!(actual.graph(), expected.graph());
+        for (old, new) in [
+            ("-contains->", "->"),
+            (" -contains->", ".contains ->"),
+            ("-references(23)->", "-references { line: 42 }->"),
+            ("-contains->", "-contains(1)->"),
+            ("-> parse", "-> src"),
+            ("line: 12", "line: -1"),
+            ("-declares { line: 12 }->", "-declares->"),
+        ] {
+            assert!(
+                reader
+                    .checked::<code::Codebase>(&source.replace(old, new))
+                    .is_err(),
+                "{reader:?} {new}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_code_workload_has_four_distinct_relationships_per_file() {
+    for (name, source) in crate::code_graphs() {
+        let graph = graaf::from_str::<code::Codebase>(&source).unwrap();
+        assert_eq!(format!("code-{}", graph.graph().edges.len()), name);
+        assert_eq!(graph.graph().nodes.len(), graph.graph().edges.len() / 2 + 1);
+        assert_eq!(graph.outgoing(0).len(), graph.graph().edges.len() / 4);
+        for reader in Reader::ALL {
+            assert_eq!(
+                reader.checked::<code::Codebase>(&source).unwrap().graph(),
+                graph.graph()
+            );
+        }
     }
 }

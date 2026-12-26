@@ -9,7 +9,7 @@ from typing import Any, Literal, TypeAlias, TypedDict, cast
 from ._native import request as _request
 
 __all__ = [
-    "Data", "Edge", "GraafError", "Graph", "Hint", "Json", "Node", "Rules", "Schema", "Span", "Variant",
+    "Data", "Edge", "EdgeVariant", "GraafError", "Graph", "Hint", "Json", "Node", "Rules", "Schema", "Span", "Variant",
     "dumps", "expected", "load", "loads", "schema", "schemas",
 ]
 
@@ -69,6 +69,14 @@ class Variant(_Variant):
     unit: bool
 
 
+_Constraints = TypedDict("_Constraints", {"from": list[str], "to": list[str]})
+
+
+class EdgeVariant(Variant, _Constraints):
+    role: Literal["outcome", "route", "relation"]
+    payload: Literal["unit", "record", "newtype"]
+
+
 class Schema(_Endpoints):
     name: str
     rules: Rules
@@ -78,7 +86,8 @@ class Schema(_Endpoints):
     id: str
     action: str
     kinds: list[Variant]
-    ports: list[Variant]
+    ports: list[EdgeVariant]
+    kind_required: bool
     port: str
     requires: str
     default_port: str
@@ -89,10 +98,11 @@ class Schema(_Endpoints):
 
 class _Producers(TypedDict, total=False):
     nodes: list[str]
+    names: list[str]
 
 
 class Hint(_Producers):
-    kind: Literal["nodeKind", "outcome", "port", "parameterType", "requirement"]
+    kind: Literal["nodeKind", "edgeKind", "outcome", "port", "parameterType", "requirement"]
 
 
 class GraafError(ValueError):

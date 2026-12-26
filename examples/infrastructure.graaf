@@ -1,0 +1,8 @@
+Infrastructure {
+    api: Service
+    worker: Service
+    queue: Queue
+    db: Database
+
+    api -publishes-> queue -delivers-> worker -writes-> db
+}

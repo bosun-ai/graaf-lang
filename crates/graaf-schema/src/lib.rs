@@ -2,13 +2,15 @@
 mod edge;
 mod graph;
 mod node;
+mod relation;
 mod requirement;
 mod violation;
 mod vocabulary;
 
-pub use edge::{Edge, Outcomes, Ports};
+pub use edge::{Edge, EdgeKind, EdgeKind as Ports, Outcomes};
 pub use graph::{GraphSchema, Rules, Schema};
 pub use node::{Node, NodeKind};
+pub use relation::{EdgeRole, EdgeVariant, Payload};
 pub use requirement::{Requirement, is_identifier};
 pub use violation::Violation;
 pub use vocabulary::Kind;

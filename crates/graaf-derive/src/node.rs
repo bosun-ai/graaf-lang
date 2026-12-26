@@ -11,6 +11,7 @@ pub(super) fn node(c: &Container) -> Result<Tokens> {
     let key = id.attrs.name().serialize_name();
     let kind = fields.require("kind")?;
     let ty = kind.ty;
+    let action_member = &kind.member;
     let name = kind.attrs.name().serialize_name();
     let action = if kind.attrs.flatten() {
         quote!(None)
@@ -32,6 +33,7 @@ pub(super) fn node(c: &Container) -> Result<Tokens> {
             const ID: &'static str = #key;
             const ACTION: Option<&'static str> = #action;
             const KINDS: &'static [::graaf::Kind] = <#ty as ::graaf::NodeKind>::KINDS;
+            fn kind_name(&self) -> &'static str { <#ty as ::graaf::NodeKind>::kind_name(&self.#action_member) }
             #requires
             fn id(&self) -> &str { self.#member.as_ref() }
         },

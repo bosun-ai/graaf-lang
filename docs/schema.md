@@ -30,16 +30,55 @@ Derive `Serialize` to print, `Deserialize` to read, or both for a round trip. Gr
 | `Node` | `#[graaf(requires)]` | Map `requires node.port` to an `Option<graaf::Requirement>` field. |
 | `NodeKind` | Serde names on variants | A unit, newtype or record variant becomes the node's type in text. |
 | `Edge` | `#[graaf(from)]`, `#[graaf(to)]` | Two distinct string-like endpoint fields. Extra fields appear in a record after the target. |
-| `Edge` | `#[graaf(ports)]` | A `Ports` or `Option<Ports>` field. A missing port follows the host's normal Serde defaults. |
-| `Ports` | Serde names on variants | Unit variants give snake_case source ports. Data-carrying variants use a normal edge record. |
-| `Ports` | `#[graaf(default)]` | Interpret a missing optional port as this result. At most one unit variant may be the default. |
-| `Ports` | `#[graaf(route_only)]` | Allow a routing label such as `loop_limit` on arrows and exclude it from requirements. |
+| `Edge` | `#[graaf(kind)]` | Name the field that holds an `EdgeKind` or `Option<EdgeKind>` enum. |
+| `EdgeKind` | `#[graaf(from(File), to(Symbol))]` | Restrict either or both endpoint kinds. An omitted side accepts all node kinds. |
+| `EdgeKind` | `#[graaf(default)]` | Use this unit variant for a plain arrow. At most one variant can be the default. |
+| `EdgeKind` | `#[graaf(route)]`, `#[graaf(outcome)]` | Give the edge execution semantics. An unmarked variant describes a structural relationship. |
 
 Use an externally tagged enum for node kinds. Its Rust variant supplies the uppercase spelling in text. For example, `#[serde(rename = "approval")] Review { needed: u8 }` appears as `Review { needed: 2 }` and decodes as `{"approval":{"needed":2}}`. A named kind field wraps this object. Applying `#[serde(flatten)]` to the kind field places the variant directly in the node's record. Unit variants need a named field because their representation is a string.
 
 For a graph whose nodes are in a flattened inner record, annotate that outer field with `#[serde(flatten)] #[graaf(nodes(steps: StepDef))]`. The nested Rust member and its serialized key must both be `steps`. Use the direct field role for ordinary graphs. The outer attributes refer to the serialized keys of flattened data.
 
-### Host options
+## Edge kinds
+
+Give each relationship its own variant. The [code index](../examples/codebase/schema.rs) uses a named field on the existing edge struct.
+
+```rust,ignore
+#[derive(Serialize, Deserialize, graaf::Edge)]
+struct Link {
+    #[graaf(from)] from: String,
+    #[graaf(to)] to: String,
+    #[graaf(kind)] relation: Relation,
+}
+
+#[derive(Serialize, Deserialize, graaf::EdgeKind)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum Relation {
+    #[graaf(from(Directory), to(Directory, File))]
+    Contains,
+    #[graaf(from(File), to(Symbol))]
+    Declares { line: u32 },
+    #[graaf(from(File), to(Symbol))]
+    #[serde(rename = "ref")]
+    References(u32),
+}
+```
+
+- A unit variant gives `src -contains-> file`. A record gives `file -declares { line: 12 }-> parse`. A newtype gives `file -references(23)-> parse`. For several arguments, use named fields. Tuple variants with multiple values are unsupported.
+- The Rust variant supplies the snake_case spelling in Graaf. Serde controls the stored tag and payload field names. Here `-references(23)->` produces `"relation": {"ref": 23}`. The kind field must be named. Put shared metadata on the surrounding edge struct.
+- Endpoint lists use Rust node variant names, independent of Serde renames. `to(Directory, File)` accepts either kind. The derived graph checks the names during constant evaluation. For generic graphs that occurs when the schema is instantiated. A bad connection fails during ID resolution, before a host’s `check_edge` function. These constraints apply equally to `Checked::new` and text input.
+- `#[graaf(default)]` is independent of Rust’s `Default` trait and Serde defaults. For a required field, `->` decodes to the default variant and printing spells out its name. For `Option<T>` the reader leaves the field absent, normally `None`. Both use the same logical default and check its endpoint rules. An explicitly written default remains explicit. With no default, every typed arrow must be named, even on an optional field. Plain graphs without an edge kind field continue to use `->`.
+- Only a unit variant can be the default. An application can choose a structural, route or outcome default. Use `#[graaf(outcome, default)]` for a default result. A typed outcome’s payload belongs to its edge. A requirement checks the result name, irrespective of the payload.
+
+The [order example](../examples/order.rs) uses `#[graaf(outcome, from(Pending), to(Paid))] Pay` and `#[graaf(route, from(Paid), to(Shipped))] Ship`. Only `pending.pay` is a result. The [infrastructure example](../examples/infrastructure.rs) needs neither results nor an entry.
+
+### Existing port schemas
+
+`#[graaf(ports)]` and `#[derive(graaf::Ports)]` remain available for earlier schemas. They expose unit variants as outcomes unless marked `#[graaf(route_only)]`. Older optional fields follow their Serde defaults. For a new schema use `#[graaf(kind)]` with `EdgeKind`, mark outcomes and routes explicitly and choose a unit default to accept `->`. The formatter uses named arrows for both schemas.
+
+Hosts with an existing free-form condition can keep a final `#[serde(untagged)] #[graaf(route)] Custom(String)` variant. It has no name in the arrow vocabulary. The enum must have a default so that a plain arrow can carry such a condition in a record, as in `a -> b { on: "{{ ready }}" }`. Only string conditions are supported here. A catch-all value could accept malformed payloads. The host decides whether it can model such conditions when checking a requirement.
+
+## Host options
 
 ```rust,ignore
 #[derive(Serialize, Deserialize, graaf::GraphSchema)]
@@ -51,7 +90,7 @@ struct Build {
 ```
 
 - `name` overrides the Rust type name in the document header.
-- `require(reachable)` needs an entry. `acyclic` checks all components. `unique_edges` applies to ordered pairs even when ports differ. Omit it for parallel routes.
+- `require(reachable)` needs an entry. `acyclic` checks all components. `unique_edges` applies to ordered pairs even when edge kinds differ. Omit it for parallel routes.
 - `header` and `footer` choose field order. Other data fields sort by name between the header and the entry. These options use serialized keys, including keys of flattened fields.
 - `parameters` enables [typed parameter groups](format.md#typed-parameter-groups). Their keys `type`, `required` and `default` have fixed meanings. The type names are strings decoded by the host.
 - `check_edge = path` calls a Rust function for each resolved edge. It receives the source, edge and destination by reference. Return `Err(graaf::Violation::at("$", message))` to reject the connection or supply a relative field name for a more precise path.
@@ -91,7 +130,7 @@ The default assumes that a named result on an edge describes what actually happe
 | `AnyOf(&[])` | This edge cannot be selected in this model. |
 | `Unknown` | The route is possible and the producer's latest result becomes unknown. |
 
-Use names from the port vocabulary. A missing set or a typo in a result name is an error. For unsupported control flow, return a `Violation` such as `Violation::at("links[3].on", "cannot determine the outcome of this condition")`. See [the full semantics](contracts.md) and [host callback tests](../tests/requirements.rs).
+Use only declared outcome names compatible with the source. Supply `AnyOf(&[])` for structural relationships. A missing set or a typo in a result name is an error. For unsupported control flow, return a `Violation` such as `Violation::at("links[3].on", "cannot determine the outcome of this condition")`. See [the full semantics](contracts.md) and [host callback tests](../tests/requirements.rs).
 
 ## Borrowing identifiers
 
@@ -158,7 +197,9 @@ Derive `schemars::JsonSchema` on the graph and its data types. `graaf_schemars::
 }
 ```
 
-The extension also exposes `port`, `ports`, `header`, `footer` and `parameters`. A schema with requirements supplies the field name in `requires`. Optional entries include `default_port`, `route_only` on individual variants and `rules.outcome_rule` for a host callback. The interop crate enables the Schemars implementation for `Requirement`. A null `action` denotes a flattened kind. A null `entry` or `port` means that role is absent. A custom edge rule appears by name only. The text contains no executable callbacks and the schema cannot transmit their implementation.
+The extension keeps the keys `port` for the serialized edge kind field and `ports` for its vocabulary. Each entry describes the text name, Serde tag, role (`relation`, `route` or `outcome`), payload shape (`unit`, `newtype` or `record`) and `from` and `to` lists. An empty list means unrestricted. `kind_required` tells an editor whether a plain arrow is legal. The ordinary JSON Schema describes the types of payload fields.
+
+The extension also exposes `header`, `footer` and `parameters`. A schema with requirements supplies the field name in `requires`. Optional entries include `default_port`, `route_only` on individual variants and `rules.outcome_rule` for a host callback. The interop crate enables the Schemars implementation for `Requirement`. A null `action` denotes a flattened kind. A null `entry` or `port` means that role is absent. A custom edge rule appears by name only. The text contains no executable callbacks and the schema cannot transmit their implementation.
 
 Ordinary JSON Schema tools consume the data schema. A Graaf-aware editor uses `x-graaf` to connect node names to variant fields, offer routes and label errors. JSON Schema alone cannot establish reachability or evaluate the host's code. A reader must still construct `Checked<G>`. For graph-only consumers `graaf::schema_for!(G)` returns the static contract directly.
 
@@ -170,4 +211,4 @@ Treat only external IDs as stable across edits. A proof and all positions refer 
 
 ## Current limits
 
-The codec reads graph records through Serde and materializes ordinary fields as JSON-compatible values. It cannot represent every Serde data model, borrowed payloads, non-string map keys with arbitrary structure, non-finite numbers or tagged YAML values faithfully. Use supported numeric ranges and finite floats. A custom Serializer and Deserializer must agree on graph names, roles and payload shape. Skipped variants are outside the vocabulary. The derives handle the supported graph roles, while custom representations may need manual trait implementations. The Schemars adapter expects an object-shaped root schema.
+The codec reads graph records through Serde and materializes ordinary fields as JSON-compatible values. It cannot represent every Serde data model, borrowed payloads, non-string map keys with arbitrary structure, non-finite numbers or tagged YAML values faithfully. Use supported numeric ranges and finite floats. A custom Serializer and Deserializer must agree on graph names, roles and payload shape. Skipped node variants are outside the vocabulary. Typed edge variants must allow both reading and writing. The derives handle the supported graph roles, while custom representations may need manual trait implementations. The Schemars adapter expects an object-shaped root schema.

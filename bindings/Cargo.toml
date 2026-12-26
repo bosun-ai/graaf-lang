@@ -34,3 +34,6 @@ go = ["catalog", "dep:thiserror"]
 name = "graaf-go"
 path = "src/go.rs"
 required-features = ["go"]
+
+[dev-dependencies]
+schemars = "1"

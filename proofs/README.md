@@ -8,11 +8,14 @@ The [release example](../docs/contracts.md) shows what the result means in a Gra
 
 | Claim | Evidence for one instance | General Lean results |
 | --- | --- | --- |
+| Chaining keeps each kind and payload on its own edge | A start ID and a list of annotations with their targets | [Each arrow pairs with its preceding ID. Expansion preserves the exact list of annotations and targets, its length and any split at a shared endpoint.](Graaf/Chain.lean) |
 | Every vertex is reachable | Original edge positions in discovery order | [A tree proves coverage. Every fully reachable graph admits a tree.](Graaf/Reachability.lean) |
 | The target is unreachable | A set containing the entry, excluding the target and closed under outgoing edges | [A cut rules out every path. Every missing path admits a cut.](Graaf/Reachability.lean) |
 | Every path to a live target crosses a marked edge | A path to the target and a cut after removing the marked edges | [A gate has a certificate. A bypass has a replayable route.](Graaf/Policy.lean) |
 | Every cycle uses a marked edge | A rank per vertex that falls along every unmarked edge | [Such ranks exist exactly when there is no unmarked cycle. A budget on marked traversals limits the length of one walk.](Graaf/Rank.lean) |
 | A fact holds on every arrival at a live target | One positive trace and a set of possible states closed under all transitions | [Either the requirement holds or a trace reaches the target without the fact, provided the target is live.](Graaf/Contracts.lean) |
+| Both ends of every relationship are allowed | The resolved node kinds and the rule for each edge | [The Boolean endpoint check accepts exactly the compatible links, individually and together.](Graaf/Relations.lean) |
+| Structural edges leave execution unchanged | A list of relationships and the actual alternatives for each executable edge | [Filtering out relations preserves the ordered event list, all arrivals and the decision about a required result.](Graaf/Relations.lean) |
 | The latest result matches on every arrival | A producer ID and a required result | [Tracking one Boolean agrees with tracking the latest result.](Graaf/Outcomes.lean) |
 | The decision procedure distinguishes success, a failing arrival and an unreachable target | A finite list of transitions | [The search covers every reachable state and returns exactly the right verdict.](Graaf/Decision.lean) |
 
@@ -25,6 +28,12 @@ Soundness means accepted evidence implies the claim. Completeness means evidence
 [DecisionCases.lean](DecisionCases.lean) enumerates all subsets of the eight possible labelled edges between two vertices, including self-loops and parallel results. It tries both choices of entry, producer, target and required result. That gives 256 graphs × 16 requirements. The Lean model computes 256 satisfied cases (`+`), 3,328 violations (`-`) and 512 unreachable targets (`?`).
 
 `proofs/check` regenerates the [answer table](decisions.txt) in a temporary directory and compares every cell. Each row is an edge set and each column is a requirement. The bit order is documented in the generator. `cargo test --test requirements --locked` reads that same table, constructs typed Rust graphs through the public API and replays all failing routes. The two suites run separately so Rust users do not need Lean installed.
+
+[RelationCases.lean](RelationCases.lean) generates [two more rows](relations.txt). The first checks four relationship rules against the nine endpoint pairs of `Directory`, `File` and `Symbol`. The second covers 625 two-node graphs. Each of four directed pairs can be absent, a `pass`, a `reject`, an unknown-result route or a structural link. Entry and producer are vertex 0, the target is vertex 1 and the required result is `pass`. The answers are satisfied (`+`), violated (`-`) and unreachable (`?`). Run `cargo test --test edge_kinds --test execution --locked` to compare real documents with both rows. The proof script regenerates and checks the rows independently.
+
+The chain proof starts after parsing. The annotation type can hold any payload and metadata. The [Rust chain test](../tests/execution.rs) compares 64 three-arrow chains with separate statements and checks each formatted document.
+
+The projection theorem fixes the host’s assignment of results to transitions. It allows self-loops and parallel connections. It makes no claim that a host callback will assign the same results if presented with a different input graph. Deleting a structural relationship can still change topology, including ordinary reachability.
 
 To review a deliberate change, compare the generated output with the table and review the proofs, the examples and the Rust implementation together. An agreement at these sizes does not prove equivalence for all Rust inputs.
 

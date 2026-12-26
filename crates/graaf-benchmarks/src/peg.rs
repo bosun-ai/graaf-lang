@@ -3,7 +3,7 @@ use crate::{
     Error,
     de::{Document, Edge, Node},
 };
-use graaf_schema::{Kind, Schema, is_identifier};
+use graaf_schema::{EdgeVariant, Payload, Schema, is_identifier};
 use pest::{Parser as _, error::InputLocation, iterators::Pair};
 use std::ops::Range;
 
@@ -81,12 +81,22 @@ pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Docu
     Ok(doc)
 }
 
-fn port(schema: &'static Schema, token: &Token<'_>) -> Result<&'static Kind, Error> {
+fn edge_kind(schema: &'static Schema, token: &Token<'_>) -> Result<&'static EdgeVariant, Error> {
+    let vocabulary = match token.as_rule() {
+        Rule::id => "outcome",
+        Rule::dotted => "port",
+        _ => "edge kind",
+    };
     schema
         .ports
         .iter()
         .find(|p| p.name == token.as_str())
-        .ok_or_else(|| Error::new(span(token), format!("unknown port '{}'", token.as_str())))
+        .ok_or_else(|| {
+            Error::new(
+                span(token),
+                format!("unknown {vocabulary} '{}'", token.as_str()),
+            )
+        })
 }
 
 fn node<'s>(schema: &'static Schema, id: &'s str, action: Token<'s>) -> Result<Node<'s>, Error> {
@@ -111,7 +121,7 @@ fn node<'s>(schema: &'static Schema, id: &'s str, action: Token<'s>) -> Result<N
             .ok_or_else(|| Error::new(span(&req), "requirements unavailable"))?;
         let mut pair = req.into_inner();
         let producer = pair.next().expect("producer").as_str();
-        let outcome = port(schema, &pair.next().expect("outcome")).map_err(|e| e.at(key))?;
+        let outcome = edge_kind(schema, &pair.next().expect("outcome")).map_err(|e| e.at(key))?;
         Some(format!("{producer}.{}", outcome.name).into_boxed_str())
     } else {
         None
@@ -147,45 +157,69 @@ fn connections<'s>(
 ) -> Result<(), Error> {
     let mut tokens = chain.into_inner().peekable();
     while let Some(first) = tokens.next() {
-        let (outcome, target) = if first.as_rule() == Rule::port {
-            let kind = port(schema, &first).map_err(|e| {
-                e.at(&format!(
-                    "{}[{}].{}",
-                    schema.edges,
-                    edges.len(),
-                    schema.port.unwrap_or("port")
-                ))
-            })?;
-            (Some(kind), tokens.next().expect("edge target"))
+        let path = || {
+            format!(
+                "{}[{}].{}",
+                schema.edges,
+                edges.len(),
+                schema.port.unwrap_or("port")
+            )
+        };
+        let (kind, payload, target) = if matches!(first.as_rule(), Rule::port | Rule::dotted) {
+            let kind = edge_kind(schema, &first).map_err(|e| e.at(&path()))?;
+            if first.as_rule() == Rule::dotted && !kind.supports_dot() {
+                return Err(
+                    Error::new(span(&first), "write the edge kind on the arrow").at(&path())
+                );
+            }
+            let payload = tokens.next_if(|p| p.as_rule() == Rule::payload);
+            let shape = match &payload {
+                None => Payload::Unit,
+                Some(token) if token.as_str().starts_with('(') => Payload::Newtype,
+                Some(_) => Payload::Record,
+            };
+            if shape != kind.payload {
+                return Err(Error::new(span(&first), "incompatible edge payload").at(&path()));
+            }
+            let value = payload
+                .map(|token| data::value(token.into_inner().next().expect("payload"), 0))
+                .transpose()
+                .map_err(|e| e.under(kind.field).under(&path()))?;
+            (Some(kind), value, tokens.next().expect("edge target"))
         } else {
-            (None, first)
+            if schema.kind_required {
+                return Err(Error::new(span(&first), "expected a named edge").at(&path()));
+            }
+            (None, None, first)
         };
         let to = target.as_str();
-        let fields = tokens
+        let metadata = tokens
             .next_if(|p| p.as_rule() == Rule::record)
-            .map(|p| data::record(p, 0))
+            .map(|p| data::record(p, 0).map(Box::new))
             .transpose()
-            .map_err(|e| e.under(&format!("{}[{}]", schema.edges, edges.len())))?
-            .unwrap_or_default();
-        for field in [Some(schema.from), Some(schema.to), outcome.and(schema.port)]
-            .into_iter()
-            .flatten()
-        {
-            if fields.contains_key(field) {
-                return Err(
-                    Error::new(span(&target), "duplicate edge field").at(&format!(
-                        "{}[{}].{field}",
-                        schema.edges,
-                        edges.len()
-                    )),
-                );
+            .map_err(|e| e.under(&format!("{}[{}]", schema.edges, edges.len())))?;
+        if let Some(fields) = &metadata {
+            for field in [Some(schema.from), Some(schema.to), kind.and(schema.port)]
+                .into_iter()
+                .flatten()
+            {
+                if fields.contains_key(field) {
+                    return Err(
+                        Error::new(span(&target), "duplicate edge field").at(&format!(
+                            "{}[{}].{field}",
+                            schema.edges,
+                            edges.len()
+                        )),
+                    );
+                }
             }
         }
         edges.push(Edge {
             from,
             to,
-            port: outcome,
-            fields,
+            port: kind,
+            payload: payload.map(Box::new),
+            metadata,
         });
         from = to;
     }

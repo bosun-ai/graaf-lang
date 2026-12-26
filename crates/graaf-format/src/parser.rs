@@ -2,7 +2,7 @@ use super::{
     Error, SourceMap,
     de::{Document, Edge, Node, Object},
 };
-use graaf_schema::{GraphSchema, Kind, Schema};
+use graaf_schema::{EdgeRole, EdgeVariant, GraphSchema, Kind, Payload, Schema};
 use serde_json::Value;
 use std::ops::Range;
 
@@ -17,6 +17,10 @@ pub enum Expected<'s> {
     Outcome,
     /// A named outgoing route from the graph schema.
     Port,
+    /// Compatible names after a dash, filtered by any known source kind.
+    EdgeKind(Vec<&'static str>),
+    /// Compatible outcomes when a producer has restricted results.
+    Outcomes(Vec<&'static str>),
     /// A parameter type supplied by the host.
     ParameterType,
 }
@@ -29,11 +33,15 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     let source =
         prefix.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
     let word = &prefix[source.len()..];
-    if word.starts_with(|c: char| c.is_ascii_digit() || c == '-')
+    let source = if word.starts_with('-') && !word.starts_with("--") {
+        &prefix[..=source.len()]
+    } else if word.starts_with(|c: char| c.is_ascii_digit())
         || matches!(word, "true" | "false" | "null")
     {
         return None;
-    }
+    } else {
+        source
+    };
     let mut parser = Parser::<false>::new(source, &G::SCHEMA);
     let _ = parser.document();
     parser.expected
@@ -238,7 +246,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 let parameters = self.parameters(name).map_err(|e| e.at(name))?;
                 insert(&mut graph.fields, name, parameters, name_span).map_err(|e| e.at(name))?;
             } else if !explicit && !self.take(":") {
-                self.connections(name, name_span, &mut graph.edges)
+                self.connections(name, name_span, &mut graph)
                     .map_err(|e| e.at(&Self::element(s.edges, graph.edges.len())))?;
             } else if !explicit && name == "entry" && s.entry.is_some() {
                 let key = s.entry.unwrap_or("entry");
@@ -367,7 +375,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         let separated = self.at - "requires".len() > mark;
         let cursor = self.cursor_after_trivia();
         // Keep "requires" available as an ordinary node ID.
-        if self.rest().starts_with([':', '.']) || self.rest().starts_with("->") {
+        if self.rest().starts_with([':', '.', '-']) {
             self.at = mark;
             return Ok(None);
         }
@@ -384,14 +392,61 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         let start = self.at;
         let producer = self.identifier().map_err(|e| e.at(&path))?;
         self.expect(".").map_err(|e| e.at(&path))?;
-        let (port, _) = self.port(Expected::Outcome).map_err(|e| e.at(&path))?;
+        let (port, _) = self
+            .edge_kind(producer, prior, Expected::Outcome)
+            .map_err(|e| e.at(&path))?;
         self.record(path, start..self.at);
         Ok(Some(format!("{producer}.{}", port.name).into_boxed_str()))
     }
 
-    fn port(&mut self, expected: Expected<'s>) -> Result<(&'static Kind, Range<usize>), Error> {
+    fn edge_kind(
+        &mut self,
+        source: &str,
+        nodes: &[Node<'s>],
+        expected: Expected<'s>,
+    ) -> Result<(&'static EdgeVariant, Range<usize>), Error> {
+        let dotted = expected == Expected::Port;
+        let vocabulary = match expected {
+            Expected::Port => "port",
+            Expected::Outcome => "outcome",
+            _ => "edge kind",
+        };
         if self.cursor_after_trivia() {
-            self.expected = Some(expected);
+            let kind = nodes
+                .iter()
+                .find(|node| node.id == source)
+                .map(|node| node.kind.name);
+            let choices = self
+                .schema
+                .ports
+                .iter()
+                .filter(|edge| kind.is_none_or(|name| edge.accepts_source(name)));
+            self.expected = Some(match expected {
+                Expected::Port
+                    if self
+                        .schema
+                        .ports
+                        .iter()
+                        .any(|e| !e.supports_dot() || !e.from.is_empty()) =>
+                {
+                    Expected::EdgeKind(
+                        choices
+                            .filter(|e| e.supports_dot())
+                            .map(|e| e.name)
+                            .collect(),
+                    )
+                }
+                Expected::EdgeKind(_) => Expected::EdgeKind(choices.map(|e| e.name).collect()),
+                Expected::Outcome if self.schema.ports.iter().any(|e| !e.from.is_empty()) => {
+                    Expected::Outcomes(
+                        choices
+                            .filter(|e| e.role == EdgeRole::Outcome)
+                            .map(|e| e.name)
+                            .collect(),
+                    )
+                }
+                _ => expected,
+            });
         }
         let start = self.at;
         let name = self.identifier()?;
@@ -400,7 +455,13 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             .ports
             .iter()
             .find(|p| p.name == name)
-            .ok_or_else(|| Error::new(start..self.at, format!("unknown port '{name}'")))?;
+            .ok_or_else(|| Error::new(start..self.at, format!("unknown {vocabulary} '{name}'")))?;
+        if dotted && !kind.supports_dot() {
+            return Err(Error::new(
+                start..self.at,
+                format!("write the edge kind '{name}' on the arrow"),
+            ));
+        }
         Ok((kind, start..self.at))
     }
 
@@ -465,61 +526,102 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         &mut self,
         mut source: &'s str,
         mut span: Range<usize>,
-        edges: &mut Vec<Edge<'s>>,
+        graph: &mut Document<'s>,
     ) -> Result<(), Error> {
         let s = self.schema;
+        let mut previous_end = span.end;
         loop {
-            let path = Self::element(s.edges, edges.len());
-            let port = if self.take(".") {
-                Some(
-                    self.port(Expected::Port)
-                        .map_err(|e| e.at(&Self::member(&path, s.port.unwrap_or("port"))))?,
-                )
+            let path = Self::element(s.edges, graph.edges.len());
+            let kind_path = Self::member(&path, s.port.unwrap_or("port"));
+            self.trivia();
+            let arrow = self.at;
+            let (port, payload) = if self.take("->") {
+                if s.kind_required {
+                    return Err(Error::new(arrow..self.at, "expected a named edge").at(&kind_path));
+                }
+                (None, None)
             } else {
-                None
+                let expected = if self.take(".") {
+                    Expected::Port
+                } else if arrow > previous_end && self.take("-") {
+                    Expected::EdgeKind(Vec::new())
+                } else {
+                    return Err(self.error("expected '->' or '-kind->'").at(&path));
+                };
+                let (kind, pos) = self
+                    .edge_kind(source, &graph.nodes, expected)
+                    .map_err(|e| e.at(&kind_path))?;
+                self.record(&kind_path, pos);
+                let payload = self.edge_payload(kind, &kind_path)?;
+                self.expect("->").map_err(|e| e.at(&kind_path))?;
+                (Some(kind), payload)
             };
-            self.expect("->")?;
             self.trivia();
             let target_start = self.at;
             let target = self
                 .identifier()
                 .map_err(|e| e.at(&Self::member(&path, s.to)))?;
             let target_span = target_start..self.at;
-            let props = if self.take("{") {
-                self.at -= 1;
-                self.object(&path, 0)?
-            } else {
-                Object::new()
-            };
-            for (key, location) in [(s.from, &span), (s.to, &target_span)]
-                .into_iter()
-                .chain(s.port.zip(port.as_ref().map(|(_, pos)| pos)))
-            {
-                if props.contains_key(key) {
-                    return Err(
-                        Error::new(location.clone(), format!("duplicate field '{key}'"))
-                            .at(&Self::member(&path, key)),
-                    );
+            self.trivia();
+            let metadata = if self.rest().starts_with('{') {
+                let start = self.at;
+                let props = self.object(&path, 0).map_err(|e| e.at(&path))?;
+                for key in [Some(s.from), Some(s.to), port.and(s.port)]
+                    .into_iter()
+                    .flatten()
+                {
+                    if props.contains_key(key) {
+                        return Err(
+                            Error::new(start..self.at, format!("duplicate field '{key}'"))
+                                .at(&Self::member(&path, key)),
+                        );
+                    }
                 }
-            }
-            if let (Some(key), Some((_, pos))) = (s.port, &port) {
-                self.record(Self::member(&path, key), pos.clone());
-            }
+                Some(Box::new(props))
+            } else {
+                None
+            };
+            previous_end = if metadata.is_some() {
+                self.at
+            } else {
+                target_span.end
+            };
             self.record(Self::member(&path, s.from), span.clone());
             self.record(Self::member(&path, s.to), target_span.clone());
-            self.record(path, span.start..self.at);
-            edges.push(Edge {
+            self.record(path, span.start..previous_end);
+            graph.edges.push(Edge {
                 from: source,
                 to: target,
-                port: port.map(|(kind, _)| kind),
-                fields: props,
+                port,
+                payload: payload.map(Box::new),
+                metadata,
             });
             self.trivia();
-            if !self.rest().starts_with("->") && !self.rest().starts_with('.') {
+            if !self.rest().starts_with(['-', '.']) {
                 return Ok(());
             }
             source = target;
             span = target_span;
+        }
+    }
+
+    fn edge_payload(&mut self, kind: &EdgeVariant, path: &str) -> Result<Option<Value>, Error> {
+        let field = Self::member(path, kind.field);
+        self.trivia();
+        let start = self.at;
+        match kind.payload {
+            Payload::Unit => Ok(None),
+            Payload::Newtype => {
+                self.expect("(").map_err(|e| e.at(&field))?;
+                let value = self.value(&field, 0)?;
+                self.expect(")").map_err(|e| e.at(&field))?;
+                Ok(Some(value))
+            }
+            Payload::Record => {
+                let value = self.object(&field, 0).map_err(|e| e.at(&field))?;
+                self.record(field, start..self.at);
+                Ok(Some(Value::Object(value)))
+            }
         }
     }
 

@@ -11,21 +11,44 @@ Release {
     publish: Run("ship") requires review.pass
     explain: Run("explain")
 
-    review.pass -> publish
-    review.fail -> explain
+    review -pass-> publish
+    review -fail-> explain
 }
 ```
 
-`review.pass -> publish` adds a route. `requires review.pass` checks **every** route to `publish`. Add `explain -> publish` and the read fails with a counterexample.
+`review -pass-> publish` adds a route. `requires review.pass` checks **every** route to `publish`. Add `explain -> publish` and the read fails with a counterexample.
 
 ```text
 release.graaf: steps[1].needs: publish requires review.pass
-  review.fail -> explain -> publish
+  review -fail-> explain -> publish
 ```
 
 Graaf is a text format for typed directed graphs. The host defines the vocabulary and rules once. The reader resolves names, decodes payloads and checks the graph before returning it. A Rust caller gets `Checked<G>`, with ordered adjacency and access to the original typed data. Nothing in the document executes.
 
 [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
+
+## Relationships belong to the schema
+
+A code index needs to distinguish declarations from references. One chain can describe both containment and a declaration.
+
+```graaf
+Codebase {
+    src: Directory("src")
+    lib-rs: File("src/lib.rs")
+    parse: Symbol("parse")
+
+    src -contains-> lib-rs -declares { line: 12 }-> parse
+    lib-rs -references(23)-> parse
+}
+```
+
+The [Rust enum](examples/codebase/schema.rs) lets a directory contain a file and a file declare a symbol. Reverse the declaration and the reader points to `declares`. A negative line number fails at the number. Each arrow creates exactly one edge with its own type and data. Nothing adds a direct link from `src` to `parse`.
+
+| Example | What it checks | Run |
+| --- | --- | --- |
+| [Code index](examples/codebase/codebase.graaf) | Typed relationships and permitted endpoint kinds | `cargo run --example codebase` |
+| [Infrastructure](examples/infrastructure.graaf) | A service publishes to a queue, which delivers to a worker | `cargo run --example infrastructure` |
+| [Order](examples/order.graaf) | Every route to delivery includes payment | `cargo run --example order` |
 
 ## Try it
 
@@ -36,7 +59,7 @@ cargo run --example release
 cargo run --example release -- --bypass
 ```
 
-The example gives `review` a default `pass` result, so `review -> build` means `review.pass -> build`. A failed retry clears an earlier pass. The [outcome guide](docs/contracts.md) explains how to model retries, fallbacks and host policy.
+The example gives `review` a default `pass` result, so `review -> build` means `review -pass-> build`. A failed retry clears an earlier pass. The [outcome guide](docs/contracts.md) explains how to model retries, fallbacks and host policy.
 
 ### Use the Rust crate
 
@@ -155,7 +178,7 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 
 ## Read further
 
-- [Writing documents](docs/format.md) covers strings, parameters, ports, edge order and the full grammar.
+- [Writing documents](docs/format.md) covers strings, parameters, named arrows, edge order and the full grammar.
 - [Derives and schema interop](docs/schema.md) covers Serde, Schemars, custom rules and library adapters.
 - [Required results](docs/contracts.md) explains retries, fallbacks and counterexamples.
 - [Lean 4 proofs](proofs/README.md) states the mathematical claims and how to reproduce them.

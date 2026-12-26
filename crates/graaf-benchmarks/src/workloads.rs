@@ -27,7 +27,7 @@ fn chain(nodes: usize) -> String {
 fn branches(count: usize) -> String {
     let mut source = String::from("Release {\n    entry: review\n    review: Check\n");
     for i in 0..count {
-        writeln!(source, "    p{i}: Run(\"ship {i}\") requires review.pass with {{ label: \"Publish {i}\" }}\n    review.pass -> p{i}").unwrap();
+        writeln!(source, "    p{i}: Run(\"ship {i}\") requires review.pass with {{ label: \"Publish {i}\" }}\n    review -pass-> p{i}").unwrap();
     }
     source.push('}');
     source
@@ -44,4 +44,28 @@ fn block() -> String {
     }
     source.push_str("        \"\"\")\n}");
     source
+}
+
+/// Each file contributes containment, a declaration, a use and a reference.
+/// Produce one document at a time so earlier cases don't inflate process memory.
+pub fn code_graphs() -> impl Iterator<Item = (&'static str, String)> {
+    [
+        ("code-1000", 250),
+        ("code-10000", 2500),
+        ("code-100000", 25000),
+    ]
+    .into_iter()
+    .map(|(name, files)| (name, code_graph(files)))
+}
+
+fn code_graph(files: usize) -> String {
+    let mut text = String::from("Codebase {\nroot: Directory(\"src\")\n");
+    for i in 0..files {
+        let next = (i + 1) % files;
+        writeln!(text, r#"f{i}: File("src/{i}.rs") s{i}: Symbol("fn_{i}")
+root -contains-> f{i} -declares {{ line: 12 }}-> s{i} -uses {{ kind: "call", site_count: 2 }}-> s{next}
+f{i} -references(23)-> s{next}"#).unwrap();
+    }
+    text.push('}');
+    text
 }

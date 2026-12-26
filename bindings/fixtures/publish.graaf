@@ -4,6 +4,6 @@ Dag {
     publish: Data("ship") requires review.pass with { label: "Publish" }
     explain: Data({ reason: "needs changes" })
 
-    review.pass -> publish
-    review.fail -> explain
+    review -pass-> publish
+    review -fail-> explain
 }

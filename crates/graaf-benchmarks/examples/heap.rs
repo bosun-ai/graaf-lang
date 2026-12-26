@@ -4,6 +4,8 @@ use graaf_benchmarks::{Reader, workloads};
 use schema::Release;
 use std::hint::black_box;
 
+#[path = "../../../examples/codebase/schema.rs"]
+mod code;
 #[path = "../../../examples/release/schema.rs"]
 mod schema;
 
@@ -32,13 +34,20 @@ fn profile<T>(name: &str, reader: Reader, stage: &str, read: impl Fn() -> T) {
 fn main() {
     println!("case,reader,stage,blocks,total_bytes,peak_bytes,retained_bytes");
     for (name, source) in workloads() {
-        for reader in Reader::ALL {
-            profile(name, reader, "document", || {
-                reader.parse::<Release>(&source).unwrap()
-            });
-            profile(name, reader, "checked", || {
-                reader.checked::<Release>(&source).unwrap()
-            });
-        }
+        measure::<Release>(name, &source);
+    }
+    for (name, source) in graaf_benchmarks::code_graphs() {
+        measure::<code::Codebase>(name, &source);
+    }
+}
+
+fn measure<G: graaf::GraphSchema + serde::de::DeserializeOwned>(name: &str, source: &str) {
+    for reader in Reader::ALL {
+        profile(name, reader, "document", || {
+            reader.parse::<G>(source).unwrap()
+        });
+        profile(name, reader, "checked", || {
+            reader.checked::<G>(source).unwrap()
+        });
     }
 }

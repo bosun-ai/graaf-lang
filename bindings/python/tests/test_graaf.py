@@ -23,6 +23,17 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(graaf.expected("Dag { entry: a a: Node b: Node requires a.", schema="Dag"), {"kind": "outcome"})
         self.assertIsNone(graaf.expected('Graph { a: Data("'))
 
+    def test_edge_vocabulary_comes_from_the_host(self):
+        edges = graaf.schema()["ports"]
+        self.assertEqual([edge["role"] for edge in edges], ["outcome", "outcome", "route"])
+        self.assertEqual(edges[0]["payload"], "unit")
+        self.assertEqual(edges[0]["from"], [])
+        self.assertEqual(graaf.expected("Graph { a: Node a -fa"), {
+            "kind": "edgeKind", "names": ["pass", "fail", "fallback"]
+        })
+        old = graaf.loads("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }")
+        self.assertIn("a -pass-> b -fail-> c", graaf.dumps(old))
+
     def test_errors_identify_the_file_and_the_failing_route_in_utf8_bytes(self):
         source = SOURCE.replace("Publish", "🚀").replace("-> explain", "-> explain -> publish")
         with tempfile.TemporaryDirectory() as folder:
@@ -34,7 +45,7 @@ class PackageTests(unittest.TestCase):
         error = raised.exception
         self.assertEqual(error.document, str(file))
         self.assertEqual(error.path, "nodes[1].requires")
-        self.assertIn("review.fail -> explain -> publish", str(error))
+        self.assertIn("review -fail-> explain -> publish", str(error))
         self.assertEqual(len(error.route), 2)
         self.assertIn(b"explain", source.encode()[slice(*error.route[0])])
         self.assertEqual(source.encode()[slice(*error.span)], b"review.pass")

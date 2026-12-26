@@ -1,10 +1,10 @@
 //! Keep graph names in the input and feed records to Serde on demand.
 //! Ordinary data keeps the JSON-compatible Serde representation.
 use crate::Error;
-use graaf_schema::{Kind, Schema};
+use graaf_schema::{EdgeVariant, Kind, Schema};
 use serde::de::{
     DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
-    value::{BorrowedStrDeserializer, MapAccessDeserializer, SeqDeserializer},
+    value::{BorrowedStrDeserializer, MapAccessDeserializer, MapDeserializer, SeqDeserializer},
 };
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -31,13 +31,16 @@ pub(super) struct Node<'s> {
 pub(super) struct Edge<'s> {
     pub from: &'s str,
     pub to: &'s str,
-    pub port: Option<&'static Kind>,
-    pub fields: Object,
+    pub port: Option<&'static EdgeVariant>,
+    // Plain arrows pay for one pointer instead of an inline JSON value.
+    pub payload: Option<Box<Value>>,
+    pub metadata: Option<Box<Object>>,
 }
 
 enum Field<'s> {
     Text(&'s str),
     Data(Value),
+    Tagged(Tagged),
     Nodes(&'static Schema, Vec<Node<'s>>),
     Edges(&'static Schema, Vec<Edge<'s>>),
 }
@@ -67,9 +70,7 @@ impl<'s> Node<'s> {
     fn fields(self, schema: &'static Schema) -> impl Iterator<Item = Entry<'s>> {
         let tag = self.kind.field;
         let action = match (schema.action, self.payload) {
-            (Some(_), Some(value)) => {
-                Field::Data(Value::Object(Map::from_iter([(tag.to_owned(), value)])))
-            }
+            (Some(_), Some(value)) => Field::Tagged(Tagged(tag, value)),
             (None, Some(value)) => Field::Data(value),
             (_, None) => Field::Text(tag),
         };
@@ -92,11 +93,25 @@ impl<'s> Edge<'s> {
             (schema.from.into(), Field::Text(self.from)),
             (schema.to.into(), Field::Text(self.to)),
         ];
-        let port = schema
-            .port
-            .zip(self.port)
-            .map(|(key, kind)| (key.into(), Field::Text(kind.field)));
-        keys.into_iter().chain(port).chain(data(self.fields))
+        let port = schema.port.and_then(|key| {
+            // Fill a required default only when neither the arrow nor the host
+            // record supplied a condition. Optional fields retain their absence.
+            let kind = self.port.or_else(|| {
+                schema.implicit.filter(|_| {
+                    self.metadata
+                        .as_ref()
+                        .is_none_or(|fields| !fields.contains_key(key))
+                })
+            })?;
+            let field = match self.payload {
+                None => Field::Text(kind.field),
+                Some(value) => Field::Tagged(Tagged(kind.field, *value)),
+            };
+            Some((key.into(), field))
+        });
+        keys.into_iter()
+            .chain(port)
+            .chain(self.metadata.into_iter().flat_map(|map| data(*map)))
     }
 }
 
@@ -130,6 +145,9 @@ impl<'s, I: Iterator<Item = Entry<'s>>> MapAccess<'s> for Fields<'s, I> {
         match self.pending.take() {
             Some(Field::Text(id)) => seed.deserialize(Identifier(id)),
             Some(Field::Data(value)) => seed
+                .deserialize(value)
+                .map_err(|error| Error::caused_by(0..0, error)),
+            Some(Field::Tagged(value)) => seed
                 .deserialize(value)
                 .map_err(|error| Error::caused_by(0..0, error)),
             Some(Field::Nodes(schema, nodes)) => {
@@ -181,5 +199,36 @@ impl<'de> Deserializer<'de> for Identifier<'de> {
     serde::forward_to_deserialize_any! {
         bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
         bytes byte_buf unit unit_struct seq tuple tuple_struct map struct identifier ignored_any
+    }
+}
+
+// Feed Serde the externally tagged variant directly. There is no need to
+// allocate a single-entry JSON map or copy its schema-owned key for each item.
+struct Tagged(&'static str, Value);
+
+impl<'de> Deserializer<'de> for Tagged {
+    type Error = serde_json::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_map(MapDeserializer::new(std::iter::once((self.0, self.1))))
+    }
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        _: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        let fields = MapDeserializer::new(std::iter::once((self.0, self.1)));
+        visitor.visit_enum(MapAccessDeserializer::new(fields))
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_some(self)
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+        bytes byte_buf unit unit_struct newtype_struct seq tuple tuple_struct map struct identifier ignored_any
     }
 }
