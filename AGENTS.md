@@ -2,6 +2,14 @@
 
 Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to load and independent of any one application. Use one vocabulary for node IDs, edge kinds, outcomes and paths across graph syntax, schemas, diagnostics and integrations.
 
+## Public design principles
+
+- Treat Graaf as a finite, typed, directed multigraph language. Application vocabulary, execution, mandatory policy and storage belong to their hosts.
+- Exercise new concepts in independent domains. Keep public examples, measurements and fixtures usable from this repository alone.
+- Preserve unaffected bytes on document edits. Apply a complete checked change to the revision that produced it. Distinguish syntax occurrences, typed paths and graph identities.
+- Keep optional features independent and measure their costs separately. Preserve the default reader's borrowing and adjacency layout.
+- Keep [the roadmap](docs/roadmap.md) current with observable acceptance results. Document compatibility and proof limits before release.
+
 ## Start with behavior
 
 - Write a failing high-level test through the public Rust API using a real document. Run it before implementing the behavior. Test successful reads, adversarial inputs, exact errors and source locations. Keep round-trip tests for syntax and formatting.
