@@ -10,7 +10,7 @@ The repository is private. **Publishing to crates.io, PyPI or the public npm reg
 | --- | --- | --- |
 | crates.io | `graaf-lang` | Library imported as `graaf`, including derives |
 | crates.io | `graaf-schema`, `graaf-contracts`, `graaf-core`, `graaf-derive`, `graaf-format` | The Rust dependencies of the reader |
-| crates.io | `graaf-schemars`, `graaf-edit`, `graaf-bindings` | Optional schema interop and Rust host registry |
+| crates.io | `graaf-schemars`, `graaf-edit`, `graaf-analysis`, `graaf-bindings` | Optional schema interop and Rust host registry |
 | GitHub | `vX.Y.Z` | Release and shared changelog |
 | PyPI | `graaf-lang` | Python source archive and CPython stable-ABI wheels |
 | npm | `graaf-lang` | ESM, TypeScript declarations and WebAssembly |

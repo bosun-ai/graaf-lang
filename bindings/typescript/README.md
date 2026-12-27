@@ -17,3 +17,5 @@ Serve the adjacent `.wasm` file with the JavaScript in browser builds.
 
 See the [binding guide](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md).
 Distributed under MIT.
+
+Select `Multigraph` for structural links with no entry. Parallel edges keep their own labels and metadata. The execution schemas `Graph` and `Dag` also accept `requires [a.pass, b.fail]`. See the [schema and diagnostics guide](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md).

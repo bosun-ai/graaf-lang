@@ -14,6 +14,6 @@ pub use graaf_format::{
     from_str_with_spans, to_string,
 };
 pub use graaf_schema::{
-    Edge, EdgeKind, EdgeRole, EdgeVariant, GraphSchema, Kind, Node, NodeKind, Outcomes, Payload,
-    Ports, Requirement, Requirements, Rules, Schema, Violation, schema_for,
+    Edge, EdgeKind, EdgeRole, EdgeVariant, GraphSchema, Kind, Node, NodeIssue, NodeKind, Outcomes,
+    Payload, Ports, Requirement, Requirements, Rules, Schema, Violation, schema_for,
 };

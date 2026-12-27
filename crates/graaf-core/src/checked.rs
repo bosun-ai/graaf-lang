@@ -2,7 +2,7 @@ use crate::{
     EdgeIndex, Link, NodeIndex, Reachability,
     adjacency::{Adjacency, index},
 };
-use graaf_schema::{GraphSchema, Node, Violation};
+use graaf_schema::{GraphSchema, Node, NodeIssue, Violation};
 
 /// A document and a compact adjacency index checked together at construction.
 /// Editing requires consuming this wrapper and checking the new value.
@@ -106,9 +106,10 @@ impl<G: GraphSchema> Checked<G> {
         }
         if let Some(i) = reached.iter().position(|&visited| !visited) {
             let schema = G::SCHEMA;
-            return Err(Violation::at(
+            return Err(Violation::node(
                 format!("{}[{i}].{}", schema.nodes, schema.id),
-                format!("unreachable node '{}'", self.graph.nodes()[i].id()),
+                NodeIssue::Unreachable,
+                self.graph.nodes()[i].id(),
             ));
         }
         Ok(())

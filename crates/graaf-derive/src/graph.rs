@@ -14,6 +14,7 @@ struct Options {
     acyclic: bool,
     unique: bool,
     check: Option<syn::Path>,
+    identity: Option<syn::Path>,
     outcomes: Option<syn::Path>,
 }
 
@@ -29,6 +30,13 @@ fn options(c: &Container) -> Result<Options> {
         .filter(|a| a.path().is_ident("graaf"))
     {
         attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("edge_key") {
+                if options.identity.is_some() {
+                    return Err(meta.error("duplicate edge key"));
+                }
+                options.identity = Some(meta.value()?.parse()?);
+                return Ok(());
+            }
             if meta.path.is_ident("outcomes") {
                 if options.outcomes.is_some() {
                     return Err(meta.error("duplicate outcome rule"));
@@ -89,6 +97,12 @@ fn options(c: &Container) -> Result<Options> {
     {
         return Err(Error::new_spanned(&c.ident, "header and footer overlap"));
     }
+    if options.unique && options.identity.is_some() {
+        return Err(Error::new_spanned(
+            &c.ident,
+            "choose unique_edges or edge_key",
+        ));
+    }
     Ok(options)
 }
 
@@ -101,9 +115,23 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
         reachable,
         acyclic,
         unique,
+        identity,
         check,
         outcomes,
     } = options(c)?;
+    let (key_name, get_key) = identity.map_or_else(
+        || (quote!(None), Tokens::new()),
+        |path| {
+            (
+                quote!(Some(stringify!(#path))),
+                quote! {
+                    fn edge_key(edge:&Self::Edge) -> impl ::std::cmp::Eq + ::std::hash::Hash {
+                        #path(edge)
+                    }
+                },
+            )
+        },
+    );
     let (outcome_rule, predict) = outcome_handler(outcomes.as_ref());
     let (edge_rule, check_edge) = edge_handler(check.as_ref());
     let fields = Roles::new(c, &["entry", "nodes", "edges"])?;
@@ -151,12 +179,14 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
                 to: <Self::Edge as ::graaf::Edge>::TO,
                 port: <Self::Edge as ::graaf::Edge>::PORT,
                 ports: <Self::Edge as ::graaf::Edge>::PORTS,
+                allows_custom: <Self::Edge as ::graaf::Edge>::ALLOWS_CUSTOM,
                 kind_required: <Self::Edge as ::graaf::Edge>::KIND_REQUIRED,
                 implicit: <Self::Edge as ::graaf::Edge>::IMPLICIT,
                 requires: <Self::Node as ::graaf::Node>::REQUIRES,
                 default_port: <Self::Edge as ::graaf::Edge>::DEFAULT_PORT,
-                rules: ::graaf::Rules { reachable: #reachable, acyclic: #acyclic, unique_edges: #unique, edge_rule: #edge_rule, outcome_rule: #outcome_rule }
+                rules: ::graaf::Rules { reachable: #reachable, acyclic: #acyclic, unique_edges: #unique, edge_key: #key_name, edge_rule: #edge_rule, outcome_rule: #outcome_rule }
             }.check_kinds();
+            #get_key
             #predict
             #check_edge
             fn entry(&self) -> Option<&str> { #entry }

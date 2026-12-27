@@ -452,11 +452,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 .iter()
                 .find(|node| node.id == source)
                 .map(|node| node.kind.name);
-            let choices = self
-                .schema
-                .ports
-                .iter()
-                .filter(|edge| kind.is_none_or(|name| edge.accepts_source(name)));
+            let choices = self.schema.suggest_edges(kind, None);
             self.expected = Some(match expected {
                 Expected::Port
                     if self

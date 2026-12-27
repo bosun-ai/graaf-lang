@@ -11,7 +11,7 @@ test("the npm package checks and round-trips the shared fixture", () => {
     const graph = parse(source, options);
     assert.deepEqual(graph, fixture);
     assert.deepEqual(parse(format(graph, options), options), graph);
-    assert.deepEqual(schemas(), ["Graph", "Dag"]);
+    assert.deepEqual(schemas(), ["Graph", "Dag", "Multigraph"]);
     assert.equal(schema("Dag").rules.acyclic, true);
     assert.equal(schema().rules.acyclic, false);
     assert.deepEqual(expected("Dag { entry: a a: Node b: Node requires a.", options), {kind:"outcome"});
@@ -52,4 +52,21 @@ test("named arrows and editor hints share the Rust vocabulary", () => {
     assert.deepEqual(expected("Graph { a: Node a -fa"), {kind:"edgeKind",names:["pass","fail","fallback"]});
     const old = parse("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }");
     assert.ok(format(old).includes("a -pass-> b -fail-> c"));
+});
+
+test("structural and execution hosts share the same installed reader", () => {
+    const read = (file) => readFileSync(new URL("../fixtures/" + file, import.meta.url), "utf8");
+    const shape = {schema:"Multigraph"};
+    const net = parse(read("network.graaf"), shape);
+    assert.deepEqual(net, JSON.parse(read("network.json")));
+    assert.deepEqual(parse(format(net, shape), shape), net);
+    assert.equal(schema("Multigraph").entry, null);
+    const dag = parse(read("required.graaf"), options);
+    assert.deepEqual(dag.nodes[2].requires, ["a.pass","b.fail"]);
+    assert.deepEqual(parse(format(dag, options), options), dag);
+    assert.throws(() => parse("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", options), error => {
+        assert.equal(error.conflict.path,"edges[0].to");
+        assert.notDeepEqual(error.conflict.span,error.span);
+        return true;
+    });
 });

@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {"id": "app", "kind": {"Data": {"file": "app.rs"}}},
+    {"id": "parse", "kind": "Node", "label": "parse"},
+    {"id": "unused", "kind": "Node"}
+  ],
+  "edges": [
+    {"from": "app", "to": "parse", "on": "link", "label": "calls", "meta": {"line": 9}},
+    {"from": "app", "to": "parse", "label": "calls", "meta": {"line": 14}},
+    {"from": "parse", "to": "parse"}
+  ]
+}

@@ -78,7 +78,7 @@ cargo add serde --features derive
 | TypeScript | `graaf-lang` | [Node and browsers](docs/bindings.md#typescript) |
 | Go | `github.com/bosun-ai/graaf-lang/bindings/go` | [Embedded WASI module](docs/bindings.md#go) |
 
-These packages use the Rust reader with the [`Graph` and `Dag` schemas](docs/bindings.md#the-shipped-graphs). The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
+These packages use the Rust reader with the [`Multigraph`, `Graph` and `Dag` schemas](docs/bindings.md#the-shipped-graphs). The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
 
 ## A network with cycles
 

@@ -20,6 +20,7 @@ struct Diagnostic {
     span: Range<usize>,
     message: Box<str>,
     route: Box<[Range<usize>]>,
+    conflict: Option<(Box<str>, Range<usize>)>,
     #[source]
     source: Option<Box<dyn std::error::Error + Send + Sync>>,
     scalar: Option<Box<str>>,
@@ -34,6 +35,7 @@ impl Error {
                 span,
                 message: message.into().into_boxed_str(),
                 route: Box::default(),
+                conflict: None,
                 source: None,
                 scalar: None,
             }),
@@ -83,6 +85,9 @@ impl Error {
     pub(super) fn rule(violation: Violation, edges: &str, spans: &SourceMap, len: usize) -> Self {
         let mut error = Self::new(location(spans, &violation.path, len), &violation.message)
             .at(&violation.path);
+        error.details.conflict = violation
+            .conflict()
+            .map(|path| (path.into(), location(spans, path, len)));
         error.details.route = violation
             .route()
             .iter()
@@ -126,6 +131,15 @@ impl Error {
     #[must_use]
     pub fn span(&self) -> Range<usize> {
         self.details.span.clone()
+    }
+
+    /// Path and byte range of the first occurrence in a duplicate diagnostic.
+    #[must_use]
+    pub fn conflict(&self) -> Option<(&str, Range<usize>)> {
+        self.details
+            .conflict
+            .as_ref()
+            .map(|(path, span)| (path.as_ref(), span.clone()))
     }
 
     /// Source spans of the edges in the counterexample, in traversal order.

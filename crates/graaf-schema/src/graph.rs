@@ -1,5 +1,6 @@
 use crate::{Edge, EdgeVariant, Kind, Node, Outcomes, Violation};
 use serde::Serialize;
+use std::hash::Hash;
 
 /// Structural requirements selected by the host type.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -8,6 +9,9 @@ pub struct Rules {
     pub acyclic: bool,
     /// At most one connection per ordered pair, regardless of payload.
     pub unique_edges: bool,
+    /// Name of the callback that distinguishes connections with equal endpoints.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edge_key: Option<&'static str>,
     /// Host-defined constraint. Interop clients must call the host to evaluate it.
     pub edge_rule: Option<&'static str>,
     /// Host-defined rules for translating routing decisions to actual results.
@@ -31,6 +35,9 @@ pub struct Schema {
     pub ports: &'static [EdgeVariant],
     /// Every arrow needs an explicit kind when this is true.
     pub kind_required: bool,
+    /// The host accepts an untagged string condition in the edge record.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allows_custom: bool,
     /// A non-optional field needs the default value supplied to Serde.
     #[serde(skip)]
     pub implicit: Option<&'static EdgeVariant>,
@@ -48,6 +55,19 @@ pub struct Schema {
 }
 
 impl Schema {
+    /// Named kinds compatible with the endpoint kinds known to an editor.
+    /// An absent endpoint leaves that side unrestricted.
+    pub fn suggest_edges<'a>(
+        &self,
+        from: Option<&'a str>,
+        to: Option<&'a str>,
+    ) -> impl Iterator<Item = &'static EdgeVariant> + 'a {
+        self.ports.iter().filter(move |edge| {
+            from.is_none_or(|name| edge.accepts_source(name))
+                && to.is_none_or(|name| edge.accepts_target(name))
+        })
+    }
+
     /// Evaluate endpoint references once when deriving this graph.
     ///
     /// # Panics
@@ -72,6 +92,13 @@ pub trait GraphSchema {
     const SCHEMA: Schema;
     fn nodes(&self) -> &[Self::Node];
     fn edges(&self) -> &[Self::Edge];
+    /// A schema key augments the ordered endpoints. Return a small value or
+    /// borrow immutable fields. Without a key rule, parallel edges are legal
+    /// and the effective kind only helps comparisons match occurrences.
+    fn edge_key(edge: &Self::Edge) -> impl Eq + Hash {
+        edge.port()
+    }
+
     /// Optional domain constraint on two resolved node types and their edge.
     ///
     /// # Errors
@@ -110,6 +137,9 @@ impl<G: GraphSchema> GraphSchema for &G {
     type Node = G::Node;
     type Edge = G::Edge;
     const SCHEMA: Schema = G::SCHEMA;
+    fn edge_key(edge: &Self::Edge) -> impl Eq + Hash {
+        G::edge_key(edge)
+    }
     fn nodes(&self) -> &[Self::Node] {
         G::nodes(self)
     }

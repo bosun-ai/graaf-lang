@@ -91,6 +91,7 @@ struct Build {
 
 - `name` overrides the Rust type name in the document header.
 - `require(reachable)` needs an entry. `acyclic` checks all components. `unique_edges` applies to ordered pairs even when edge kinds differ. Omit it for parallel routes.
+- `edge_key = path` [distinguishes parallel edges](#distinguishing-parallel-edges) by a host key plus their ordered endpoints. Choose this or `unique_edges`.
 - `header` and `footer` choose field order. Other data fields sort by name between the header and the entry. These options use serialized keys, including keys of flattened fields.
 - `parameters` enables [typed parameter groups](format.md#typed-parameter-groups). Their keys `type`, `required` and `default` have fixed meanings. The type names are strings decoded by the host.
 - `check_edge = path` calls a Rust function for each resolved edge. It receives the source, edge and destination by reference. Return `Err(graaf::Violation::at("$", message))` to reject the connection or supply a relative field name for a more precise path.
@@ -212,3 +213,31 @@ Treat only external IDs as stable across edits. A proof and all positions refer 
 ## Current limits
 
 The codec reads graph records through Serde and materializes ordinary fields as JSON-compatible values. It cannot represent every Serde data model, borrowed payloads, non-string map keys with arbitrary structure, non-finite numbers or tagged YAML values faithfully. Use supported numeric ranges and finite floats. A custom Serializer and Deserializer must agree on graph names, roles and payload shape. Skipped node variants are outside the vocabulary. Typed edge variants must allow both reading and writing. The derives handle the supported graph roles, while custom representations may need manual trait implementations. The Schemars adapter expects an object-shaped root schema.
+
+## Distinguishing parallel edges
+
+By default Graaf keeps every occurrence. A graph may opt into `require(unique_edges)` to allow a single edge per ordered pair, or use `#[graaf(edge_key = service)]` to distinguish services between the same stops.
+
+```rust,ignore
+fn service(edge: &Link) -> (&'static str, &str) {
+    match &edge.via {
+        Some(Mode::Ride { line, .. }) => ("rail", line),
+        Some(Mode::Ferry) => ("ferry", ""),
+        Some(Mode::Walk) | None => ("walk", ""),
+    }
+}
+```
+
+The graph supplies the ordered endpoints. The callback returns the remaining part of the key and may borrow from the connection. It must be deterministic and obey Rust's `Eq` and `Hash` contracts. Here two train lines can serve the same stops. Changing a duration does not create another service. An implicit walk and a named walk have the same key. The [transit tests](../tests/edge_identity.rs) exercise these cases.
+
+A host can translate duplicate, missing and unreachable node errors via `Violation::node_issue()`. It returns the role and ID so that the host needs no second lookup table or message parsing.
+
+On a conflict `Violation::conflict()` gives the first field path. For a text read, `Error::conflict()` also gives its byte range. The regular path and span point to the second occurrence. The optional lookup table is discarded once the graph is checked.
+
+## Editor data
+
+`G::SCHEMA.suggest_edges(Some("Station"), Some("Pier"))` returns the compatible arrow kinds in declaration order. Pass `None` for an unknown end. The parser uses the same filter while completing an arrow. A host rule can still reject the payload or combination.
+
+Rust doc comments supply kind descriptions. Each kind describes its payload as `unit`, `record` or `newtype`. A renamed Serde field retains the short language name. `aliases` lists additional accepted node spellings in the underlying data format. `allows_custom` marks an untagged string route.
+
+The Schemars extension adds `payload_schema.$ref` where the generated schema exposes a named payload. Follow that local reference for its properties, defaults, examples and nested types. References work through flattened fields, local definitions and alternatives. A custom schema that hides the payload can omit the reference. The graph extension describes rule names, while the implementation stays with the host.

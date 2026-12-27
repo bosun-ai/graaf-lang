@@ -20,17 +20,36 @@ Select the schema in the caller. The document header must match. This keeps a fi
 
 | Schema | Entry | Cycles | Disconnected nodes | Repeated source and target |
 | --- | --- | --- | --- | --- |
+| `Multigraph` | Absent | Allowed | Allowed | Allowed |
 | `Graph` (default) | Required | Allowed | Allowed | Allowed |
 | `Dag` | Required | Rejected | Rejected | Rejected, even with different edge kinds |
 
-Both schemas check unique IDs, the entry, endpoints and declared requirements. They use the same [Rust types](../bindings/src/catalog.rs).
+`Graph` and `Dag` check unique IDs, the entry, endpoints and declared requirements. They use the same [Rust types](../bindings/src/catalog.rs).
 
 - `Node` has no payload. `Data(value)` carries any supported [ordinary value](format.md#data), including a record, list or `null`.
-- A plain arrow means `pass`. The packaged schemas define `-pass->` and `-fail->` as outcomes and `-fallback->` as a route without a known result. Only the first two can appear in `requires`. Read the [rules for every arrival](contracts.md).
+- A plain arrow means `pass`. The two execution schemas define `-pass->` and `-fail->` as outcomes and `-fallback->` as a route without a known result. Only the first two can appear in `requires`. Read the [rules for every arrival](contracts.md).
 - Put a record in the graph's `meta:` field. Nodes accept `with { label: "…", meta: { … } }`. Edge records take the same two optional fields directly after the target.
-- The result has `entry`, `nodes` and `edges` in declaration order. A node has `id`, `kind` and an optional `requires` string such as `review.pass`. A kind is `"Node"` or `{"Data": value}`. An edge has `from`, `to` and an optional `on` condition. An omitted `on` stays omitted. An empty metadata record is omitted when writing.
+- The execution graph has `entry`, `nodes` and `edges` in declaration order. A node has `id`, `kind` and optional `requires` such as `review.pass` or `[a.pass, b.fail]`. A kind is `"Node"` or `{"Data": value}`. An edge has `from`, `to` and an optional `on` condition. An omitted `on` stays omitted. An empty metadata record is omitted when writing.
 
 The returned values are ordinary editable data. Each formatter decodes and checks that data again. Once a caller edits a value, the original successful read says nothing about the edited graph. The formatter drops comments and may join adjacent arrows into chains.
+
+### Structural links
+
+```graaf
+Multigraph {
+    app: Data({ file: "app.rs" })
+    parse: Node with { label: "parse" }
+    unused: Node
+
+    app -link-> parse { label: "calls" meta: { line: 9 } }
+    app -> parse { label: "calls" meta: { line: 14 } }
+    parse -> parse
+}
+```
+
+Select `Multigraph` in the caller to load [this code index](../bindings/fixtures/network.graaf). It permits isolated nodes, self-loops and repeated connections. A plain arrow and `-link->` both represent structural relationships. Use labels for the domain name and metadata for individual observations. The document omits an entry point and has no outcomes or requirements.
+
+`Graph` and `Dag` accept `requires [a.pass, b.fail]` as well as a scalar. Python and TypeScript expose a string or a nonempty list. Go keeps `Node.Requires` for a single fact and `Node.RequiresAll` for a list. A duplicate diagnostic includes the earlier position in `conflict` alongside the primary path and range.
 
 ## Python
 
@@ -142,7 +161,7 @@ Errors include the document name, a Serde field path such as `nodes[1].requires`
 
 ## Bring a Rust schema
 
-The [Rust library](schema.md) supports domain types such as `Release` and `Metro`. The prebuilt packages know only the two schemas above. A JSON Schema description cannot carry Rust deserializers, edge checks or outcome functions. To expose those rules in your application, register the actual Rust types with `graaf-bindings`.
+The [Rust library](schema.md) supports domain types such as `Release` and `Metro`. The prebuilt packages know only the three schemas above. A JSON Schema description cannot carry Rust deserializers, edge checks or outcome functions. To expose those rules in your application, register the actual Rust types with `graaf-bindings`.
 
 ```rust,ignore
 use graaf_bindings::graphs;

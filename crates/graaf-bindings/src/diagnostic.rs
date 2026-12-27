@@ -1,6 +1,12 @@
 use serde::Serialize;
 use std::{error::Error, ops::Range};
 
+#[derive(Debug, Serialize)]
+struct Conflict {
+    path: Box<str>,
+    span: Option<[usize; 2]>,
+}
+
 /// Only diagnostics leave the host. A source location is a pair of UTF-8 byte offsets.
 #[derive(Debug, Serialize, thiserror::Error)]
 #[error("{document}: {path}: {message}")]
@@ -10,6 +16,8 @@ pub(crate) struct Diagnostic {
     message: Box<str>,
     span: Option<[usize; 2]>,
     route: Vec<[usize; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conflict: Option<Box<Conflict>>,
     #[serde(skip)]
     source: Option<Box<dyn Error + Send + Sync>>,
 }
@@ -27,6 +35,7 @@ impl Diagnostic {
             message: message.into(),
             span: None,
             route: Vec::new(),
+            conflict: None,
             source: None,
         }
     }
@@ -43,6 +52,12 @@ impl Diagnostic {
 
     pub fn rule(document: &str, error: graaf::Violation) -> Self {
         let mut diagnostic = Self::new(document, &error.path, error.message.as_str());
+        diagnostic.conflict = error.conflict().map(|path| {
+            Box::new(Conflict {
+                path: path.into(),
+                span: None,
+            })
+        });
         diagnostic.source = Some(Box::new(error));
         diagnostic
     }
@@ -54,6 +69,12 @@ impl Diagnostic {
         let message = description.strip_prefix(&prefix).unwrap_or(&description);
         let mut diagnostic = Self::new(document, error.path(), message);
         diagnostic.span = Some(span(error.span()));
+        diagnostic.conflict = error.conflict().map(|(path, range)| {
+            Box::new(Conflict {
+                path: path.into(),
+                span: Some(span(range)),
+            })
+        });
         diagnostic.route = error.route().iter().cloned().map(span).collect();
         diagnostic.source = Some(Box::new(error));
         diagnostic

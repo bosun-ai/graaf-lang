@@ -26,7 +26,7 @@ Exercise bypasses, retries, disconnected targets and structural edges. Compare a
 
 ## Task 4 — Schema interoperability
 
-**Planned.** Allow a schema to supply edge identity. Report both conflicting locations. Preserve parallel edges and the existing ordered-pair rule. Derive descriptions, permitted endpoints, payloads, defaults, examples and host rules from one schema. Expose editor suggestions and a structural `Multigraph` in the packaged runtimes.
+**Implemented.** [Schema guide](schema.md) · [Transit tests](../tests/edge_identity.rs) · [Bindings](bindings.md). All three runtimes read the shared structural and conjunction fixtures. Rust tests, Go race checks and the 225-theorem audit passed. Allow a schema to supply edge identity. Report both conflicting locations. Preserve parallel edges and the existing ordered-pair rule. Derive descriptions, permitted endpoints, payloads, defaults, examples and host rules from one schema. Expose editor suggestions and a structural `Multigraph` in the packaged runtimes.
 
 Exercise a transit map, order process and source index, including renamed and flattened Serde fields. Check all installed packages against shared fixtures.
 

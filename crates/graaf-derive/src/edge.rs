@@ -34,6 +34,7 @@ pub(super) fn edge(c: &Container) -> Result<Tokens> {
         quote! {
             const PORT: Option<&'static str> = Some(#key);
             const DEFAULT_PORT: Option<&'static str> = <#ty as ::graaf::EdgeKind>::DEFAULT_PORT;
+            const ALLOWS_CUSTOM: bool = <#ty as ::graaf::EdgeKind>::ALLOWS_CUSTOM;
             const PORTS: &'static [::graaf::EdgeVariant] = <#ty as ::graaf::EdgeKind>::PORTS;
             const KIND_REQUIRED: bool = #typed && <Self as ::graaf::Edge>::DEFAULT_PORT.is_none();
             const IMPLICIT: Option<&'static ::graaf::EdgeVariant> =

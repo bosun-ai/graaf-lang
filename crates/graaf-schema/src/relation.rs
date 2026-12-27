@@ -27,6 +27,8 @@ pub enum Payload {
 pub struct EdgeVariant {
     pub name: &'static str,
     pub field: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<&'static str>,
     pub role: EdgeRole,
     pub payload: Payload,
     pub from: &'static [&'static str],
@@ -50,6 +52,7 @@ impl EdgeVariant {
         Self {
             name,
             field,
+            description: None,
             role,
             payload,
             from,
@@ -57,6 +60,17 @@ impl EdgeVariant {
             unit: matches!(payload, Payload::Unit),
             route_only: !matches!(role, EdgeRole::Outcome),
         }
+    }
+
+    #[must_use]
+    pub const fn described(mut self, description: Option<&'static str>) -> Self {
+        self.description = description;
+        self
+    }
+
+    #[must_use]
+    pub fn accepts_target(&self, target: &str) -> bool {
+        self.to.is_empty() || self.to.contains(&target)
     }
 
     #[must_use]
@@ -72,7 +86,7 @@ impl EdgeVariant {
     /// # Errors
     /// The actual types must match both ends of this relationship.
     pub fn check(&self, source: &str, target: &str, field: &str) -> Result<(), Violation> {
-        if self.accepts_source(source) && (self.to.is_empty() || self.to.contains(&target)) {
+        if self.accepts_source(source) && self.accepts_target(target) {
             return Ok(());
         }
         let describe = |kinds: &[&str]| {

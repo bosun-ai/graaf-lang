@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -65,7 +66,7 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	names, err := engine.Schemas(ctx)
-	if err != nil || strings.Join(names, ",") != "Graph,Dag" {
+	if err != nil || strings.Join(names, ",") != "Graph,Dag,Multigraph" {
 		t.Fatal(err, names)
 	}
 	schema, err := engine.Schema(ctx, "Dag")
@@ -177,5 +178,56 @@ func TestInvalidUTF8KeepsTheOriginalFileAndBytePosition(t *testing.T) {
 			failure.Span == nil || *failure.Span != (graaf.Span{len(prefix), len(prefix) + 1}) {
 			t.Errorf("expected a diagnostic at byte %d, got %v", len(prefix), err)
 		}
+	}
+}
+
+func TestStructuralGraphsAndConjunctions(t *testing.T) {
+	e := engineFor(t)
+	ctx := t.Context()
+	read := func(file string) []byte {
+		data, err := os.ReadFile("../fixtures/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	shape := graaf.Options{Schema: "Multigraph"}
+	network, err := e.Parse(ctx, string(read("network.graaf")), shape)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected graaf.Graph
+	// Kind.Data preserves raw bytes. Compare the same compact encoding.
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, read("network.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(compact.Bytes(), &expected); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(network, expected) {
+		t.Fatal(network)
+	}
+	flow, err := e.Parse(ctx, string(read("required.graaf")), options)
+	if err != nil || strings.Join(flow.Nodes[2].RequiresAll, ",") != "a.pass,b.fail" {
+		t.Fatal(err, flow)
+	}
+	for _, pair := range []struct {
+		graph graaf.Graph
+		opts  graaf.Options
+	}{{network, shape}, {flow, options}} {
+		source, err := e.Format(ctx, pair.graph, pair.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reopened, err := e.Parse(ctx, source, pair.opts)
+		if err != nil || !reflect.DeepEqual(reopened, pair.graph) {
+			t.Fatal(err, reopened)
+		}
+	}
+	_, err = e.Parse(ctx, "Dag { entry: a a: Node b: Node a -> b a -fail-> b }", options)
+	var failure *graaf.Error
+	if !errors.As(err, &failure) || failure.Conflict == nil || failure.Conflict.Path != "edges[0].to" || *failure.Conflict.Span == *failure.Span {
+		t.Fatal(err)
 	}
 }

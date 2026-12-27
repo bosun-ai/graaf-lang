@@ -13,3 +13,10 @@ parse(formatted, {schema:"DeliberateTypo"});
 
 if (hint?.kind === "edgeKind") hint.names.map(name => name.length);
 const roles: ("outcome" | "route" | "relation")[] = schema().ports.map(edge => edge.role);
+
+const net = parse("Multigraph { a: Node }", {schema:"Multigraph"});
+format(net, {schema:"Multigraph"});
+// @ts-expect-error Structural graphs have no start vertex.
+net.entry;
+// @ts-expect-error Structural links cannot route by outcome.
+net.edges.push({from: "a", to: "a", on: "pass"});

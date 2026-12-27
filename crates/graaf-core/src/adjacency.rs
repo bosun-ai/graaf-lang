@@ -1,5 +1,5 @@
-use graaf_schema::{Edge, GraphSchema, Node, Violation};
-use std::collections::{HashMap, HashSet};
+use graaf_schema::{Edge, GraphSchema, Node, NodeIssue, Violation};
+use std::collections::HashMap;
 
 use crate::{EdgeIndex, Link, NodeIndex};
 
@@ -25,9 +25,10 @@ impl Adjacency {
         for (i, node) in nodes.iter().enumerate() {
             has_requirements |= !node.requirements().is_empty();
             if ids.insert(node.id(), index(i)?).is_some() {
-                return Err(Violation::at(
+                return Err(Violation::node(
                     format!("{}[{i}].{}", schema.nodes, schema.id),
-                    format!("duplicate node '{}'", node.id()),
+                    NodeIssue::Duplicate,
+                    node.id(),
                 ));
             }
         }
@@ -35,36 +36,30 @@ impl Adjacency {
             .entry()
             .map(|name| {
                 ids.get(name).copied().ok_or_else(|| {
-                    Violation::at(
+                    Violation::node(
                         schema.entry.unwrap_or("entry"),
-                        format!("unknown entry '{name}'"),
+                        NodeIssue::MissingEntry,
+                        name,
                     )
                 })
             })
             .transpose()?;
         let mut offsets = vec![0_u32; nodes.len() + 1];
         let mut resolved = Vec::with_capacity(edges.len());
-        let mut seen = HashSet::new();
+        let mut seen = HashMap::new();
         for (i, edge) in edges.iter().enumerate() {
-            let resolve = |name: &str, field| {
+            let resolve = |name: &str, field, issue| {
                 ids.get(name).copied().ok_or_else(|| {
-                    Violation::at(
-                        format!("{}[{i}].{field}", schema.edges),
-                        format!("unknown node '{name}'"),
-                    )
+                    Violation::node(format!("{}[{i}].{field}", schema.edges), issue, name)
                 })
             };
-            let from = resolve(edge.source_id(), schema.from)?;
-            let to = resolve(edge.target_id(), schema.to)?;
-            if schema.rules.unique_edges && !seen.insert((from, to)) {
-                return Err(Violation::at(
-                    format!("{}[{i}].{}", schema.edges, schema.to),
-                    format!(
-                        "duplicate edge '{} -> {}'",
-                        edge.source_id(),
-                        edge.target_id()
-                    ),
-                ));
+            let from = resolve(edge.source_id(), schema.from, NodeIssue::MissingSource)?;
+            let to = resolve(edge.target_id(), schema.to, NodeIssue::MissingTarget)?;
+            if schema.rules.unique_edges || schema.rules.edge_key.is_some() {
+                let key = schema.rules.edge_key.map(|_| G::edge_key(edge));
+                if let Some(first) = seen.insert((from, to, key), i) {
+                    return Err(duplicate::<G>(edge, i, first));
+                }
             }
             let source = &nodes[from as usize];
             let target = &nodes[to as usize];
@@ -131,4 +126,25 @@ impl Adjacency {
     pub(super) fn bytes(&self) -> usize {
         size_of_val(&*self.offsets) + size_of_val(&*self.arcs)
     }
+}
+
+fn duplicate<G: GraphSchema>(edge: &G::Edge, i: usize, first: usize) -> Violation {
+    let schema = G::SCHEMA;
+    let path = |index| {
+        if schema.rules.unique_edges {
+            format!("{}[{index}].{}", schema.edges, schema.to)
+        } else {
+            format!("{}[{index}]", schema.edges)
+        }
+    };
+    Violation::at(
+        path(i),
+        format!(
+            "duplicate edge '{} -> {}' (first at {})",
+            edge.source_id(),
+            edge.target_id(),
+            path(first)
+        ),
+    )
+    .with_conflict(path(first))
 }

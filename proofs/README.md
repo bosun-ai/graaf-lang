@@ -54,3 +54,7 @@ When adding a graph rule, give it a precise proposition, prove the checker sound
 ## Conjunctions
 
 [Conjunction.lean](Graaf/Conjunction.lean) proves that a nonempty list of requirements holds on every history arriving at a live target exactly when every single-fact decision holds. [ConjunctionCases.lean](ConjunctionCases.lean) enumerates 256 three-vertex edge sets and four pairs of required outcomes. The Rust suite reads the resulting 1,024 decisions.
+
+## Edge identity
+
+[Identity.lean](Graaf/Identity.lean) proves that a sequential seen-key check accepts exactly the lists with distinct projected keys. Host equality and hashing must agree on keys. The projection includes the ordered endpoints.

@@ -151,7 +151,24 @@ fn schema_consumers_see_serde_names_and_graph_constraints_together() {
         "x-graaf".into(),
         serde_json::json!(graaf::schema_for!(Build)),
     );
-    assert_eq!(native, plain);
+    // Interop adds pointers to payloads without changing the Serde schema.
+    let mut without_pointers = native.as_value().clone();
+    for collection in ["kinds", "ports"] {
+        for variant in without_pointers["x-graaf"][collection]
+            .as_array_mut()
+            .unwrap()
+        {
+            if let Some(schema) = variant.as_object_mut().unwrap().remove("payload_schema") {
+                assert!(
+                    native
+                        .as_value()
+                        .pointer(&schema["$ref"].as_str().unwrap()[1..])
+                        .is_some()
+                );
+            }
+        }
+    }
+    assert_eq!(&without_pointers, plain.as_value());
     let schema = native.as_value();
     assert_eq!(schema["properties"]["title"]["type"], "string");
     let graph = &schema["x-graaf"];
