@@ -218,7 +218,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         }
     }
 
-    fn document(&mut self) -> Result<Document<'s>, Error> {
+    fn header(&mut self) -> Result<(), Error> {
         let s = self.schema;
         self.take("\u{feff}");
         let ty = self.identifier()?;
@@ -228,7 +228,13 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 format!("expected graph type '{}'", s.name),
             ));
         }
-        self.expect("{")?;
+        self.record("$", self.at - ty.len()..self.at);
+        self.expect("{")
+    }
+
+    fn document(&mut self) -> Result<Document<'s>, Error> {
+        self.header()?;
+        let s = self.schema;
         let mut graph = Document::default();
         if SYNTAX {
             self.syntax.body.start = self.at;
@@ -302,6 +308,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                         )
                         .at(name));
                     }
+                    if SYNTAX {
+                        self.syntax.keys.push((self.at, name_span.clone()));
+                    }
                     let data = self.value(name, 0)?;
                     insert(&mut graph.fields, name, data, name_span).map_err(|e| e.at(name))?;
                 }
@@ -332,6 +341,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             .action
             .map_or_else(|| path.clone(), |a| Self::member(&path, a));
         let field = Self::member(&action, kind.field);
+        let kind_end = self.at;
         let payload = if kind.unit {
             if s.action.is_none() {
                 return Err(Error::new(
@@ -346,6 +356,11 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             Some(value)
         } else {
             let pos = self.at;
+            if SYNTAX {
+                self.syntax
+                    .keys
+                    .push((pos, kind_end - kind.name.len()..kind_end));
+            }
             let data = self.object(&field, 0).map_err(|e| e.at(&field))?;
             self.record(field, pos..self.at);
             Some(Value::Object(data))

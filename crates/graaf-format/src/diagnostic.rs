@@ -98,7 +98,12 @@ impl Error {
         error.with_source(violation)
     }
 
-    pub(super) fn locate(mut self, source: &str, spans: &SourceMap) -> Self {
+    pub(super) fn locate(
+        mut self,
+        source: &str,
+        spans: &SourceMap,
+        syntax: &crate::syntax::Syntax,
+    ) -> Self {
         // Serde buffers flattened records before decoding them. It can report
         // only the parent path in that case. Narrow it only if the offending
         // literal uniquely identifies a field inside that record.
@@ -113,7 +118,17 @@ impl Error {
                 self.details.path = path.as_str().into();
             }
         }
-        self.details.span = location(spans, &self.details.path, source.len());
+        let value = location(spans, &self.details.path, source.len());
+        // Serde reports a missing field at its enclosing record. The field
+        // map covers values for editing, while diagnostics can select the key.
+        let key = source[value.clone()].starts_with('{')
+            || self.details.message.contains("unknown field `")
+            || self.details.message.contains("duplicate field `");
+        self.details.span = if key {
+            syntax.key_for(value.start).unwrap_or(value)
+        } else {
+            value
+        };
         self
     }
 
@@ -157,7 +172,7 @@ fn location(spans: &SourceMap, mut path: &str, len: usize) -> Range<usize> {
             return span.clone();
         }
         let Some(i) = path.rfind(['.', '[']) else {
-            return 0..len;
+            return spans.get("$").cloned().unwrap_or(0..len);
         };
         path = &path[..i];
     }

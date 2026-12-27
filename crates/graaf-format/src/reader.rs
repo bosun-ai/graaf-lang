@@ -64,7 +64,7 @@ pub fn with_syntax<'s, G: GraphSchema + Deserialize<'s>>(
 fn decode<'s, G: GraphSchema + Deserialize<'s>, const MAP: bool, const SYNTAX: bool>(
     source: &'s str,
 ) -> Result<(Checked<G>, SourceMap, crate::syntax::Syntax), Error> {
-    let (value, mut spans, syntax) =
+    let (value, mut spans, mut syntax) =
         parser::parse::<MAP, SYNTAX>(source, &G::SCHEMA).map_err(|error| {
             if MAP {
                 error
@@ -74,25 +74,30 @@ fn decode<'s, G: GraphSchema + Deserialize<'s>, const MAP: bool, const SYNTAX: b
                     .unwrap_or(error)
             }
         })?;
-    let mut locations = || {
+    let mut locations = |keys: bool| {
         // Recover locations only on error. Never invoke the host's deserializer
         // or graph rules twice.
-        if !MAP && let Ok((_, found, _)) = parser::parse::<true, false>(source, &G::SCHEMA) {
-            spans = found;
+        if !MAP {
+            let (_, fields, tokens) = parser::parse::<true, true>(source, &G::SCHEMA)?;
+            spans = fields;
+            syntax = tokens;
+        } else if keys && !SYNTAX {
+            syntax = parser::parse::<false, true>(source, &G::SCHEMA)?.2;
         }
+        Ok::<_, Error>(())
     };
     let graph: G = match serde_path_to_error::deserialize(value.deserializer(&G::SCHEMA)) {
         Ok(graph) => graph,
         Err(error) => {
-            locations();
+            locations(true)?;
             let path = crate::field::path_for(error.path());
-            return Err(error.into_inner().at(&path).locate(source, &spans));
+            return Err(error.into_inner().at(&path).locate(source, &spans, &syntax));
         }
     };
     match Checked::new(graph) {
         Ok(checked) => Ok((checked, spans, syntax)),
         Err(violation) => {
-            locations();
+            locations(false)?;
             Err(Error::rule(
                 violation,
                 G::SCHEMA.edges,
