@@ -16,6 +16,7 @@ test "$(tree --features typescript)" = "$(printf '%s\n' "$common" wasm-bindgen |
 cargo check --locked -p graaf-lang --features edit
 cargo check --locked -p graaf-lang --features analysis
 cargo check --locked -p graaf-lang --features proofs
+cargo check --locked -p graaf-lang --features diff
 production=$(cargo tree --locked --edges normal --prefix none -p graaf-lang)
 if printf '%s\n' "$production" | grep -E '^(graaf-(bindings|packages|benchmarks|edit|analysis|diff)|pyo3|wasm-bindgen|pest|criterion|dhat) '; then
     echo "Unexpected dependency in the default reader" >&2

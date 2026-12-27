@@ -12,7 +12,7 @@ trap 'rm -rf "$out"' EXIT
 mkdir "$out/Graaf"
 export LEAN_PATH="$out"
 
-for module in Chain Reachability Policy Rank Contracts Outcomes Decision Conjunction Relations Analysis Identity; do
+for module in Chain Reachability Policy Rank Contracts Outcomes Decision Conjunction Relations Analysis Identity Difference; do
   lean -DwarningAsError=true -o "$out/Graaf/$module.olean" "Graaf/$module.lean"
 done
 lean -DwarningAsError=true Checks.lean
@@ -26,3 +26,5 @@ lean -DwarningAsError=true --run RelationCases.lean > "$out/relations.txt"
 diff -u relations.txt "$out/relations.txt"
 lean -DwarningAsError=true --run AnalysisCases.lean > "$out/analysis.txt"
 diff -u analysis.txt "$out/analysis.txt"
+lean -DwarningAsError=true --run DifferenceCases.lean > "$out/differences.txt"
+diff -u differences.txt "$out/differences.txt"

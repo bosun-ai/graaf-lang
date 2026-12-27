@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 #![doc = include_str!("schema_errors.md")]
+#[cfg(feature = "diff")]
+pub use graaf_diff as diff;
+
 #[cfg(feature = "edit")]
 pub use graaf_edit::{Document, Edit, EditError, Occurrence, Preview};
 

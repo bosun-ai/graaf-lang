@@ -32,7 +32,7 @@ Exercise a transit map, order process and source index, including renamed and fl
 
 ## Task 5 — Semantic differences
 
-**Planned.** Add optional `graaf-diff` for checked graphs. Report graph, node and edge changes, order and multiplicity, explicit renames and changing guarantees. Separate typed comparison, serialization and human output.
+**Implemented.** [Guide](differences.md) · [Acceptance tests](../tests/diff.rs). The suite passes across explicit renames, stable host keys, changed policies, and 961 comparisons with the Lean multigraph model. Add optional `graaf-diff` for checked graphs. Report graph, node and edge changes, order and multiplicity, explicit renames and changing guarantees. Separate typed comparison, serialization and human output.
 
 Compare reformatted documents, parallel edges, changed obligations and an edit followed by its inverse.
 

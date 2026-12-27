@@ -12,10 +12,11 @@ repository.workspace = true
 graaf-contracts = { version = "0.1.0", path = "../graaf-contracts", features = ["proofs"], optional = true }
 graaf-core = { version = "0.1.0", path = "../graaf-core" }
 graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
+serde = { version = "1", features = ["derive"], optional = true }
 thiserror = "2"
 
 [lints]
 workspace = true
 
 [features]
-proofs = ["dep:graaf-contracts"]
+proofs = ["dep:graaf-contracts", "dep:serde"]

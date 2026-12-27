@@ -37,6 +37,7 @@ workspace = true
 graaf-analysis = { version = "0.1.0", path = "crates/graaf-analysis", optional = true }
 graaf-core = { version = "0.1.0", path = "crates/graaf-core" }
 graaf-derive = { version = "0.1.0", path = "crates/graaf-derive" }
+graaf-diff = { version = "0.1.0", path = "crates/graaf-diff", optional = true }
 graaf-edit = { version = "0.1.0", path = "crates/graaf-edit", optional = true }
 graaf-format = { version = "0.1.0", path = "crates/graaf-format" }
 graaf-schema = { version = "0.1.0", path = "crates/graaf-schema" }
@@ -59,8 +60,13 @@ required-features = ["analysis"]
 name = "fulfillment"
 required-features = ["proofs"]
 
+[[example]]
+name = "compare"
+required-features = ["diff"]
+
 [features]
 petgraph = ["graaf-core/petgraph"]
 edit = ["dep:graaf-edit"]
 analysis = ["dep:graaf-analysis"]
-proofs = ["analysis","graaf-analysis/proofs"]
+proofs = ["analysis", "graaf-analysis/proofs"]
+diff = ["dep:graaf-diff", "proofs"]

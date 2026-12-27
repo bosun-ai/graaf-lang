@@ -25,7 +25,7 @@ release.graaf: steps[1].needs: publish requires review.pass
 
 Graaf is a text format for typed directed graphs. The host defines the vocabulary and rules once. The reader resolves names, decodes payloads and checks the graph before returning it. A Rust caller gets `Checked<G>`, with ordered adjacency and access to the original typed data. Nothing in the document executes.
 
-[Roadmap](docs/roadmap.md) · [Editing](docs/editing.md) · [Analysis](docs/analysis.md) · [Policies](docs/queries.md) · [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
+[Roadmap](docs/roadmap.md) · [Editing](docs/editing.md) · [Analysis](docs/analysis.md) · [Policies](docs/queries.md) · [Comparisons](docs/differences.md) · [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
 
 ## Relationships belong to the schema
 
@@ -174,6 +174,7 @@ Change `harbor` on the last line to `harbour` and the read fails at the unknown 
 | Export JSON Schema with `x-graaf` | `graaf_schemars::schema_for::<G>()` |
 | Edit a revision without rewriting unrelated text | Enable `edit` and use [Document](docs/editing.md) |
 | Traverse a graph and inspect components | Enable `analysis` and use [Analyze](docs/analysis.md) |
+| Compare graph revisions and policy results | Enable `diff` and use [compare](docs/differences.md) |
 | Check an independent policy | Enable `proofs` and use [Claim](docs/queries.md) |
 | Use petgraph algorithms | Enable the `petgraph` feature and call `checked.to_petgraph()` |
 

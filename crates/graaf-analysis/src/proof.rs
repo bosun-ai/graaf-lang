@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 /// A policy supplied by the caller, independent of the graph's declarations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Claim<'a> {
     /// Is there a path in the selection? A vertex reaches itself.
     Reachable { from: &'a str, to: &'a str },

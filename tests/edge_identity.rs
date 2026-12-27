@@ -162,3 +162,37 @@ fn hosts_can_report_unresolved_names_without_indexing_the_graph_a_second_time() 
         Some((NodeIssue::MissingSource, "unknown-start"))
     );
 }
+
+#[cfg(feature = "diff")]
+#[test]
+fn a_service_change_uses_the_schema_key_and_implicit_walk() {
+    use graaf::diff::{Change, Edit, compare};
+    let old = graaf::from_str::<Transit>(MAP).unwrap();
+    let edited = MAP
+        .replace("a -> b", "a -walk-> b")
+        .replacen("Blue\"", "Blue\", minutes: 7", 1)
+        .replace("Red", "Orange");
+    let new = graaf::from_str::<Transit>(&edited).unwrap();
+    let diff = compare(&old, &new, &[], &[]).unwrap();
+    assert!(matches!(
+        diff.changes(),
+        [
+            Change::Edge {
+                edit: Edit::Updated {
+                    before_index: 1,
+                    after_index: 1,
+                    ..
+                },
+                ..
+            },
+            Change::Edge {
+                edit: Edit::Removed { index: 2, .. },
+                ..
+            },
+            Change::Edge {
+                edit: Edit::Added { index: 2, .. },
+                ..
+            }
+        ]
+    ));
+}

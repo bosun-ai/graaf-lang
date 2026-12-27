@@ -18,7 +18,7 @@ changelog_update = true
 changelog_path = "CHANGELOG.md"
 changelog_include = [
     "graaf-analysis", "graaf-lang", "graaf-bindings", "graaf-contracts", "graaf-core",
-    "graaf-derive", "graaf-edit", "graaf-format", "graaf-schema", "graaf-schemars",
+    "graaf-derive", "graaf-diff", "graaf-edit", "graaf-format", "graaf-schema", "graaf-schemars",
 ]
 
 [[package]]

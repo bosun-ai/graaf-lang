@@ -58,3 +58,7 @@ When adding a graph rule, give it a precise proposition, prove the checker sound
 ## Edge identity
 
 [Identity.lean](Graaf/Identity.lean) proves that a sequential seen-key check accepts exactly the lists with distinct projected keys. Host equality and hashing must agree on keys. The projection includes the ordered endpoints.
+
+## Multigraph comparison
+
+[Difference.lean](Graaf/Difference.lean) treats each endpoint pair and schema key independently. Removing common occurrences leaves disjoint payloads with the correct counts. Matching the rest as updates preserves multiplicity. There are no additions, updates or removals exactly when the two lists are permutations. Relative order is a separate change. The [Rust tests](../tests/diff.rs) compare all 961 pairs of binary lists of length zero through four against [DifferenceCases.lean](DifferenceCases.lean). This model assumes correct keys and does not formalize serialization or the hash table.

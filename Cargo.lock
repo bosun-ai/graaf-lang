@@ -267,6 +267,7 @@ dependencies = [
  "graaf-contracts",
  "graaf-core",
  "graaf-schema",
+ "serde",
  "thiserror",
 ]
 
@@ -325,6 +326,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "graaf-diff"
+version = "0.1.0"
+dependencies = [
+ "graaf-analysis",
+ "graaf-core",
+ "graaf-schema",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "thiserror",
+]
+
+[[package]]
 name = "graaf-edit"
 version = "0.1.0"
 dependencies = [
@@ -355,6 +369,7 @@ dependencies = [
  "graaf-analysis",
  "graaf-core",
  "graaf-derive",
+ "graaf-diff",
  "graaf-edit",
  "graaf-format",
  "graaf-schema",
