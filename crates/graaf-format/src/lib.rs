@@ -5,6 +5,7 @@ pub use field::Segment;
 mod diagnostic;
 mod parser;
 mod print;
+mod projection;
 mod reader;
 mod syntax;
 
@@ -17,5 +18,5 @@ pub use syntax::Syntax;
 
 pub use diagnostic::{Error, SourceMap};
 pub use parser::{Expected, expected};
-pub use print::to_string;
+pub use print::{to_string, to_writer};
 pub use reader::{from_file, from_str, from_str_at, from_str_with_spans};

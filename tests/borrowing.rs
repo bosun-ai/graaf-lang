@@ -87,6 +87,9 @@ fn graph_identifiers_point_into_the_document_while_payloads_decode_normally() {
         assert!(bytes.contains(&id.as_ptr()));
     }
     let text = graaf::to_string(network).unwrap();
+    let mut stream = Vec::new();
+    graaf::to_writer(&mut stream, network).unwrap();
+    assert_eq!(stream, text.as_bytes());
     let (again, spans) = graaf::from_str_with_spans::<Network>(&text).unwrap();
     assert_eq!(again.graph(), network);
     assert_eq!(&text[spans["lines[0].to"].clone()], "airport");

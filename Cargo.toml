@@ -25,7 +25,7 @@ publish.workspace = true
 repository.workspace = true
 license.workspace = true
 readme.workspace = true
-include = ["/src/", "/examples/", "/tests/", "/docs/", "/proofs/", "/README.md", "/LICENSE"]
+include = ["/src/", "/examples/", "/tests/", "/docs/", "/proofs/", "/README.md", "/CONTRIBUTING.md", "/SECURITY.md", "/AGENTS.md", "/LICENSE"]
 
 [lib]
 name = "graaf"

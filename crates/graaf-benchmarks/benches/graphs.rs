@@ -17,6 +17,24 @@ fn targets<G: graaf::GraphSchema>(graph: &Checked<G>) -> usize {
         .sum()
 }
 
+fn output<G: graaf::GraphSchema + serde::Serialize>(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    name: &str,
+    data: &G,
+    text: &str,
+) {
+    group.throughput(Throughput::Bytes(text.len() as u64));
+    group.bench_function(BenchmarkId::new("format", name), |b| {
+        b.iter(|| graaf::to_string(black_box(data)).unwrap());
+    });
+    let mut bytes = Vec::new();
+    graaf::to_writer(&mut bytes, data).unwrap();
+    assert_eq!(bytes, text.as_bytes());
+    group.bench_function(BenchmarkId::new("stream", name), |b| {
+        b.iter(|| graaf::to_writer(std::io::sink(), black_box(data)).unwrap());
+    });
+}
+
 fn graphs(c: &mut Criterion) {
     let mut group = c.benchmark_group("graph");
     for (name, source) in workloads() {
@@ -47,10 +65,7 @@ fn graphs(c: &mut Criterion) {
         group.bench_function(BenchmarkId::new("with-spans", name), |b| {
             b.iter(|| graaf::from_str_with_spans::<Release>(black_box(&source)).unwrap());
         });
-        group.throughput(Throughput::Bytes(text.len() as u64));
-        group.bench_function(BenchmarkId::new("format", name), |b| {
-            b.iter(|| graaf::to_string(black_box(data)).unwrap());
-        });
+        output(&mut group, name, data, &text);
 
         group.throughput(Throughput::Elements(data.steps.len() as u64));
         group.bench_function(BenchmarkId::new("outgoing", name), |b| {
@@ -66,6 +81,12 @@ fn graphs(c: &mut Criterion) {
     for (name, source) in graaf_benchmarks::code_graphs() {
         let checked = graaf::from_str::<code::Codebase>(&source).unwrap();
         let data = checked.graph();
+        let text = graaf::to_string(data).unwrap();
+        assert_eq!(
+            graaf::from_str::<code::Codebase>(&text).unwrap().graph(),
+            data
+        );
+        output(&mut group, name, data, &text);
         group.throughput(Throughput::Elements(data.nodes.len() as u64));
         group.bench_function(BenchmarkId::new("construct", name), |b| {
             b.iter(|| Checked::new(black_box(data)).unwrap());

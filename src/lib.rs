@@ -14,7 +14,7 @@ pub use graaf_core::{Checked, EdgeIndex, Link, NodeIndex, Reachability};
 pub use graaf_derive::{Edge, EdgeKind, GraphSchema, Node, NodeKind, Ports};
 pub use graaf_format::{
     Error, Expected, Segment, SourceMap, expected, from_file, from_str, from_str_at,
-    from_str_with_spans, to_string,
+    from_str_with_spans, to_string, to_writer,
 };
 pub use graaf_schema::{
     Edge, EdgeKind, EdgeRole, EdgeVariant, GraphSchema, Kind, Node, NodeIssue, NodeKind, Outcomes,

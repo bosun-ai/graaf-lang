@@ -103,6 +103,9 @@ fn a_consumer_can_follow_transitions_in_declaration_order_and_reopen_the_documen
     assert_eq!(build.links[1].source, "review");
     assert_eq!(build.links[1].target, "release");
     let printed = graaf::to_string(build).unwrap();
+    let mut stream = Vec::new();
+    graaf::to_writer(&mut stream, build).unwrap();
+    assert_eq!(stream, printed.as_bytes());
     assert!(printed.contains("check -success-> review"));
     assert!(printed.contains("review: Review"));
     let reopened = graaf::from_str::<Build>(&printed).unwrap();

@@ -36,6 +36,10 @@ The archive check uses Python 3.11+. Run the dry run for an unpublished version.
 
 The wheel targets are Linux x86-64 and Arm64, macOS universal2, and Windows x86-64. Other compatible platforms can build from the Python source distribution with Rust installed. The minimum stable ABI is CPython 3.10. Free-threaded Python wheels are outside this matrix.
 
+## Before changing visibility
+
+Review all reachable commits, branch names, tags, examples and artifacts for private data. Run `gitleaks git --log-opts=--all --redact`. Review the findings privately and rotate any exposed credentials. A clean pattern scan cannot establish that the history contains no confidential information. Check links, contributor attribution, [reporting instructions](../SECURITY.md), a working private contact channel and [compatibility](compatibility.md). Changing visibility and enabling publication are separate owner decisions. Do not use a release run to test visibility.
+
 ## First release checklist
 
 1. Confirm ownership and availability of every name, the package contents and the decision to publish publicly. Review the [MIT license](../LICENSE). Leave the repository private.

@@ -76,6 +76,8 @@ impl Error {
     pub(super) fn under(mut self, path: &str) -> Self {
         self.details.path = if self.details.path.as_ref() == "$" {
             path.into()
+        } else if self.details.path.starts_with('[') {
+            format!("{path}{}", self.details.path).into_boxed_str()
         } else {
             format!("{path}.{}", self.details.path).into_boxed_str()
         };

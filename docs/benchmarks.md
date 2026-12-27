@@ -103,3 +103,29 @@ cargo bench -p graaf-benchmarks --locked --bench parsers --bench graphs
 cargo run --release -p graaf-benchmarks --example heap --locked \
   | python3 crates/graaf-benchmarks/report.py "$CRITERION_HOME" > target/measurements.csv
 ```
+
+## Streaming output
+
+Use `to_writer` to write directly into a buffered destination. The input graph has already been checked and remains live outside the measurement. Formatting to a string also benefits from processing one member at a time. The streaming figures use `std::io::sink()`. They exclude destination storage and filesystem costs. Peak refers to simultaneously live allocations measured by dhat, excluding allocator bookkeeping and stack use.
+
+| Input | Previous string time | New string time | Stream time | Previous peak | String peak | Stream peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Release | 2.37 µs | 2.48 µs | 2.44 µs | 7,365 B | 1,543 B | 1,415 B |
+| 10,000-node chain | 4.05 ms | 3.56 ms | 3.52 ms | 13,596,643 B | 524,941 B | 685 B |
+| 1,000 branches | 829 µs | 850 µs | 842 µs | 2,039,895 B | 132,389 B | 1,445 B |
+| 64 KiB block | 29.65 µs | 29.33 µs | 28.98 µs | 189,094 B | 189,062 B | 145,030 B |
+| 100,000-edge code index | 63.41 ms | 57.18 ms | 56.61 ms | 215,104,756 B | 8,390,608 B | 2,064 B |
+
+The [raw results](../benchmarks/writer-apple-m3-max.csv) include output bytes, sample counts, median confidence intervals, allocation counts, cumulative bytes, peak and retained heap. For the large code index, the stream still allocated about 214 MB cumulatively across many short-lived rows and retained zero bytes. Large individual records and graph-level metadata can dominate peak memory. Small examples can take slightly longer.
+
+The comparison used Rust 1.99.0 on macOS 26.3.1, Apple M3 Max, Criterion 0.8.2, 30 samples, a one-second warm-up and a three-second measurement target. The previous implementation is `5c59e0c` with the same string measurement added for the code inputs. All eight streams matched that implementation's bytes. These local runs measure formatter behavior. They exclude parsing and model execution.
+
+```sh
+export CRITERION_HOME="$(mktemp -d)"
+cargo bench --locked -p graaf-benchmarks --bench graphs -- \
+  'graph/(format|stream)/' --warm-up-time 1 --measurement-time 3 --sample-size 30 --noplot
+cargo run --release --locked -p graaf-benchmarks --example heap -- output \
+  | python3 crates/graaf-benchmarks/report.py "$CRITERION_HOME"
+```
+
+Pass a new directory name after `output` to save each stream for byte comparison. The Criterion suite also compares each stream with the in-memory string and reopens it before timing.

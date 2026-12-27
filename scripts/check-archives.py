@@ -32,6 +32,8 @@ def check(path: Path) -> None:
             elif path.suffix == ".crate":
                 assert root.endswith(f"-{VERSION}")
                 if root == f"graaf-lang-{VERSION}":
+                    for guide in ("CONTRIBUTING.md", "SECURITY.md", "docs/compatibility.md", "docs/differences.md", "docs/format.md"):
+                        assert f"{root}/{guide}" in files
                     for proof in ("decisions.txt", "relations.txt", "analysis.txt", "differences.txt", "conjunctions.txt", "Graaf/Difference.lean", "Graaf/Conjunction.lean", "Graaf/Analysis.lean", "Graaf/Chain.lean", "Graaf/Relations.lean"):
                         assert f"{root}/proofs/{proof}" in files
                 assert not any(name.endswith((".ts", ".go", ".wasm", ".py")) for name in files)

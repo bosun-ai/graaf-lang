@@ -151,6 +151,9 @@ let proof = graph.reachability_from(0)?;
 assert!(proof.verify(graph.graph(), 0));
 
 let text = graaf::to_string(graph.graph())?;
+let mut bytes = Vec::new();
+graaf::to_writer(&mut bytes, graph.graph())?;
+assert_eq!(bytes, text.as_bytes());
 let reopened = graaf::from_str::<Metro>(&text)?;
 assert_eq!(reopened.graph().start, "central");
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -163,6 +166,7 @@ Change `harbor` on the last line to `harbour` and the read fails at the unknown 
 | Need | API |
 | --- | --- |
 | Read a file and retain its path in errors | `graaf::from_file::<G>(path)` |
+| Write to a string or buffered destination | [`graaf::to_string(graph)` or `graaf::to_writer(writer, graph)`](docs/format.md#streaming-output) |
 | Read a named buffer, including borrowed IDs | `graaf::from_str_at::<G>(path, text)` |
 | Read anonymous text | `graaf::from_str::<G>(text)` |
 | Point an editor at source values | `graaf::from_str_with_spans::<G>(text)` |
@@ -192,7 +196,9 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 - [Pipeline tests](tests/pipeline.rs) show a second domain with flattened actions, metadata, optional inputs and failure routes.
 - [Bindings](docs/bindings.md) covers the standard graph types, custom Rust hosts and diagnostics.
 - [Releasing](docs/releases.md) describes the version, package checks and publication controls.
-- [Contributing](AGENTS.md) describes the test-first workflow and CI checks.
+- [Compatibility](docs/compatibility.md) covers upgrades, features and format migrations.
+- [Contributing](CONTRIBUTING.md) explains the test-first workflow and CI checks.
+- [Security](SECURITY.md) explains private reporting and handling untrusted graphs.
 
 Graaf is experimental. The text codec supports the JSON-compatible subset of Serde. Entry IDs, node IDs and edge endpoints can [borrow directly from the input](docs/schema.md#borrowing-identifiers). Other payloads use owned values. Formatting drops comments. A structural proof says nothing about whether an external command will run successfully.
 

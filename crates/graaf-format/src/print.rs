@@ -6,29 +6,59 @@ use std::fmt::Write;
 
 type Object = Map<String, Value>;
 
-/// Print a graph in declaration order. Consecutive connections can share a chain.
+/// Print in declaration order, sharing the writer's arrow and payload formatting.
 ///
 /// # Errors
-/// Returns an error when the Serde representation disagrees with the graph schema
-/// or an identifier cannot be expressed in Graaf.
+/// Returns an error if the serialized graph conflicts with the schema or an
+/// identifier cannot be expressed in Graaf.
 pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error> {
+    render(graph, |_| Ok(()))
+}
+
+/// Write UTF-8 Graaf without constructing a document-sized text or row array.
+/// Ordinary Serde derives encode each payload once. The root record is visited
+/// for metadata, then nodes, then edges. Its field selection must be stable.
+/// Wrap files in a buffered writer. The caller owns flushing.
+///
+/// # Errors
+/// Returns the first output or serialization error with the field or row path.
+/// An error may leave a prefix in the destination.
+pub fn to_writer<G: GraphSchema + Serialize>(
+    mut writer: impl std::io::Write,
+    graph: &G,
+) -> Result<(), Error> {
+    render(graph, |chunk| {
+        writer
+            .write_all(chunk.as_bytes())
+            .map_err(|e| Error::caused_by(0..0, e))?;
+        chunk.clear();
+        Ok(())
+    })?;
+    Ok(())
+}
+
+// The string path appends in place. A writer drains the same buffer after
+// each complete row, retaining capacity for the next one.
+fn render<G: GraphSchema + Serialize>(
+    graph: &G,
+    mut send: impl FnMut(&mut String) -> Result<(), Error>,
+) -> Result<String, Error> {
     let schema = &G::SCHEMA;
-    let raw =
-        serde_path_to_error::serialize(graph, serde_json::value::Serializer).map_err(|e| {
-            let path = crate::field::path_for(e.path());
-            Error::caused_by(0..0, e.into_inner()).at(&path)
-        })?;
-    let mut root = object(raw)?;
-    let nodes = sequence(&mut root, schema.nodes)?;
-    let edges = sequence(&mut root, schema.edges)?;
+    let mut root = crate::projection::metadata(graph)?;
     let entry = schema
         .entry
-        .map(|key| take_id(&mut root, key))
+        .map(|key| take_id(&mut root, key).map(|id| (key, id)))
         .transpose()?;
     let mut text = format!("{} {{\n", schema.name);
-    for &field in schema.header {
-        if let Some(value) = root.remove(field) {
-            graph_field(&mut text, field, value, schema).map_err(|e| e.at(field))?;
+    send(&mut text)?;
+    let mut field = |name: &str, value: Value| {
+        graph_field(&mut text, name, value, schema)
+            .and_then(|()| send(&mut text))
+            .map_err(|e| e.at(name))
+    };
+    for &name in schema.header {
+        if let Some(value) = root.remove(name) {
+            field(name, value)?;
         }
     }
     let footer: Vec<_> = schema
@@ -36,29 +66,36 @@ pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error>
         .iter()
         .filter_map(|&f| root.remove(f).map(|v| (f, v)))
         .collect();
-    for (field, value) in sorted(root) {
-        graph_field(&mut text, &field, value, schema).map_err(|e| e.at(&field))?;
+    for (name, value) in sorted(root) {
+        field(&name, value)?;
     }
-    if let Some(id) = entry {
+    if let Some((key, id)) = entry {
         let _ = writeln!(text, "    entry: {id}");
+        send(&mut text).map_err(|e| e.at(key))?;
     }
-    for (i, node) in nodes.into_iter().enumerate() {
-        object(node)
-            .and_then(|row| write_node(&mut text, row, schema))
-            .map_err(|e| e.under(&format!("{}[{i}]", schema.nodes)))?;
-    }
-    if !edges.is_empty() {
-        text.push('\n');
-        write_edges(&mut text, edges, schema)?;
-        text.push('\n');
-    }
-    if !footer.is_empty() {
-        text.push('\n');
-        for (field, value) in footer {
-            graph_field(&mut text, field, value, schema).map_err(|e| e.at(field))?;
+    crate::projection::each(graph, schema.nodes, graph.nodes().len(), |_, node| {
+        write_node(&mut text, object(node)?, schema)?;
+        send(&mut text)
+    })?;
+    let mut chain = Chain::default();
+    let count = graph.edges().len();
+    crate::projection::each(graph, schema.edges, count, |i, edge| {
+        chain.append(&mut text, object(edge)?, schema)?;
+        if i + 1 == count {
+            text.push('\n');
         }
+        send(&mut text)
+    })?;
+    for (i, (name, value)) in footer.into_iter().enumerate() {
+        if i == 0 {
+            text.push('\n');
+        }
+        graph_field(&mut text, name, value, schema)
+            .and_then(|()| send(&mut text))
+            .map_err(|e| e.at(name))?;
     }
     text.push_str("}\n");
+    send(&mut text)?;
     Ok(text)
 }
 
@@ -133,7 +170,7 @@ where
 {
     let mut text = String::new();
     let value = serde_json::to_value(edge).map_err(|e| Error::caused_by(0..0, e))?;
-    write_edges(&mut text, vec![value], &G::SCHEMA)?;
+    Chain::default().append(&mut text, object(value)?, &G::SCHEMA)?;
     Ok(text.trim().to_owned())
 }
 
@@ -170,14 +207,6 @@ fn object(value: Value) -> Result<Object, Error> {
         return Ok(map);
     }
     Err(Error::new(0..0, "expected a record"))
-}
-
-fn sequence(map: &mut Object, key: &str) -> Result<Vec<Value>, Error> {
-    match map.remove(key) {
-        Some(Value::Array(values)) => Ok(values),
-        None => Ok(Vec::new()),
-        _ => Err(Error::new(0..0, format!("expected a list in '{key}'")).at(key)),
-    }
 }
 
 fn take_id(map: &mut Object, key: &str) -> Result<String, Error> {
@@ -262,32 +291,39 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
     Ok(())
 }
 
-fn write_edges(text: &mut String, edges: Vec<Value>, schema: &Schema) -> Result<(), Error> {
-    let mut previous = None;
-    for (i, raw) in edges.into_iter().enumerate() {
-        let context = |e: Error| e.under(&format!("{}[{i}]", schema.edges));
-        let mut edge = object(raw).map_err(context)?;
-        let from = take_id(&mut edge, schema.from).map_err(context)?;
-        let to = take_id(&mut edge, schema.to).map_err(context)?;
-        if previous.as_ref() != Some(&from)
-            || text
-                .rsplit_once('\n')
-                .is_some_and(|(_, line)| line.len() > 90)
-        {
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
-            let _ = write!(text, "    {from}");
+/// Only the last target and final line width survive across arrows.
+#[derive(Default)]
+struct Chain {
+    previous: Option<String>,
+    width: usize,
+}
+
+impl Chain {
+    fn append(
+        &mut self,
+        text: &mut String,
+        mut edge: Object,
+        schema: &Schema,
+    ) -> Result<(), Error> {
+        let start = text.len();
+        let from = take_id(&mut edge, schema.from)?;
+        let to = take_id(&mut edge, schema.to)?;
+        if self.previous.as_ref() != Some(&from) || self.width > 90 {
+            let _ = write!(text, "\n    {from}");
         }
-        write_arrow(text, &mut edge, schema).map_err(context)?;
+        write_arrow(text, &mut edge, schema)?;
         text.push_str(&to);
         if !edge.is_empty() {
             text.push(' ');
             data(text, &Value::Object(edge), 1);
         }
-        previous = Some(to);
+        let added = &text[start..];
+        self.width = added
+            .rsplit_once('\n')
+            .map_or(self.width + added.len(), |(_, line)| line.len());
+        self.previous = Some(to);
+        Ok(())
     }
-    Ok(())
 }
 
 fn write_arrow(text: &mut String, edge: &mut Object, schema: &Schema) -> Result<(), Error> {

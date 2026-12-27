@@ -123,7 +123,23 @@ The schema specifies whether an entry or parameter group exists and whether a ki
 
 `from_file` and `from_str_at` preserve the document path. Plain `from_str` labels the document `<memory>`. Inspect `error.document()` and `error.path()` separately. The field path uses the Serde names, with `$` for the whole graph. `error.route()` gives the source spans of a failing route in traversal order.
 
-`Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A host error with no exact location falls back to the nearest enclosing path or the whole document. For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. String keys containing dots or brackets can share a display path.
+`Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A host error with no exact location falls back to the nearest enclosing path or the whole document. For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. Literal keys containing path syntax use brackets and JSON quotes. For example, `labels[0]` and `["labels[0]"]` identify different values. Use `Segment::path` to build a key without ambiguity.
+
+## Streaming output
+
+Use `graaf::to_writer(&mut writer, graph)` with any `std::io::Write` destination. [Run the example](../examples/stream.rs) with `cargo run --example stream`. It writes the same UTF-8 bytes as `to_string`, including the final newline. Both use the same formatter and preserve declaration order, payloads, arrow kinds and chain wrapping.
+
+```rust
+let mut output = std::io::BufWriter::new(file);
+graaf::to_writer(&mut output, checked.graph())?;
+std::io::Write::flush(&mut output)?;
+```
+
+The caller controls flushing. A short write is retried. A failed write includes the graph field or collection index and keeps the underlying I/O error. Use `error.in_document(path)` when the destination has a name. A failure may leave a prefix in the destination. Stage output before replacing an existing file.
+
+The writer visits the root Serde record for metadata, then nodes, then edges. This allows flattened records and fields declared in a different order. Normal derives encode each member once. Custom serializers must select the same fields and order on each visit. The serialized collection lengths must match the typed graph.
+
+The streaming path retains graph-level metadata, one encoded member at a time, the previous target and a reusable text buffer. Large metadata or a single large payload can dominate memory. The string path also retains the output. See the [measurements](benchmarks.md#streaming-output) and [failure cases](../tests/writer.rs).
 
 ## Completing a document
 

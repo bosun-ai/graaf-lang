@@ -10,7 +10,10 @@ Graaf uses the Rust type that already owns a document's data. Add the graph attr
 | `graaf-schema` | Static vocabulary and traits. It has no graph storage or parser. |
 | `graaf-core` | Checked construction, topology, witnesses and indexed traversal. |
 | `graaf-contracts` | Check required results across all arrivals and reconstruct a failing route. |
-| `graaf-format` | Text reader, printer and source locations. |
+| `graaf-format` | Text reader, streaming formatter and source locations. |
+| `graaf-edit` | Optional [source-preserving edits](editing.md) and rewrite previews. |
+| `graaf-analysis` | Optional [traversals](analysis.md) and [policy checks](queries.md). |
+| `graaf-diff` | Optional [graph differences](differences.md) and policy results across revisions. |
 | `graaf-derive` | Procedural macros that read field roles and Serde names. |
 | `graaf-schemars` | JSON Schema export with the graph contract. This is a separate dependency. |
 

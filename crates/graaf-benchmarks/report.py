@@ -22,7 +22,7 @@ def report(criterion: Path) -> None:
     graph = [path for path in (criterion / "graph").glob("*/*/new")]
     if not graph:
         raise SystemExit(f"No graph benchmarks under {criterion}")
-    for directory in sorted([criterion / name / "new" for name in heap] + graph):
+    for directory in sorted({criterion / name / "new" for name in heap}.union(graph)):
         info = json.loads((directory / "benchmark.json").read_text())
         timing = json.loads((directory / "estimates.json").read_text())["median"]
         interval = timing["confidence_interval"]
