@@ -97,7 +97,7 @@ impl EdgeVariant {
             }
         };
         Err(Violation::at(
-            field,
+            crate::Segment::path(&[crate::Segment::Field(field)]),
             format!(
                 "'{}' requires {} -> {}, found {source} -> {target}",
                 self.name,

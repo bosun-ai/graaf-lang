@@ -1,5 +1,7 @@
 use crate::{Edit, EditError, Occurrence};
 use graaf_format::edge_text;
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, GraphSchema, Node};
 use serde::Serialize;
 
@@ -31,7 +33,7 @@ impl<G: GraphSchema> Edit<'_, G> {
         let index = self.doc.verify(id)?;
         if self.edges.contains_key(&index) {
             return Err(self.doc.conflict(
-                format!("{}[{index}]", G::SCHEMA.edges),
+                Segment::path(&[Field(G::SCHEMA.edges), Index(index)]),
                 "connection already edited",
             ));
         }
@@ -58,10 +60,10 @@ impl<G: GraphSchema> Edit<'_, G> {
         let text = edge_text::<G>(edge).map_err(|e| e.in_document(&self.doc.file))?;
         let i = self.doc.verify(id)?;
         let old = &self.doc.checked().graph().edges()[i];
-        let row = format!("{}[{i}]", G::SCHEMA.edges);
+        let row = Segment::path(&[Field(G::SCHEMA.edges), Index(i)]);
         if old.source_id() == edge.source_id()
             && old.target_id() == edge.target_id()
-            && self.doc.span(&row)?.end == self.doc.span(&format!("{row}.{}", G::SCHEMA.to))?.end
+            && self.doc.span(&row)?.end == self.doc.endpoint(i, G::SCHEMA.to)?.end
             && let Some(part) = text
                 .strip_prefix(edge.source_id())
                 .and_then(|tail| tail.strip_suffix(&format!(" {}", edge.target_id())))
@@ -101,7 +103,7 @@ impl<G: GraphSchema> Edit<'_, G> {
             || right.source_id() != node.id()
         {
             return Err(self.doc.conflict(
-                format!("{}[{index}]", G::SCHEMA.edges),
+                Segment::path(&[Field(G::SCHEMA.edges), Index(index)]),
                 "new edges must pass through the inserted node",
             ));
         }
@@ -109,8 +111,10 @@ impl<G: GraphSchema> Edit<'_, G> {
         let mut text = print(left)?;
         let tail = print(right)?;
         let suffix = tail.strip_prefix(node.id()).ok_or_else(|| {
-            self.doc
-                .conflict(G::SCHEMA.id, "inconsistent serialized ID")
+            self.doc.conflict(
+                Segment::path(&[Field(G::SCHEMA.id)]),
+                "inconsistent serialized ID",
+            )
         })?;
         text.push_str(suffix);
         let declaration =
@@ -132,7 +136,7 @@ impl<G: GraphSchema> Edit<'_, G> {
     pub(crate) fn resolve_edges(&mut self) -> Result<(), EditError> {
         let doc = self.doc;
         let s = G::SCHEMA;
-        let row = |i: usize| format!("{}[{i}]", s.edges);
+        let row = |i: usize| Segment::path(&[Field(s.edges), Index(i)]);
         let mut changes = std::mem::take(&mut self.edges);
         let split = format!("{}    ", doc.newline());
         let mut previous: Option<(usize, Option<String>)> = None;

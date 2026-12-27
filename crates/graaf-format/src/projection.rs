@@ -3,6 +3,8 @@
 //! Each traversal selects disjoint values, so ordinary derives encode each
 //! payload exactly once. A row is consumed before requesting its successor.
 use crate::{Error, field::path_for};
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{GraphSchema, Schema};
 use serde::ser::{
     self, Impossible, Serialize, SerializeMap, SerializeSeq, SerializeStruct, Serializer,
@@ -32,7 +34,10 @@ pub(super) fn each(
     });
     graph.serialize(&mut projection)?;
     if projection.index != expected {
-        return Err(Error::new(0..0, format!("expected {expected} serialized rows")).at(field));
+        return Err(
+            Error::new(0..0, format!("expected {expected} serialized rows"))
+                .at(&Segment::path(&[Field(field)])),
+        );
     }
     Ok(())
 }
@@ -68,12 +73,15 @@ impl<'a> Projection<'a> {
     fn field<T: Serialize + ?Sized>(&mut self, key: &str, value: &T) -> Result<(), Error> {
         match &mut self.part {
             Part::Metadata { schema, fields } if key != schema.nodes && key != schema.edges => {
-                let v = encode(value).map_err(|error| error.under(key))?;
+                let v =
+                    encode(value).map_err(|error| error.under(&Segment::path(&[Field(key)])))?;
                 fields.insert(key.into(), v);
             }
             Part::Rows { field, .. } if key == *field => {
                 self.in_list = true;
-                value.serialize(&mut *self).map_err(|error| error.at(key))?;
+                value
+                    .serialize(&mut *self)
+                    .map_err(|error| error.at(&Segment::path(&[Field(key)])))?;
                 self.in_list = false;
             }
             _ => {}
@@ -153,7 +161,7 @@ impl SerializeSeq for &mut Projection<'_> {
         let index = self.index;
         encode(value)
             .and_then(|v| emit(index, v))
-            .map_err(|e| e.under(&format!("{field}[{index}]")))?;
+            .map_err(|e| e.under(&Segment::path(&[Field(field), Index(index)])))?;
         self.index += 1;
         Ok(())
     }

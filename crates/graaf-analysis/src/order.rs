@@ -1,5 +1,7 @@
 use crate::{Analysis, Path};
 use graaf_core::{EdgeIndex, Link, NodeIndex};
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, GraphSchema};
 
 /// A topological order is impossible. The last edge returns to an active ancestor.
@@ -75,12 +77,11 @@ impl<G: GraphSchema> Analysis<'_, G> {
                 .chain([link.edge])
                 .collect();
             cycle = Some(Cycle {
-                path: format!(
-                    "{}[{}].{}",
-                    G::SCHEMA.edges,
-                    link.edge.index(),
-                    G::SCHEMA.to
-                ),
+                path: Segment::path(&[
+                    Field(G::SCHEMA.edges),
+                    Index(link.edge.index()),
+                    Field(G::SCHEMA.to),
+                ]),
                 witness: Path { nodes, edges },
             });
         });

@@ -99,6 +99,14 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         }
     }
 
+    fn row(field: &str, index: usize) -> String {
+        if MAP {
+            crate::Segment::path(&[crate::Segment::Field(field), crate::Segment::Index(index)])
+        } else {
+            String::new()
+        }
+    }
+
     fn element(base: &str, index: usize) -> String {
         if MAP {
             format!("{base}[{index}]")
@@ -280,26 +288,23 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             };
             if explicit {
                 self.expect(":")
-                    .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
+                    .map_err(|e| e.at(&Self::row(s.nodes, graph.nodes.len())))?;
             }
             if !explicit && self.rest().starts_with('{') {
-                let data = self
-                    .declarations(name, name_span.clone())
-                    .map_err(|e| e.at(name))?;
-                insert(&mut graph.fields, name, data, name_span).map_err(|e| e.at(name))?;
+                self.graph_field(&mut graph.fields, name, name_span, true)?;
             } else if !explicit && !self.take(":") {
                 self.connections(name, name_span, &mut graph)
-                    .map_err(|e| e.at(&Self::element(s.edges, graph.edges.len())))?;
+                    .map_err(|e| e.at(&Self::row(s.edges, graph.edges.len())))?;
             } else if !explicit && name == "entry" && s.entry.is_some() {
-                let key = s.entry.unwrap_or("entry");
+                let key = Self::member("", s.entry.unwrap_or("entry"));
                 self.trivia();
                 self.require_value(name_span.clone())
-                    .map_err(|e| e.at(key))?;
+                    .map_err(|e| e.at(&key))?;
                 let pos = self.at;
-                let id = self.identifier().map_err(|e| e.at(key))?;
-                self.record(key, pos..self.at);
+                let id = self.identifier().map_err(|e| e.at(&key))?;
+                self.record(&key, pos..self.at);
                 if graph.entry.replace(id).is_some() {
-                    return Err(Error::new(name_span, "duplicate entry").at(key));
+                    return Err(Error::new(name_span, "duplicate entry").at(&key));
                 }
             } else {
                 if self.cursor_after_trivia()
@@ -316,31 +321,20 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                     let pos = self.at;
                     let kind = self
                         .identifier()
-                        .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
+                        .map_err(|e| e.at(&Self::row(s.nodes, graph.nodes.len())))?;
                     let kind = s.kinds.iter().find(|k| k.name == kind).ok_or_else(|| {
                         Error::new(pos..self.at, format!("unknown node kind '{kind}'"))
-                            .at(&Self::element(s.nodes, graph.nodes.len()))
+                            .at(&Self::row(s.nodes, graph.nodes.len()))
                     })?;
                     let node = self
                         .node(name, name_span, kind, &graph.nodes)
-                        .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
+                        .map_err(|e| e.at(&Self::row(s.nodes, graph.nodes.len())))?;
                     if SYNTAX && explicit {
-                        self.record(Self::element(s.nodes, graph.nodes.len()), start..self.at);
+                        self.record(Self::row(s.nodes, graph.nodes.len()), start..self.at);
                     }
                     graph.nodes.push(node);
                 } else {
-                    if name == s.nodes || name == s.edges || Some(name) == s.entry {
-                        return Err(Error::new(
-                            name_span,
-                            format!("reserved graph field '{name}'"),
-                        )
-                        .at(name));
-                    }
-                    if SYNTAX {
-                        self.syntax.keys.push((self.at, name_span.clone()));
-                    }
-                    let data = self.value(name, 0)?;
-                    insert(&mut graph.fields, name, data, name_span).map_err(|e| e.at(name))?;
+                    self.graph_field(&mut graph.fields, name, name_span, false)?;
                 }
             }
             self.separator()?;
@@ -355,6 +349,40 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         Ok(graph)
     }
 
+    fn graph_field(
+        &mut self,
+        data: &mut Object,
+        name: &str,
+        span: Range<usize>,
+        compact: bool,
+    ) -> Result<(), Error> {
+        let s = self.schema;
+        let declaration = s.fields.resolve(name);
+        let field = declaration.map_or(name, |(key, _)| key);
+        let path = Self::member("", field);
+        if field == s.nodes || field == s.edges || Some(field) == s.entry {
+            return Err(Error::new(span, format!("reserved graph field '{name}'")).at(&path));
+        }
+        let value = if compact {
+            let Some((key, fields)) = declaration else {
+                return Err(
+                    Error::new(span, format!("expected ':' after field '{name}'")).at(&path),
+                );
+            };
+            if SYNTAX {
+                self.syntax.groups.push((self.at, span.clone()));
+            }
+            self.declarations(key, fields, &path)
+                .map_err(|e| e.at(&path))?
+        } else {
+            if SYNTAX {
+                self.syntax.keys.push((self.at, span.clone()));
+            }
+            self.value(&path, 0)?
+        };
+        insert(data, field, value, span).map_err(|e| e.at(&path))
+    }
+
     fn node(
         &mut self,
         name: &'s str,
@@ -363,7 +391,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         prior: &[Node<'s>],
     ) -> Result<Node<'s>, Error> {
         let s = self.schema;
-        let path = Self::element(s.nodes, prior.len());
+        let path = Self::row(s.nodes, prior.len());
         self.record(Self::member(&path, s.id), span.clone());
         let action = s
             .action
@@ -541,11 +569,12 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         Ok(Object::new())
     }
 
-    fn declarations(&mut self, group: &'s str, group_span: Range<usize>) -> Result<Value, Error> {
-        let (field, fields) =
-            self.schema.fields.resolve(group).ok_or_else(|| {
-                Error::new(group_span, format!("expected ':' after field '{group}'"))
-            })?;
+    fn declarations(
+        &mut self,
+        field: &'static str,
+        fields: &'static Declaration,
+        group: &str,
+    ) -> Result<Value, Error> {
         let start = self.at;
         self.expect("{")?;
         let mut entries = Object::new();
@@ -613,7 +642,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         let s = self.schema;
         let mut previous_end = span.end;
         loop {
-            let path = Self::element(s.edges, graph.edges.len());
+            let path = Self::row(s.edges, graph.edges.len());
             let kind_path = Self::member(&path, s.port.unwrap_or("port"));
             self.trivia();
             let arrow = self.at;

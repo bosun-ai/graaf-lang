@@ -2,6 +2,8 @@ use crate::{
     EdgeIndex, Link, NodeIndex, Reachability,
     adjacency::{Adjacency, index},
 };
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{GraphSchema, Node, NodeIssue, Violation};
 
 /// A document and a compact adjacency index checked together at construction.
@@ -107,7 +109,7 @@ impl<G: GraphSchema> Checked<G> {
         if let Some(i) = reached.iter().position(|&visited| !visited) {
             let schema = G::SCHEMA;
             return Err(Violation::node(
-                format!("{}[{i}].{}", schema.nodes, schema.id),
+                Segment::path(&[Field(schema.nodes), Index(i), Field(schema.id)]),
                 NodeIssue::Unreachable,
                 self.graph.nodes()[i].id(),
             ));
@@ -147,7 +149,11 @@ impl<G: GraphSchema> Checked<G> {
                     State::Active => {
                         let schema = G::SCHEMA;
                         return Err(Violation::at(
-                            format!("{}[{}].{}", schema.edges, arc.edge.index(), schema.to),
+                            Segment::path(&[
+                                Field(schema.edges),
+                                Index(arc.edge.index()),
+                                Field(schema.to),
+                            ]),
                             format!("cycle returns to '{}'", self.graph.nodes()[target].id()),
                         ));
                     }

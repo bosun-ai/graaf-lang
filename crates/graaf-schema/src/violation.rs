@@ -56,13 +56,20 @@ impl Violation {
     /// Qualify a relative diagnostic with its containing graph element.
     #[must_use]
     pub fn under(mut self, parent: String) -> Self {
+        let qualify = |child: &str| {
+            if child.starts_with('[') {
+                format!("{parent}{child}")
+            } else {
+                format!("{parent}.{child}")
+            }
+        };
         if let Some(first) = self.conflict.take() {
-            self.conflict = Some(format!("{parent}.{first}").into());
+            self.conflict = Some(qualify(&first).into());
         }
         self.path = if self.path == "$" {
             parent
         } else {
-            format!("{parent}.{}", self.path)
+            qualify(&self.path)
         };
         self
     }

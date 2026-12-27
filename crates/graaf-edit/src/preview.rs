@@ -1,5 +1,7 @@
 use crate::{Document, Edit, EditError};
-use graaf_format::{Segment, data_text};
+use graaf_format::data_text;
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, GraphSchema, Node};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -76,7 +78,7 @@ impl<G: GraphSchema> Edit<'_, G> {
         let s = G::SCHEMA;
         let old = self.doc.checked().graph();
         for (i, (a, b)) in old.nodes().iter().zip(target.nodes()).enumerate() {
-            let row = format!("{}[{i}]", s.nodes);
+            let row = Segment::path(&[Field(s.nodes), Index(i)]);
             if a.id() != b.id() {
                 self.rename_node(i, b.id())?;
             }
@@ -97,7 +99,7 @@ impl<G: GraphSchema> Edit<'_, G> {
             self.remove(node.id())?;
         }
         for (i, (a, b)) in old.edges().iter().zip(target.edges()).enumerate() {
-            let row = format!("{}[{i}]", s.edges);
+            let row = Segment::path(&[Field(s.edges), Index(i)]);
             let left = &before[s.edges][i];
             let right = &after[s.edges][i];
             // Keep a shared token when both connections agree on its new ID.
@@ -125,16 +127,10 @@ impl<G: GraphSchema> Edit<'_, G> {
                 continue;
             }
             if from {
-                self.replace(
-                    self.doc.span(&format!("{row}.{}", s.from))?,
-                    b.source_id().into(),
-                );
+                self.replace(self.doc.endpoint(i, s.from)?, b.source_id().into());
             }
             if to {
-                self.replace(
-                    self.doc.span(&format!("{row}.{}", s.to))?,
-                    b.target_id().into(),
-                );
+                self.replace(self.doc.endpoint(i, s.to)?, b.target_id().into());
             }
             self.fields(&row, left, right, &[Some(s.from), Some(s.to)])?;
         }

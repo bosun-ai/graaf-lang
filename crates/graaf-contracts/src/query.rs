@@ -3,6 +3,8 @@ use crate::{
     arrivals::Arrivals,
     requirements::{check_outcomes, resolve_fact},
 };
+use graaf_schema::Segment;
+use graaf_schema::Segment::Field;
 use graaf_schema::{GraphSchema, Requirement, Violation};
 
 /// The reachable truth values on arrival at one vertex. An unreachable
@@ -43,13 +45,16 @@ pub fn query<G: GraphSchema, I: Iterator<Item = (u32, u32)>>(
     id: impl Fn(&str) -> Option<u32>,
     outgoing: impl Fn(u32) -> I,
 ) -> Result<Arrival, Violation> {
-    let target = id(target)
-        .ok_or_else(|| Violation::at(G::SCHEMA.nodes, format!("unknown node '{target}'")))?
-        as usize;
+    let target = id(target).ok_or_else(|| {
+        Violation::at(
+            Segment::path(&[Field(G::SCHEMA.nodes)]),
+            format!("unknown node '{target}'"),
+        )
+    })? as usize;
     let producer = resolve_fact(graph, fact, id(fact.node()), || "requires".to_owned())?;
     let Some(entry) = graph.entry().and_then(&id) else {
         return Ok(Arrival::Unsupported(Violation::at(
-            G::SCHEMA.entry.unwrap_or("entry"),
+            Segment::path(&[Field(G::SCHEMA.entry.unwrap_or("entry"))]),
             "arrival queries need an entry",
         )));
     };

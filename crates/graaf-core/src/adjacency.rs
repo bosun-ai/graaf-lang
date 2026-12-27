@@ -1,3 +1,5 @@
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, GraphSchema, Node, NodeIssue, Violation};
 use std::collections::HashMap;
 
@@ -26,7 +28,7 @@ impl Adjacency {
             has_requirements |= !node.requirements().is_empty();
             if ids.insert(node.id(), index(i)?).is_some() {
                 return Err(Violation::node(
-                    format!("{}[{i}].{}", schema.nodes, schema.id),
+                    Segment::path(&[Field(schema.nodes), Index(i), Field(schema.id)]),
                     NodeIssue::Duplicate,
                     node.id(),
                 ));
@@ -37,7 +39,7 @@ impl Adjacency {
             .map(|name| {
                 ids.get(name).copied().ok_or_else(|| {
                     Violation::node(
-                        schema.entry.unwrap_or("entry"),
+                        Segment::path(&[Field(schema.entry.unwrap_or("entry"))]),
                         NodeIssue::MissingEntry,
                         name,
                     )
@@ -50,7 +52,11 @@ impl Adjacency {
         for (i, edge) in edges.iter().enumerate() {
             let resolve = |name: &str, field, issue| {
                 ids.get(name).copied().ok_or_else(|| {
-                    Violation::node(format!("{}[{i}].{field}", schema.edges), issue, name)
+                    Violation::node(
+                        Segment::path(&[Field(schema.edges), Index(i), Field(field)]),
+                        issue,
+                        name,
+                    )
                 })
             };
             let from = resolve(edge.source_id(), schema.from, NodeIssue::MissingSource)?;
@@ -66,10 +72,12 @@ impl Adjacency {
             if let Some(field) = schema.port {
                 if let Some(kind) = edge.variant() {
                     kind.check(source.kind_name(), target.kind_name(), field)
-                        .map_err(|why| why.under(format!("{}[{i}]", schema.edges)))?;
+                        .map_err(|why| {
+                            why.under(Segment::path(&[Field(schema.edges), Index(i)]))
+                        })?;
                 } else if edge.missing_kind() {
                     return Err(Violation::at(
-                        format!("{}[{i}].{field}", schema.edges),
+                        Segment::path(&[Field(schema.edges), Index(i), Field(field)]),
                         "expected an edge kind",
                     ));
                 }
@@ -132,9 +140,9 @@ fn duplicate<G: GraphSchema>(edge: &G::Edge, i: usize, first: usize) -> Violatio
     let schema = G::SCHEMA;
     let path = |index| {
         if schema.rules.unique_edges {
-            format!("{}[{index}].{}", schema.edges, schema.to)
+            Segment::path(&[Field(schema.edges), Index(index), Field(schema.to)])
         } else {
-            format!("{}[{index}]", schema.edges)
+            Segment::path(&[Field(schema.edges), Index(index)])
         }
     };
     Violation::at(

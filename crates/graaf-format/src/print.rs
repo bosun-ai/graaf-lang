@@ -1,4 +1,6 @@
 use super::Error;
+use graaf_schema::Segment;
+use graaf_schema::Segment::Field;
 use graaf_schema::{
     Declaration, GraphSchema, Kind, Payload, Requirements, Schema, is_identifier as identifier,
 };
@@ -56,7 +58,7 @@ fn render<G: GraphSchema + Serialize>(
     let mut field = |name: &str, value: Value| {
         graph_field(&mut text, name, value, schema)
             .and_then(|()| send(&mut text))
-            .map_err(|e| e.at(name))
+            .map_err(|e| e.at(&Segment::path(&[Field(name)])))
     };
     for &name in schema.header {
         if let Some(value) = root.remove(name) {
@@ -73,7 +75,7 @@ fn render<G: GraphSchema + Serialize>(
     }
     if let Some((key, id)) = entry {
         let _ = writeln!(text, "    entry: {id}");
-        send(&mut text).map_err(|e| e.at(key))?;
+        send(&mut text).map_err(|e| e.at(&Segment::path(&[Field(key)])))?;
     }
     crate::projection::each(graph, schema.nodes, graph.nodes().len(), |_, node| {
         write_node(&mut text, object(node)?, schema)?;
@@ -94,7 +96,7 @@ fn render<G: GraphSchema + Serialize>(
         }
         graph_field(&mut text, name, value, schema)
             .and_then(|()| send(&mut text))
-            .map_err(|e| e.at(name))?;
+            .map_err(|e| e.at(&Segment::path(&[Field(name)])))?;
     }
     text.push_str("}\n");
     send(&mut text)?;
@@ -214,7 +216,10 @@ fn object(value: Value) -> Result<Object, Error> {
 fn take_id(map: &mut Object, key: &str) -> Result<String, Error> {
     match map.remove(key) {
         Some(Value::String(id)) if identifier(&id) => Ok(id),
-        _ => Err(Error::new(0..0, format!("expected an identifier in '{key}'")).at(key)),
+        _ => Err(
+            Error::new(0..0, format!("expected an identifier in '{key}'"))
+                .at(&Segment::path(&[Field(key)])),
+        ),
     }
 }
 
@@ -267,8 +272,8 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
         && let Some(value) = node.remove(key)
         && !value.is_null()
     {
-        let facts: Requirements =
-            serde_json::from_value(value).map_err(|e| Error::caused_by(0..0, e).at(key))?;
+        let facts: Requirements = serde_json::from_value(value)
+            .map_err(|e| Error::caused_by(0..0, e).at(&Segment::path(&[Field(key)])))?;
         match facts.as_ref() {
             [one] => {
                 let _ = write!(text, " requires {one}");
@@ -346,7 +351,7 @@ fn write_arrow(text: &mut String, edge: &mut Object, schema: &Schema) -> Result<
     };
     let Some(kind) = named else {
         if schema.kind_required && edge.get(key).is_none_or(Value::is_null) {
-            return Err(Error::new(0..0, "expected an edge kind").at(key));
+            return Err(Error::new(0..0, "expected an edge kind").at(&Segment::path(&[Field(key)])));
         }
         // Untagged host conditions stay in the edge record.
         text.push_str(" -> ");

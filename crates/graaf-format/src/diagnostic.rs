@@ -1,3 +1,5 @@
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::Violation;
 use serde::de::{Expected, Unexpected};
 use std::{collections::HashMap, fmt, ops::Range, path::Path};
@@ -93,7 +95,11 @@ impl Error {
         error.details.route = violation
             .route()
             .iter()
-            .filter_map(|index| spans.get(&format!("{edges}[{index}]")).cloned())
+            .filter_map(|index| {
+                spans
+                    .get(&Segment::path(&[Field(edges), Index(*index as usize)]))
+                    .cloned()
+            })
             .collect();
         error.with_source(violation)
     }

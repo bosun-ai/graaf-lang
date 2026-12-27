@@ -41,6 +41,80 @@ fn shared_tokens_are_renamed_once_without_touching_literals_or_line_endings() {
 }
 
 #[test]
+fn schema_names_with_path_syntax_are_literal_during_renames_and_edge_edits() {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Debug, Deserialize, Serialize, graaf::GraphSchema)]
+    struct Flow {
+        #[graaf(entry)]
+        #[serde(rename = "entry.id")]
+        entry: String,
+        #[graaf(nodes)]
+        #[serde(rename = "all.nodes")]
+        nodes: Vec<Vertex>,
+        #[graaf(edges)]
+        #[serde(rename = "all[links]")]
+        links: Vec<Link>,
+    }
+    #[derive(Debug, Deserialize, Serialize, graaf::Node)]
+    struct Vertex {
+        #[graaf(id)]
+        #[serde(rename = "node.id")]
+        id: String,
+        #[graaf(kind)]
+        kind: Action,
+        #[graaf(requires)]
+        #[serde(rename = "needs[0]", default, skip_serializing_if = "Option::is_none")]
+        needs: Option<graaf::Requirement>,
+    }
+    #[derive(Debug, Deserialize, Serialize, graaf::Edge)]
+    struct Link {
+        #[graaf(from)]
+        #[serde(rename = "node.from")]
+        from: String,
+        #[graaf(to)]
+        #[serde(rename = "node.to")]
+        to: String,
+        #[graaf(kind)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<Outcome>,
+    }
+
+    let text = "Flow { entry: a a: Check b: Check c: Check requires b.pass a -> b -> c // chain\n}";
+    let doc = Document::<Flow>::parse("flow.graaf", text).unwrap();
+    let mut edit = doc.edit();
+    edit.rename("b", "gate").unwrap();
+    edit.rename("a", "start").unwrap();
+    let next = edit.apply().unwrap();
+    assert_eq!(
+        next.source(),
+        "Flow { entry: start start: Check gate: Check c: Check requires gate.pass start -> gate -> c // chain\n}"
+    );
+    let preview = doc.preview(next.checked().graph()).unwrap();
+    assert!(!preview.is_rewrite());
+    assert_eq!(preview.source(), next.source());
+    let mut edit = doc.edit();
+    edit.replace_edge(
+        &doc.edge(0).unwrap(),
+        &Link {
+            from: "a".into(),
+            to: "b".into(),
+            on: Some(Outcome::Fail),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        edit.apply().unwrap().source(),
+        text.replace("a -> b", "a -fail-> b")
+    );
+
+    let bad = text.replace("b -> c", "b -> missing");
+    let error = graaf::from_str::<Flow>(&bad).unwrap_err();
+    assert_eq!(error.path(), r#"["all[links]"][1]["node.to"]"#);
+    assert_eq!(&bad[error.span()], "missing");
+}
+
+#[test]
 fn a_host_can_update_additional_references_in_one_change() {
     let doc = Document::<Release>::parse("release.graaf", SOURCE).unwrap();
     let mut edits = doc.edit();

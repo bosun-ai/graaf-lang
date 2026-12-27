@@ -54,6 +54,16 @@ const SOURCE: &str = r#"Catalog {
 }"#;
 
 #[test]
+fn path_keys_with_delimiters_and_control_characters_round_trip_as_literals() {
+    let key = "a.b[0]\"\\\r\n\t\u{08}\u{0c}\u{1}🚢";
+    let quoted = serde_json::to_string(key).unwrap();
+    let text = format!("Catalog {{ item: Record {{ {quoted}: 123 }} }}");
+    let (_, spans) = graaf::from_str_with_spans::<Catalog>(&text).unwrap();
+    let path = format!("nodes[0].kind.Record[{quoted}]");
+    assert_eq!(&text[spans[&path].clone()], "123");
+}
+
+#[test]
 fn literal_keys_have_their_own_locations() {
     let (_, spans) = graaf::from_str_with_spans::<Catalog>(SOURCE).unwrap();
     let at = |suffix: &str| {

@@ -1,5 +1,7 @@
 use crate::{Document, EditError, edges::Change};
-use graaf_format::{Segment, data_text, node_text};
+use graaf_format::{data_text, node_text};
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, GraphSchema, Node, is_identifier};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, ops::Range};
@@ -31,7 +33,10 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
             .nodes()
             .iter()
             .position(|node| node.id() == id)
-            .ok_or_else(|| self.doc.conflict(G::SCHEMA.nodes, "unknown node"))
+            .ok_or_else(|| {
+                self.doc
+                    .conflict(Segment::path(&[Field(G::SCHEMA.nodes)]), "unknown node")
+            })
     }
 
     /// Rename only schema-defined references. Use [`Self::set`] for host-owned references.
@@ -49,10 +54,7 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
         for (i, e) in graph.edges().iter().enumerate() {
             for (field, id) in [(s.from, e.source_id()), (s.to, e.target_id())] {
                 if id == old {
-                    self.replace(
-                        self.doc.span(&format!("{}[{i}].{field}", s.edges))?,
-                        new.into(),
-                    );
+                    self.replace(self.doc.endpoint(i, field)?, new.into());
                 }
             }
         }
@@ -64,11 +66,13 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
         let graph = self.doc.checked().graph();
         let s = G::SCHEMA;
         let old = graph.nodes()[i].id();
-        let at = format!("{}[{i}]", s.nodes);
+        let at = Segment::path(&[Field(s.nodes), Index(i)]);
         if !is_identifier(new) || graph.nodes().iter().any(|n| n.id() == new) {
             return Err(self.doc.conflict(at, "invalid or duplicate node ID"));
         }
-        let id = self.doc.span(&format!("{at}.{}", s.id))?;
+        let id = self
+            .doc
+            .span(&Segment::path(&[Field(s.nodes), Index(i), Field(s.id)]))?;
         let prefix = if new == "entry" && s.entry.is_some() && self.doc.span(&at)?.start == id.start
         {
             "node "
@@ -79,13 +83,13 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
         if let Some(key) = s.entry
             && graph.entry() == Some(old)
         {
-            self.replace(self.doc.span(key)?, new.into());
+            self.replace(self.doc.span(&Segment::path(&[Field(key)]))?, new.into());
         }
         if let Some(key) = s.requires {
             for (i, node) in graph.nodes().iter().enumerate() {
                 for (j, fact) in node.requirements().iter().enumerate() {
                     if fact.node() == old {
-                        let path = format!("{}[{i}].{key}", s.nodes);
+                        let path = Segment::path(&[Field(s.nodes), Index(i), Field(key)]);
                         let start = self
                             .doc
                             .fields
@@ -123,7 +127,7 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
         let span = self.doc.span(path)?;
         let token = &self.doc.source()[span.clone()];
         let declaration = self.doc.syntax.declaration(span.start);
-        if declaration.is_some_and(|fields| Segment::Field(fields.ty).ends(path)) {
+        if declaration.is_some_and(|fields| Field(fields.ty).ends(path)) {
             let name = value
                 .as_str()
                 .filter(|name| is_identifier(name))
@@ -146,6 +150,11 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
                 (_, false) => self.replace(span.end..span.end, "?".into()),
             }
         } else {
+            if token.starts_with('{')
+                && let Some(key) = self.doc.syntax.group_key(span.start)
+            {
+                self.replace(key.end..key.end, ":".into());
+            }
             self.replace(span, data_text(value));
         }
         Ok(())
@@ -180,7 +189,7 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
     /// # Errors
     /// Rejects unknown node IDs.
     pub fn remove(&mut self, id: &str) -> Result<(), EditError> {
-        let path = format!("{}[{}]", G::SCHEMA.nodes, self.node(id)?);
+        let path = Segment::path(&[Field(G::SCHEMA.nodes), Index(self.node(id)?)]);
         self.erase(self.doc.span(&path)?);
         Ok(())
     }

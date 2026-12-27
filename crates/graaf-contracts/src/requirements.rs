@@ -1,4 +1,6 @@
 use crate::arrivals::Arrivals;
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, EdgeRole, GraphSchema, Node, Outcomes, Requirement, Violation};
 use std::collections::{BTreeMap, HashMap};
 
@@ -22,7 +24,7 @@ where
     let schema = G::SCHEMA;
     let field = schema.requires.unwrap_or("requires");
     let path = |(i, slot): (usize, Option<usize>)| {
-        let base = format!("{}[{i}].{field}", schema.nodes);
+        let base = Segment::path(&[Field(schema.nodes), Index(i), Field(field)]);
         match slot {
             None => base,
             Some(j) => format!("{base}[{j}]"),
@@ -44,7 +46,7 @@ where
 
     let root = entry.ok_or_else(|| {
         Violation::at(
-            schema.entry.unwrap_or("entry"),
+            Segment::path(&[Field(schema.entry.unwrap_or("entry"))]),
             "requirements need an entry",
         )
     })?;
@@ -118,7 +120,7 @@ pub(super) fn check_outcomes<G: GraphSchema>(
     let schema = G::SCHEMA;
     if outcomes.len() != graph.edges().len() {
         return Err(Violation::at(
-            schema.edges,
+            Segment::path(&[Field(schema.edges)]),
             "expected one outcome set per edge",
         ));
     }
@@ -130,7 +132,7 @@ pub(super) fn check_outcomes<G: GraphSchema>(
             && !matches!(outcome, Outcomes::AnyOf([]))
         {
             return Err(Violation::at(
-                format!("{}[{i}]", schema.edges),
+                Segment::path(&[Field(schema.edges), Index(i)]),
                 "a structural relationship cannot be an execution route",
             ));
         }
@@ -150,7 +152,7 @@ pub(super) fn check_outcomes<G: GraphSchema>(
                         ))
             }) {
                 return Err(Violation::at(
-                    format!("{}[{i}]", schema.edges),
+                    Segment::path(&[Field(schema.edges), Index(i)]),
                     format!("unknown outcome '{name}'"),
                 ));
             }

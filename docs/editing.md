@@ -16,6 +16,8 @@ A document owns its typed graph and UTF-8 source. Its graph type must support ow
 - `edge(i)` selects exactly one occurrence in declaration order. Use it with `disconnect`, `replace_edge` or `insert_between`. Supply both typed relationships when splitting a connection. Use `connect` to append another connection.
 - `set` takes a slice of `Segment::Field`, `Segment::Key` and `Segment::Index` and a serializable literal. Use the Serde names. `Key("a.b")` selects a literal key. Two separate segments select nested values. Source maps display the first as `["a.b"]`.
 - In [short declarations](format.md#short-declarations), use the same Serde paths for the type, flag and default as in a full record. Editing the type keeps the name unquoted. Editing the flag adds or removes `?`. Making a field with an existing default required needs the full record form.
+- A field named `node.id` takes one `Field("node.id")` segment. For a declared map with a Serde alias, use its serialized name to address the map and its contents. Edits keep the spelling in the source.
+- Replacing a whole short declaration group with `set` writes an ordinary record, such as `limits: { ... }`. This also works for empty maps and values with no short form.
 - Changes replace only selected source ranges. A replacement of an entire value or declaration can remove comments inside that range. Overlapping incompatible edits and invalid candidate graphs fail without modifying the input. Each application checks the entire new graph once.
 
 ## Editors that already have a modified graph

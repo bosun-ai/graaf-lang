@@ -2,6 +2,8 @@ use crate::{Edit, EditError};
 use graaf_core::Checked;
 use graaf_format::{SourceMap, Syntax};
 use graaf_schema::GraphSchema;
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
     ops::Range,
@@ -72,7 +74,7 @@ impl<G: GraphSchema> Document<G> {
     pub fn edge(&self, index: usize) -> Result<Occurrence, EditError> {
         if index >= self.checked.graph().edges().len() {
             return Err(self.conflict(
-                format!("{}[{index}]", G::SCHEMA.edges),
+                Segment::path(&[Field(G::SCHEMA.edges), Index(index)]),
                 "unknown connection",
             ));
         }
@@ -86,19 +88,26 @@ impl<G: GraphSchema> Document<G> {
         Edit::new(self)
     }
 
+    pub(crate) fn endpoint(&self, index: usize, field: &str) -> Result<Range<usize>, EditError> {
+        self.span(&Segment::path(&[
+            Field(G::SCHEMA.edges),
+            Index(index),
+            Field(field),
+        ]))
+    }
+
     /// A chain stores this target and the next source in the same token.
     pub(crate) fn shares_target(&self, index: usize) -> Result<bool, EditError> {
         let s = G::SCHEMA;
         let next = index + 1;
         Ok(next < self.checked.graph().edges().len()
-            && self.span(&format!("{}[{index}].{}", s.edges, s.to))?
-                == self.span(&format!("{}[{next}].{}", s.edges, s.from))?)
+            && self.endpoint(index, s.to)? == self.endpoint(next, s.from)?)
     }
 
     pub(crate) fn verify(&self, id: &Occurrence) -> Result<usize, EditError> {
         if !Arc::ptr_eq(&self.revision, &id.revision) {
             return Err(self.conflict(
-                format!("{}[{}]", G::SCHEMA.edges, id.index),
+                Segment::path(&[Field(G::SCHEMA.edges), Index(id.index)]),
                 "stale connection",
             ));
         }

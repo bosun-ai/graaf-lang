@@ -1,6 +1,8 @@
 use crate::{Analysis, Path};
 use graaf_contracts::{Arrival, ArrivalStates, Hop};
 use graaf_core::NodeIndex;
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, GraphSchema, Requirement, Violation};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -84,7 +86,7 @@ impl Path {
         self.edges
             .iter()
             .map(|edge| {
-                let path = format!("{}[{}]", G::SCHEMA.edges, edge.index());
+                let path = Segment::path(&[Field(G::SCHEMA.edges), Index(edge.index())]);
                 spans
                     .get(&path)
                     .cloned()
@@ -130,7 +132,7 @@ impl<G: GraphSchema> Analysis<'_, G> {
     fn arrival(&self, at: &str, fact: &Requirement) -> Result<Verdict, Violation> {
         if self.selected.is_some() {
             return Ok(Verdict::Unsupported(Violation::at(
-                G::SCHEMA.edges,
+                Segment::path(&[Field(G::SCHEMA.edges)]),
                 "arrival policies require the complete graph",
             )));
         }

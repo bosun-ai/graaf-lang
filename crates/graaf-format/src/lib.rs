@@ -1,7 +1,7 @@
 //! Graaf text codec. The schema describes graph syntax, and Serde decodes the data.
 mod de;
 mod field;
-pub use field::Segment;
+pub use graaf_schema::Segment;
 mod diagnostic;
 mod parser;
 mod print;

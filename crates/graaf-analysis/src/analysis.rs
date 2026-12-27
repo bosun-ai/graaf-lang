@@ -1,5 +1,7 @@
 use crate::reverse::Reverse;
 use graaf_core::{Checked, EdgeIndex, Link, NodeIndex};
+use graaf_schema::Segment;
+use graaf_schema::Segment::Field;
 use graaf_schema::{GraphSchema, Node, Violation};
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -59,10 +61,12 @@ impl<'g, G: GraphSchema> Analysis<'g, G> {
     /// # Errors
     /// Reports an unknown ID at the schema's node collection.
     pub fn node(&self, id: &str) -> Result<NodeIndex, Violation> {
-        self.ids()
-            .get(id)
-            .copied()
-            .ok_or_else(|| Violation::at(G::SCHEMA.nodes, format!("unknown node '{id}'")))
+        self.ids().get(id).copied().ok_or_else(|| {
+            Violation::at(
+                Segment::path(&[Field(G::SCHEMA.nodes)]),
+                format!("unknown node '{id}'"),
+            )
+        })
     }
 
     pub(crate) fn includes(&self, id: EdgeIndex) -> bool {

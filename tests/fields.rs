@@ -336,6 +336,105 @@ fn changing_types_and_optional_flags_only_edits_their_tokens() {
 
 #[cfg(feature = "edit")]
 #[test]
+fn replacing_a_compact_map_keeps_the_rest_of_the_document_intact() {
+    use graaf::Segment::Field;
+    let text = SOURCE.replace("limits {", "limits // fps\n    {");
+    let doc = graaf::Document::<Camera>::parse("camera.graaf", &text).unwrap();
+    for replacement in [
+        "limits { burst: Frames = 12 duration: Frames? }",
+        r#"limits: { width: { unit: "Pixels", enforced: true, ceiling: 4 } }"#,
+        "limits {}",
+    ] {
+        let target = SOURCE.replace("limits { burst: Frames = 5 }", replacement);
+        let camera = graaf::from_str::<Camera>(&target).unwrap();
+        let mut edit = doc.edit();
+        edit.set(&[Field("limits")], &camera.graph().device.limits)
+            .unwrap();
+        let next = edit.apply().unwrap();
+        assert_eq!(next.checked().graph(), camera.graph());
+        assert!(
+            next.source()
+                .starts_with(text.split_once("limits").unwrap().0)
+        );
+        assert!(next.source().contains("// fps\n"));
+        assert!(next.source().ends_with("\n    start: Capture\n}"));
+    }
+}
+
+#[cfg(feature = "edit")]
+#[test]
+fn editing_an_aliased_map_uses_serde_paths_and_keeps_the_authored_name() {
+    use graaf::Segment::{Field, Key};
+    let source = SOURCE.replace("settings {", "controls { // lens");
+    let doc = graaf::Document::<Camera>::parse("camera.graaf", &source).unwrap();
+    let mut edit = doc.edit();
+    edit.set(&[Field("settings"), Key("width"), Field("must")], &false)
+        .unwrap();
+    let next = edit.apply().unwrap();
+    assert_eq!(
+        next.source(),
+        source.replace("width: Pixels", "width: Pixels?")
+    );
+    let preview = doc.preview(next.checked().graph()).unwrap();
+    assert!(!preview.is_rewrite());
+    assert_eq!(preview.source(), next.source());
+    let mut group = doc.edit();
+    group
+        .set(&[Field("settings")], &next.checked().graph().options)
+        .unwrap();
+    let replaced = group.apply().unwrap();
+    assert_eq!(replaced.checked().graph(), next.checked().graph());
+    assert!(replaced.source().contains("controls:"));
+
+    let mut repeated = replaced.edit();
+    repeated
+        .set(&[Field("settings"), Key("width"), Field("must")], &true)
+        .unwrap();
+    assert_eq!(
+        repeated.apply().unwrap().checked().graph(),
+        doc.checked().graph()
+    );
+}
+
+#[test]
+fn a_rejected_group_points_at_its_authored_name() {
+    #[derive(Debug, Deserialize, GraphSchema)]
+    struct Sensor {
+        #[serde(rename = "settings", alias = "controls", deserialize_with = "nonempty")]
+        _settings: Settings<Setting>,
+        #[graaf(nodes)]
+        nodes: Vec<Stage>,
+        #[graaf(edges)]
+        edges: Vec<Wire>,
+    }
+
+    fn nonempty<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Settings<Setting>, D::Error> {
+        let settings = Settings::deserialize(input)?;
+        if settings.is_empty() {
+            return Err(serde::de::Error::custom("expected a setting"));
+        }
+        Ok(settings)
+    }
+
+    for source in ["Sensor { controls {} }", "Sensor { controls: {} }"] {
+        let error = graaf::from_str::<Sensor>(source).unwrap_err();
+        assert_eq!(error.path(), "settings");
+        assert_eq!(&source[error.span()], "controls");
+    }
+}
+
+#[test]
+fn errors_in_an_aliased_group_name_the_serde_field_and_point_to_the_source_token() {
+    let source = SOURCE
+        .replace("settings {", "controls {")
+        .replace("width: Pixels", "width: Bad");
+    let error = graaf::from_str_at::<Camera>("camera.graaf", &source).unwrap_err();
+    assert_eq!(error.path(), "settings.width.dataType");
+    assert_eq!(&source[error.span()], "Bad");
+}
+
+#[cfg(feature = "edit")]
+#[test]
 fn changing_an_explicit_flag_keeps_the_ordinary_record_spelling() {
     use graaf::Segment::{Field, Key};
     let source = SOURCE.replace(
