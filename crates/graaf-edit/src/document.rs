@@ -86,6 +86,15 @@ impl<G: GraphSchema> Document<G> {
         Edit::new(self)
     }
 
+    /// A chain stores this target and the next source in the same token.
+    pub(crate) fn shares_target(&self, index: usize) -> Result<bool, EditError> {
+        let s = G::SCHEMA;
+        let next = index + 1;
+        Ok(next < self.checked.graph().edges().len()
+            && self.span(&format!("{}[{index}].{}", s.edges, s.to))?
+                == self.span(&format!("{}[{next}].{}", s.edges, s.from))?)
+    }
+
     pub(crate) fn verify(&self, id: &Occurrence) -> Result<usize, EditError> {
         if !Arc::ptr_eq(&self.revision, &id.revision) {
             return Err(self.conflict(

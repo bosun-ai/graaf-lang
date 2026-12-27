@@ -134,7 +134,12 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             let text = self.rest().trim_start();
             self.at = self.source.len() - text.len();
             if text.starts_with("//") {
+                let start = self.at;
                 self.at += text.find('\n').unwrap_or(text.len());
+                // Optional clauses may look ahead through the same trivia.
+                if SYNTAX && self.syntax.comments.last().is_none_or(|r| r.start < start) {
+                    self.syntax.comments.push(start..self.at);
+                }
             } else {
                 break;
             }
@@ -669,6 +674,11 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             let end = self.at;
             let field = Self::member(path, &key);
             self.expect(":").map_err(|e| e.at(&field))?;
+            if SYNTAX {
+                // Capture before descending so the value offsets stay sorted.
+                self.trivia();
+                self.syntax.keys.push((self.at, start..end));
+            }
             let val = self.value(&field, depth + 1)?;
             insert(&mut map, &key, val, start..end).map_err(|e| e.at(&field))?;
             self.separator()?;

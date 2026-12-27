@@ -7,6 +7,10 @@ mod parser;
 mod print;
 mod projection;
 mod reader;
+#[cfg_attr(
+    not(feature = "syntax"),
+    expect(dead_code, reason = "Key lookup is only used by editors")
+)]
 mod syntax;
 
 #[cfg(feature = "syntax")]

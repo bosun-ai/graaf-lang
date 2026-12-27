@@ -243,3 +243,61 @@ fn splitting_a_mixed_chain_keeps_exactly_the_same_three_connections() {
         }
     }
 }
+
+#[cfg(feature = "edit")]
+#[test]
+fn editing_a_custom_route_and_its_endpoint_keeps_the_rest_of_the_connection() {
+    let source = r#"Workflow {
+        a: Review b: Run c: Run
+        a -> b // one shared endpoint
+          -> c { condition: // keep this note
+            "{{ b.ready }}" }
+    }"#;
+    let doc = graaf::Document::<Workflow>::parse("workflow.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Workflow>(source).unwrap().into_inner();
+    next.nodes[1].id = "start".into();
+    next.edges[0].to = "start".into();
+    next.edges[1].from = "start".into();
+    next.edges[1].condition = Condition::Custom("{{ start.ready }}".into());
+    let edit = doc.preview(&next).unwrap();
+    assert!(!edit.is_rewrite());
+    assert_eq!(
+        edit.source(),
+        source
+            .replace("b: Run", "start: Run")
+            .replace("-> b", "-> start")
+            .replace("b.ready", "start.ready")
+    );
+}
+
+#[cfg(feature = "edit")]
+#[test]
+fn preview_keeps_payload_comments_or_marks_a_destructive_change_for_review() {
+    let source = r#"Workflow {
+        a: Review b: Run
+        a -notify { channel: // team
+            "ops" }-> b
+    }"#;
+    let doc = graaf::Document::<Workflow>::parse("workflow.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Workflow>(source).unwrap().into_inner();
+    next.edges[0].condition = Condition::Notify {
+        channel: "alerts".into(),
+    };
+    let edit = doc.preview(&next).unwrap();
+    assert!(!edit.is_rewrite());
+    assert_eq!(edit.source(), source.replace("ops", "alerts"));
+    next.edges[0].condition = Condition::RetryAfter(3);
+    assert!(doc.preview(&next).unwrap().is_rewrite());
+}
+
+#[cfg(feature = "edit")]
+#[test]
+fn an_endpoint_change_cannot_silently_remove_a_comment() {
+    let source = "Workflow { a: Review b: Run c: Run a // reason\n -> b }";
+    let doc = graaf::Document::<Workflow>::parse("workflow.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Workflow>(source).unwrap().into_inner();
+    next.edges[0].to = "c".into();
+    let edit = doc.preview(&next).unwrap();
+    assert!(!edit.is_rewrite());
+    assert_eq!(edit.source(), source.replace("-> b", "-> c"));
+}

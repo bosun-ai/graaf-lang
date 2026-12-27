@@ -132,13 +132,7 @@ impl<G: GraphSchema> Edit<'_, G> {
     pub(crate) fn resolve_edges(&mut self) -> Result<(), EditError> {
         let doc = self.doc;
         let s = G::SCHEMA;
-        let count = doc.checked().graph().edges().len();
         let row = |i: usize| format!("{}[{i}]", s.edges);
-        let shared = |i: usize| -> Result<bool, EditError> {
-            Ok(i + 1 < count
-                && doc.span(&format!("{}.{}", row(i), s.to))?
-                    == doc.span(&format!("{}.{}", row(i + 1), s.from))?)
-        };
         let mut changes = std::mem::take(&mut self.edges);
         let split = format!("{}    ", doc.newline());
         let mut previous: Option<(usize, Option<String>)> = None;
@@ -146,7 +140,7 @@ impl<G: GraphSchema> Edit<'_, G> {
             let mut end = i;
             let mut span = doc.span(&row(i))?;
             let old = &doc.checked().graph().edges()[i];
-            let left = i > 0 && shared(i - 1)?;
+            let left = i > 0 && doc.shares_target(i - 1)?;
             if left {
                 span.start = doc.span(&row(i - 1))?.end;
             }
@@ -166,13 +160,15 @@ impl<G: GraphSchema> Edit<'_, G> {
                     continue;
                 }
                 Change::Remove => {
-                    while shared(end)? && matches!(changes.get(&(end + 1)), Some(Change::Remove)) {
+                    while doc.shares_target(end)?
+                        && matches!(changes.get(&(end + 1)), Some(Change::Remove))
+                    {
                         end += 1;
                         changes.remove(&end);
                         span.end = doc.span(&row(end))?.end;
                     }
                     previous = Some((end, None));
-                    if shared(end)?
+                    if doc.shares_target(end)?
                         && !matches!(changes.get(&(end + 1)), Some(Change::Replace { .. }))
                     {
                         let tail = doc.checked().graph().edges()[end].target_id();
@@ -181,7 +177,7 @@ impl<G: GraphSchema> Edit<'_, G> {
                         } else {
                             tail.to_owned()
                         }
-                    } else if !left && !shared(end)? {
+                    } else if !left && !doc.shares_target(end)? {
                         self.erase(span);
                         continue;
                     } else {
@@ -200,7 +196,7 @@ impl<G: GraphSchema> Edit<'_, G> {
                     } else {
                         format!("{split}{text}")
                     };
-                    if shared(i)?
+                    if doc.shares_target(i)?
                         && to != old.target_id()
                         && !matches!(
                             changes.get(&(i + 1)),

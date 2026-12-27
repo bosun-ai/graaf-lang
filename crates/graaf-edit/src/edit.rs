@@ -39,12 +39,31 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
     /// # Errors
     /// Rejects missing nodes, invalid names and already occupied IDs.
     pub fn rename(&mut self, old: &str, new: &str) -> Result<(), EditError> {
-        let graph = self.doc.checked().graph();
-        let s = G::SCHEMA;
         let i = self.node(old)?;
         if old == new {
             return Ok(());
         }
+        self.rename_node(i, new)?;
+        let graph = self.doc.checked().graph();
+        let s = G::SCHEMA;
+        for (i, e) in graph.edges().iter().enumerate() {
+            for (field, id) in [(s.from, e.source_id()), (s.to, e.target_id())] {
+                if id == old {
+                    self.replace(
+                        self.doc.span(&format!("{}[{i}].{field}", s.edges))?,
+                        new.into(),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // Preview already visits every connection, including rebindings.
+    pub(crate) fn rename_node(&mut self, i: usize, new: &str) -> Result<(), EditError> {
+        let graph = self.doc.checked().graph();
+        let s = G::SCHEMA;
+        let old = graph.nodes()[i].id();
         let at = format!("{}[{i}]", s.nodes);
         if !is_identifier(new) || graph.nodes().iter().any(|n| n.id() == new) {
             return Err(self.doc.conflict(at, "invalid or duplicate node ID"));
@@ -61,16 +80,6 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
             && graph.entry() == Some(old)
         {
             self.replace(self.doc.span(key)?, new.into());
-        }
-        for (i, e) in graph.edges().iter().enumerate() {
-            for (field, id) in [(s.from, e.source_id()), (s.to, e.target_id())] {
-                if id == old {
-                    self.replace(
-                        self.doc.span(&format!("{}[{i}].{field}", s.edges))?,
-                        new.into(),
-                    );
-                }
-            }
         }
         if let Some(key) = s.requires {
             for (i, node) in graph.nodes().iter().enumerate() {

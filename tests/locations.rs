@@ -66,3 +66,57 @@ fn literal_keys_have_their_own_locations() {
     assert_eq!(at(r#"["labels[0]"]"#), Some("22"));
     assert_eq!(at(".labels[0]"), Some("33"));
 }
+
+#[cfg(feature = "edit")]
+#[test]
+fn a_host_can_rekey_a_record_without_reformatting_its_contents() {
+    let source = concat!(
+        "Catalog {\r\n    a: Record { positions: { ",
+        "\"a\" // keep this key quoted\r\n       : { x: 1, y: 2 } }, ",
+        "aliases: { a: 42 }, note: \"a\" }\r\n}\r\n"
+    );
+    let doc = graaf::Document::<Catalog>::parse("locations.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Catalog>(source).unwrap().into_inner();
+    next.nodes[0].id = "moved".to_owned();
+    let Kind::Record(data) = &mut next.nodes[0].kind;
+    for name in ["positions", "aliases"] {
+        let map = data[name].as_object_mut().unwrap();
+        let value = map.remove("a").unwrap();
+        map.insert("moved".into(), value);
+    }
+    let edit = doc.preview(&next).unwrap();
+    assert!(!edit.is_rewrite());
+    assert_eq!(
+        edit.source(),
+        source
+            .replace("a: ", "moved: ")
+            .replace("\"a\" //", "\"moved\" //")
+    );
+}
+
+#[cfg(feature = "edit")]
+#[test]
+fn ambiguous_key_changes_need_review() {
+    let source = "Catalog { a: Record { x: 1 // x\n y: 1 // y\n } }";
+    let doc = graaf::Document::<Catalog>::parse("locations.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Catalog>(source).unwrap().into_inner();
+    next.nodes[0].kind = Kind::Record(serde_json::json!({"u":1,"v":1}));
+    assert!(doc.preview(&next).unwrap().is_rewrite());
+}
+
+#[cfg(feature = "edit")]
+#[test]
+fn a_new_field_uses_the_existing_separator_and_urls_are_ordinary_data() {
+    let source = r#"Catalog { a: Record { links: ["https://example.org"] } }"#;
+    let doc = graaf::Document::<Catalog>::parse("locations.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Catalog>(source).unwrap().into_inner();
+    let Kind::Record(data) = &mut next.nodes[0].kind;
+    data["id"] = Value::from("first");
+    data["links"] = serde_json::json!([]);
+    let edit = doc.preview(&next).unwrap();
+    assert!(!edit.is_rewrite());
+    assert_eq!(
+        edit.source(),
+        r#"Catalog { a: Record { id: "first" links: [] } }"#
+    );
+}

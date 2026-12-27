@@ -205,3 +205,49 @@ fn consecutive_updates_can_share_the_new_middle_stop() {
         source.replace("-> b ->", "-> d ->")
     );
 }
+
+#[test]
+fn preview_can_rebind_both_sides_of_a_shared_endpoint_without_reprinting_arrows() {
+    let source = "Release {entry: a a: Check b: Check c: Check d: Check a // reason\n -> b -fail-> c a -> b}";
+    let doc = Document::<Release>::parse("map.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Release>(source).unwrap().into_inner();
+    next.edges[0].to = "d".into();
+    next.edges[1].from = "d".into();
+    let edit = doc.preview(&next).unwrap();
+    assert!(!edit.is_rewrite());
+    assert_eq!(edit.source(), source.replace("-> b -fail", "-> d -fail"));
+}
+
+#[test]
+fn preview_splits_a_chain_only_where_two_new_endpoints_disagree() {
+    let source = "Release {entry: a a: Check b: Check c: Check d: Check a -> b -fail-> c}";
+    let doc = Document::<Release>::parse("map.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Release>(source).unwrap().into_inner();
+    next.edges[1].from = "d".into();
+    let edit = doc.preview(&next).unwrap();
+    assert!(!edit.is_rewrite());
+    assert_eq!(edit.source(), source.replace("b -fail", "b\n    d -fail"));
+}
+
+#[test]
+fn every_assignment_of_two_connections_in_a_chain_round_trips() {
+    let source = "Release {entry: a a: Check b: Check c: Check a -> b -> c}";
+    let doc = Document::<Release>::parse("map.graaf", source).unwrap();
+    let mut next = graaf::from_str::<Release>(source).unwrap().into_inner();
+    let names = ["a", "b", "c"];
+    for start in names {
+        for left in names {
+            for right in names {
+                for end in names {
+                    next.edges = vec![route(start, left), route(right, end)];
+                    let edit = doc.preview(&next).unwrap();
+                    assert!(!edit.is_rewrite(), "{:?}", next.edges);
+                    assert_eq!(
+                        graaf::from_str::<Release>(edit.source()).unwrap().graph(),
+                        &next
+                    );
+                }
+            }
+        }
+    }
+}

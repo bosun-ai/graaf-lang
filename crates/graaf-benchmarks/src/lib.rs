@@ -15,6 +15,10 @@ mod diagnostic;
 #[path = "../../graaf-format/src/parser.rs"]
 mod parser;
 mod peg;
+#[expect(
+    dead_code,
+    reason = "The editor's key lookup is outside the comparison"
+)]
 #[path = "../../graaf-format/src/syntax.rs"]
 mod syntax;
 #[cfg(test)]

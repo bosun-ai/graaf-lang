@@ -8,7 +8,7 @@ The following milestones track work towards the first open-source release. A mil
 
 ## Task 1 — Lossless editing
 
-**Implemented.** [Editing guide](editing.md) · [Acceptance tests](../tests/edit.rs) · [Literal keys](../tests/locations.rs). The editor and location tests pass, including revision checks, shared endpoints and CRLF input.
+**Implemented.** [Editing guide](editing.md) · [Acceptance tests](../tests/edit.rs) · [Literal keys](../tests/locations.rs). The editor and location tests pass, including revision checks, all 81 endpoint assignments on a two-arrow chain with three nodes, key renames, [edge payload edits](../tests/execution.rs), comment preservation and CRLF input.
 
 Enable `edit` to retain a checked document and revision, literal keys, typed paths and syntax occurrences. Renaming a shared station, changing one endpoint and inserting a stop preserve unrelated text. Invalid and stale edits fail before an updated document becomes available. A full rewrite is explicit.
 

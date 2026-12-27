@@ -3,6 +3,7 @@ use graaf_format::{Segment, data_text};
 use graaf_schema::{Edge, GraphSchema, Node};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
+use std::ops::Range;
 
 /// A checked candidate. A rewrite needs explicit review because formatting may change.
 #[derive(Debug)]
@@ -28,6 +29,13 @@ where
     G::Edge: Serialize,
     G::Node: Serialize,
 {
+    fn comments(&self) -> impl Iterator<Item = &str> {
+        self.syntax
+            .comments
+            .iter()
+            .map(|r| &self.source()[r.clone()])
+    }
+
     /// Reconcile an external typed graph with this source. Accept a patch only
     /// after comparing every serialized field of the checked result.
     ///
@@ -39,6 +47,7 @@ where
         let mut edits = self.edit();
         if edits.reconcile(target, &before, &after).is_ok()
             && let Ok(next) = edits.apply()
+            && self.comments().eq(next.comments())
             && self.data("$", next.checked().graph())? == after
         {
             return Ok(Preview::Patch(next));
@@ -69,7 +78,7 @@ impl<G: GraphSchema> Edit<'_, G> {
         for (i, (a, b)) in old.nodes().iter().zip(target.nodes()).enumerate() {
             let row = format!("{}[{i}]", s.nodes);
             if a.id() != b.id() {
-                self.rename(a.id(), b.id())?;
+                self.rename_node(i, b.id())?;
             }
             if a.kind_name() != b.kind_name() {
                 return Err(self.doc.conflict(row, "node kind changed"));
@@ -91,23 +100,43 @@ impl<G: GraphSchema> Edit<'_, G> {
             let row = format!("{}[{i}]", s.edges);
             let left = &before[s.edges][i];
             let right = &after[s.edges][i];
-            if a.source_id() != b.source_id() || a.target_id() != b.target_id() {
-                // A rename already edits the shared endpoints. The final
-                // read-back detects any additional rebinding in this case.
-                if (a.source_id() == b.source_id()
-                    || target.nodes().iter().any(|n| n.id() == a.source_id()))
-                    && (a.target_id() == b.target_id()
-                        || target.nodes().iter().any(|n| n.id() == a.target_id()))
-                {
-                    self.replace_edge(&self.doc.edge(i)?, b)?;
-                    continue;
-                }
-            }
-            if s.port.is_some_and(|p| left[p] != right[p]) {
+            // Keep a shared token when both connections agree on its new ID.
+            let from = a.source_id() != b.source_id();
+            let to = a.target_id() != b.target_id();
+            let split_left = from
+                && i > 0
+                && target.edges()[i - 1].target_id() != b.source_id()
+                && self.doc.shares_target(i - 1)?;
+            let split_right = to
+                && target
+                    .edges()
+                    .get(i + 1)
+                    .is_some_and(|next| next.source_id() != b.target_id())
+                && self.doc.shares_target(i)?;
+            // Edit a metadata value or a payload of the same kind in place.
+            // A different named kind needs a new arrow.
+            let new_arrow = s.port.is_some_and(|p| {
+                left[p] != right[p]
+                    && !same_variant(&left[p], &right[p])
+                    && (right.get(p).is_none() || self.key_span(&row, p).is_none())
+            });
+            if split_left || split_right || new_arrow {
                 self.replace_edge(&self.doc.edge(i)?, b)?;
-            } else {
-                self.fields(&row, left, right, &[Some(s.from), Some(s.to)])?;
+                continue;
             }
+            if from {
+                self.replace(
+                    self.doc.span(&format!("{row}.{}", s.from))?,
+                    b.source_id().into(),
+                );
+            }
+            if to {
+                self.replace(
+                    self.doc.span(&format!("{row}.{}", s.to))?,
+                    b.target_id().into(),
+                );
+            }
+            self.fields(&row, left, right, &[Some(s.from), Some(s.to)])?;
         }
         for edge in target.edges().iter().skip(old.edges().len()) {
             self.connect(edge)?;
@@ -138,6 +167,21 @@ impl<G: GraphSchema> Edit<'_, G> {
                     Segment::Key(key).push(&mut child);
                     if let Some(prev) = a.get(key) {
                         self.fields(&child, prev, next, &[])?;
+                    } else if a.len() == b.len() && !path.is_empty() {
+                        // Only a single substitution with an unchanged value
+                        // identifies which key token to replace.
+                        let mut missing = a.iter().filter(|(k, _)| !b.contains_key(*k));
+                        let Some((old, prev)) = missing.next() else {
+                            return Err(self.doc.conflict(path, "missing original key"));
+                        };
+                        if prev != next || missing.next().is_some() {
+                            return Err(self.doc.conflict(path, "ambiguous key change"));
+                        }
+                        let span = self
+                            .key_span(path, old)
+                            .ok_or_else(|| self.doc.conflict(path, "missing key token"))?;
+                        let quoted = self.doc.source()[span.clone()].starts_with('"');
+                        self.replace(span, key_text(key, quoted));
                     } else {
                         self.add_field(path, key, next)?;
                     }
@@ -151,27 +195,21 @@ impl<G: GraphSchema> Edit<'_, G> {
                 }
             }
             _ => {
-                let span = self.doc.span(path)?;
-                if (before.is_array() || before.is_object())
-                    && self.doc.source()[span.clone()].contains("//")
-                {
-                    return Err(self
-                        .doc
-                        .conflict(path, "this replacement could discard comments"));
-                }
-                self.replace(span, data_text(after));
+                self.replace(self.doc.span(path)?, data_text(after));
             }
         }
         Ok(())
     }
 
+    fn key_span(&self, path: &str, key: &str) -> Option<Range<usize>> {
+        let mut field = path.to_owned();
+        Segment::Key(key).push(&mut field);
+        self.doc.syntax.key_for(self.doc.fields.get(&field)?.start)
+    }
+
     fn add_field(&mut self, path: &str, key: &str, value: &Value) -> Result<(), EditError> {
         let text = data_text(value);
-        let key_text = if graaf_schema::is_identifier(key) {
-            key.to_owned()
-        } else {
-            Value::from(key).to_string()
-        };
+        let key_text = key_text(key, false);
         if path.is_empty() {
             if G::SCHEMA.footer.contains(&key) {
                 self.append(&format!("{key_text}: {text}"));
@@ -186,8 +224,25 @@ impl<G: GraphSchema> Edit<'_, G> {
                 return Err(self.doc.conflict(path, "expected an existing record"));
             }
             let at = span.start + 1;
-            self.replace(at..at, format!(" {key_text}: {text} "));
+            let pad = if self.doc.source()[at..].starts_with(char::is_whitespace) {
+                ""
+            } else {
+                " "
+            };
+            self.replace(at..at, format!(" {key_text}: {text}{pad}"));
         }
         Ok(())
+    }
+}
+
+fn same_variant(left: &Value, right: &Value) -> bool {
+    matches!((left, right), (Value::Object(a), Value::Object(b)) if a.len() == 1 && a.keys().eq(b.keys()))
+}
+
+fn key_text(key: &str, quoted: bool) -> String {
+    if !quoted && graaf_schema::is_identifier(key) {
+        key.to_owned()
+    } else {
+        Value::from(key).to_string()
     }
 }
