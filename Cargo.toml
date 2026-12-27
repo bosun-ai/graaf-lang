@@ -36,6 +36,7 @@ workspace = true
 [dependencies]
 graaf-core = { version = "0.1.0", path = "crates/graaf-core" }
 graaf-derive = { version = "0.1.0", path = "crates/graaf-derive" }
+graaf-edit = { version = "0.1.0", path = "crates/graaf-edit", optional = true }
 graaf-format = { version = "0.1.0", path = "crates/graaf-format" }
 graaf-schema = { version = "0.1.0", path = "crates/graaf-schema" }
 
@@ -45,5 +46,10 @@ schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[[example]]
+name = "edit"
+required-features = ["edit"]
+
 [features]
 petgraph = ["graaf-core/petgraph"]
+edit = ["dep:graaf-edit"]

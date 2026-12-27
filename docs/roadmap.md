@@ -8,7 +8,7 @@ The following milestones track work towards the first open-source release. A mil
 
 ## Task 1 — Lossless editing
 
-**Planned.** Add an optional `edit` feature and `graaf-edit`. Retain source text, typed paths, syntax occurrences, a revision and a checked graph together. Support node and edge edits, chain insertion, host references, atomic application and explicit rewrite previews. Preserve all unaffected bytes.
+**Implemented.** [Editing guide](editing.md) · [Acceptance tests](../tests/edit.rs) · [Literal keys](../tests/locations.rs). The editor and location tests pass, including revision checks, shared endpoints and CRLF input. Add an optional `edit` feature and `graaf-edit`. Retain source text, typed paths, syntax occurrences, a revision and a checked graph together. Support node and edge edits, chain insertion, host references, atomic application and explicit rewrite previews. Preserve all unaffected bytes.
 
 Rename the middle stop of a chain and update references once. Keep comments, line endings and unrelated strings. Reject stale or invalid changes. Distinguish literal map keys from nested fields and sequence positions.
 

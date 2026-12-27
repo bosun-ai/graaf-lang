@@ -15,7 +15,7 @@ pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error>
     let schema = &G::SCHEMA;
     let raw =
         serde_path_to_error::serialize(graph, serde_json::value::Serializer).map_err(|e| {
-            let path = e.path().to_string();
+            let path = crate::field::path_for(e.path());
             Error::caused_by(0..0, e.into_inner()).at(&path)
         })?;
     let mut root = object(raw)?;
@@ -105,6 +105,45 @@ fn graph_field(text: &mut String, field: &str, value: Value, schema: &Schema) ->
     }
     text.push('\n');
     Ok(())
+}
+
+/// Render a single node declaration without surrounding indentation.
+///
+/// # Errors
+/// The row must follow its graph's schema.
+#[cfg(feature = "syntax")]
+pub fn node_text<G: GraphSchema>(node: &G::Node) -> Result<String, Error>
+where
+    G::Node: Serialize,
+{
+    let mut text = String::new();
+    let value = serde_json::to_value(node).map_err(|e| Error::caused_by(0..0, e))?;
+    write_node(&mut text, object(value)?, &G::SCHEMA)?;
+    Ok(text.trim().to_owned())
+}
+
+/// Render a single connection, including its endpoints and metadata.
+///
+/// # Errors
+/// The row must follow its graph's schema.
+#[cfg(feature = "syntax")]
+pub fn edge_text<G: GraphSchema>(edge: &G::Edge) -> Result<String, Error>
+where
+    G::Edge: Serialize,
+{
+    let mut text = String::new();
+    let value = serde_json::to_value(edge).map_err(|e| Error::caused_by(0..0, e))?;
+    write_edges(&mut text, vec![value], &G::SCHEMA)?;
+    Ok(text.trim().to_owned())
+}
+
+/// Render a literal in the document's data grammar.
+#[cfg(feature = "syntax")]
+#[must_use]
+pub fn data_text(value: &Value) -> String {
+    let mut text = String::new();
+    data(&mut text, value, 1);
+    text
 }
 
 fn is_parameter(value: &Value) -> bool {

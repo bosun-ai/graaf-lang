@@ -2,6 +2,7 @@
 // Compile the format's private document machinery directly. Benchmarks can
 // measure that boundary without adding it to Graaf's public interface.
 mod comparison;
+use graaf::Segment;
 #[path = "../../graaf-format/src/de.rs"]
 mod de;
 #[expect(dead_code, reason = "Successful reads skip the diagnostic replay pass")]
@@ -14,6 +15,8 @@ mod diagnostic;
 #[path = "../../graaf-format/src/parser.rs"]
 mod parser;
 mod peg;
+#[path = "../../graaf-format/src/syntax.rs"]
+mod syntax;
 #[cfg(test)]
 mod tests;
 mod workloads;

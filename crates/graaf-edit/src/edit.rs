@@ -1,0 +1,174 @@
+use crate::{Document, EditError, edges::Change};
+use graaf_format::{Segment, data_text, node_text};
+use graaf_schema::{Edge, GraphSchema, Node, is_identifier};
+use serde::{Serialize, de::DeserializeOwned};
+use std::{collections::BTreeMap, ops::Range};
+
+/// Changes refer to the original document. Overlaps fail at application.
+pub struct Edit<'a, G> {
+    pub(crate) doc: &'a Document<G>,
+    replacements: Vec<(Range<usize>, String)>,
+    pub(crate) edges: BTreeMap<usize, Change>,
+}
+
+impl<'a, G: GraphSchema> Edit<'a, G> {
+    pub(crate) fn new(doc: &'a Document<G>) -> Self {
+        Self {
+            doc,
+            replacements: Vec::new(),
+            edges: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn replace(&mut self, span: Range<usize>, replacement: String) {
+        self.replacements.push((span, replacement));
+    }
+
+    fn node(&self, id: &str) -> Result<usize, EditError> {
+        self.doc
+            .checked()
+            .graph()
+            .nodes()
+            .iter()
+            .position(|node| node.id() == id)
+            .ok_or_else(|| self.doc.conflict(G::SCHEMA.nodes, "unknown node"))
+    }
+
+    /// Rename only schema-defined references. Use [`Self::set`] for host-owned references.
+    ///
+    /// # Errors
+    /// Rejects missing nodes, invalid names and already occupied IDs.
+    pub fn rename(&mut self, old: &str, new: &str) -> Result<(), EditError> {
+        let graph = self.doc.checked().graph();
+        let s = G::SCHEMA;
+        let i = self.node(old)?;
+        if old == new {
+            return Ok(());
+        }
+        let at = format!("{}[{i}]", s.nodes);
+        if !is_identifier(new) || graph.nodes().iter().any(|n| n.id() == new) {
+            return Err(self.doc.conflict(at, "invalid or duplicate node ID"));
+        }
+        let id = self.doc.span(&format!("{at}.{}", s.id))?;
+        let prefix = if new == "entry" && s.entry.is_some() && self.doc.span(&at)?.start == id.start
+        {
+            "node "
+        } else {
+            ""
+        };
+        self.replace(id, format!("{prefix}{new}"));
+        if let Some(key) = s.entry
+            && graph.entry() == Some(old)
+        {
+            self.replace(self.doc.span(key)?, new.into());
+        }
+        for (i, e) in graph.edges().iter().enumerate() {
+            for (field, id) in [(s.from, e.source_id()), (s.to, e.target_id())] {
+                if id == old {
+                    self.replace(
+                        self.doc.span(&format!("{}[{i}].{field}", s.edges))?,
+                        new.into(),
+                    );
+                }
+            }
+        }
+        if let Some(key) = s.requires {
+            for (i, node) in graph.nodes().iter().enumerate() {
+                if let Some(fact) = node.requirement()
+                    && fact.node() == old
+                {
+                    let start = self.doc.span(&format!("{}[{i}].{key}", s.nodes))?.start;
+                    self.replace(start..start + old.len(), new.into());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Replace an ordinary data literal at a typed path in the Serde representation.
+    ///
+    /// # Errors
+    /// Returns an error for an absent location or a non-serializable replacement.
+    pub fn set(
+        &mut self,
+        parts: &[Segment<'_>],
+        value: &(impl Serialize + ?Sized),
+    ) -> Result<(), EditError> {
+        let path = Segment::path(parts);
+        let value = self.doc.data(&path, value)?;
+        let span = self.doc.span(&path)?;
+        self.replace(span, data_text(&value));
+        Ok(())
+    }
+
+    pub(crate) fn append(&mut self, text: &str) {
+        let at = self.doc.syntax.body.end;
+        let nl = self.doc.newline();
+        let pad = if self.doc.source()[..at].ends_with('\n') {
+            ""
+        } else {
+            nl
+        };
+        self.replace(at..at, format!("{pad}    {text}{nl}"));
+    }
+
+    /// Append a typed declaration. References may be connected in the same edit.
+    ///
+    /// # Errors
+    /// Rejects a node that cannot be represented by this schema.
+    pub fn insert(&mut self, node: &G::Node) -> Result<(), EditError>
+    where
+        G::Node: Serialize,
+    {
+        let text = node_text::<G>(node).map_err(|e| e.in_document(&self.doc.file))?;
+        self.append(&text);
+        Ok(())
+    }
+
+    /// Remove a declaration. Remove or redirect dangling connections in this edit.
+    ///
+    /// # Errors
+    /// Rejects unknown node IDs.
+    pub fn remove(&mut self, id: &str) -> Result<(), EditError> {
+        let path = format!("{}[{}]", G::SCHEMA.nodes, self.node(id)?);
+        self.erase(self.doc.span(&path)?);
+        Ok(())
+    }
+
+    pub(crate) fn erase(&mut self, mut span: Range<usize>) {
+        let tail = &self.doc.source()[span.end..];
+        if tail.trim_start().starts_with(',') {
+            span.end += tail.len() - tail.trim_start().len() + 1;
+        }
+        self.replace(span, String::new());
+    }
+
+    /// Check the full candidate before returning a new revision.
+    ///
+    /// # Errors
+    /// Overlapping changes, invalid references, and failed graph rules leave the input untouched.
+    pub fn apply(mut self) -> Result<Document<G>, EditError>
+    where
+        G: DeserializeOwned,
+    {
+        self.resolve_edges()?;
+        self.replacements
+            .sort_by_key(|(span, _)| (span.start, span.end));
+        self.replacements
+            .dedup_by(|a, b| !a.0.is_empty() && *a == *b);
+        let source = self.doc.source();
+        let mut output = String::with_capacity(source.len());
+        let mut offset = 0;
+        for (span, value) in self.replacements {
+            output.push_str(
+                source
+                    .get(offset..span.start)
+                    .ok_or_else(|| self.doc.conflict("$", "overlapping edits"))?,
+            );
+            output.push_str(&value);
+            offset = span.end;
+        }
+        output.push_str(&source[offset..]);
+        Document::parse(&self.doc.file, output)
+    }
+}

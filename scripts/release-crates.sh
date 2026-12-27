@@ -1,6 +1,6 @@
 #!/bin/sh
 # release-plz skips versions already published. A first release can exhaust
-# crates.io's allowance for new names before all eight crates are registered.
+# crates.io's allowance for new names before all crates are registered.
 set -eu
 : "${GITHUB_REPOSITORY:?}" "${GIT_TOKEN:?}"
 if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then

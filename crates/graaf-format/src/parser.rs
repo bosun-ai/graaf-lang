@@ -47,16 +47,17 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     parser.expected
 }
 
-pub fn parse<'s, const MAP: bool>(
+pub fn parse<'s, const MAP: bool, const SYNTAX: bool>(
     source: &'s str,
     schema: &'static Schema,
-) -> Result<(Document<'s>, SourceMap), Error> {
-    let mut parser = Parser::<MAP>::new(source, schema);
+) -> Result<(Document<'s>, SourceMap, crate::syntax::Syntax), Error> {
+    let mut parser = Parser::<MAP, SYNTAX>::new(source, schema);
     let value = parser.document()?;
-    Ok((value, parser.spans))
+    Ok((value, parser.spans, parser.syntax))
 }
 
-struct Parser<'s, const MAP: bool> {
+struct Parser<'s, const MAP: bool, const SYNTAX: bool = false> {
+    syntax: crate::syntax::Syntax,
     source: &'s str,
     at: usize,
     spans: SourceMap,
@@ -64,13 +65,14 @@ struct Parser<'s, const MAP: bool> {
     expected: Option<Expected<'s>>,
 }
 
-impl<'s, const MAP: bool> Parser<'s, MAP> {
+impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
     fn new(source: &'s str, schema: &'static Schema) -> Self {
         Self {
             source,
             schema,
             at: 0,
             spans: SourceMap::new(),
+            syntax: crate::syntax::Syntax::default(),
             expected: None,
         }
     }
@@ -89,7 +91,9 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
     // The usual success path does not allocate path strings or a source map.
     fn member(base: &str, name: &str) -> String {
         if MAP {
-            format!("{base}.{name}")
+            let mut path = base.to_owned();
+            crate::Segment::Key(name).push(&mut path);
+            path
         } else {
             String::new()
         }
@@ -221,6 +225,9 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         }
         self.expect("{")?;
         let mut graph = Document::default();
+        if SYNTAX {
+            self.syntax.body.start = self.at;
+        }
         while !self.take("}") {
             let start = self.at;
             let name = self.identifier()?;
@@ -278,6 +285,9 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                     let node = self
                         .node(name, name_span, kind, &graph.nodes)
                         .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
+                    if SYNTAX && explicit {
+                        self.record(Self::element(s.nodes, graph.nodes.len()), start..self.at);
+                    }
                     graph.nodes.push(node);
                 } else {
                     if name == s.nodes || name == s.edges || Some(name) == s.entry {
@@ -292,6 +302,9 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 }
             }
             self.separator()?;
+        }
+        if SYNTAX {
+            self.syntax.body.end = self.at - 1;
         }
         self.trivia();
         if !self.rest().is_empty() {
@@ -556,6 +569,9 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 self.expect("->").map_err(|e| e.at(&kind_path))?;
                 (Some(kind), payload)
             };
+            if SYNTAX {
+                self.syntax.arrows.push(arrow..self.at);
+            }
             self.trivia();
             let target_start = self.at;
             let target = self

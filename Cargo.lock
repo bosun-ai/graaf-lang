@@ -315,6 +315,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "graaf-edit"
+version = "0.1.0"
+dependencies = [
+ "graaf-core",
+ "graaf-format",
+ "graaf-schema",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "graaf-format"
 version = "0.1.0"
 dependencies = [
@@ -332,6 +344,7 @@ version = "0.1.0"
 dependencies = [
  "graaf-core",
  "graaf-derive",
+ "graaf-edit",
  "graaf-format",
  "graaf-schema",
  "graaf-schemars",
