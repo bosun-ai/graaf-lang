@@ -34,6 +34,7 @@ name = "graaf"
 workspace = true
 
 [dependencies]
+graaf-analysis = { version = "0.1.0", path = "crates/graaf-analysis", optional = true }
 graaf-core = { version = "0.1.0", path = "crates/graaf-core" }
 graaf-derive = { version = "0.1.0", path = "crates/graaf-derive" }
 graaf-edit = { version = "0.1.0", path = "crates/graaf-edit", optional = true }
@@ -50,6 +51,11 @@ serde_json = "1"
 name = "edit"
 required-features = ["edit"]
 
+[[example]]
+name = "analyze"
+required-features = ["analysis"]
+
 [features]
 petgraph = ["graaf-core/petgraph"]
 edit = ["dep:graaf-edit"]
+analysis = ["dep:graaf-analysis"]

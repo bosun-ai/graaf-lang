@@ -14,7 +14,7 @@ Rename the middle stop of a chain and update references once. Keep comments, lin
 
 ## Task 2 — Graph analysis
 
-**Planned.** Expose typed positions and ordered traversal on checked graphs. Add `graaf-analysis` with optional reverse and ID indexes, selected relationship traversal, reachability, shortest paths, cycle witnesses, topological order, strong components, dominance and lazy simple paths with caller limits.
+**Implemented.** [Analysis guide](analysis.md) · [Verification](../tests/analysis.rs). Rust matched Lean on 512 three-vertex graphs. The iterative traversal also passed a 20,000-vertex chain with a self-loop. Expose typed positions and ordered traversal on checked graphs. Add `graaf-analysis` with optional reverse and ID indexes, selected relationship traversal, reachability, shortest paths, cycle witnesses, topological order, strong components, dominance and lazy simple paths with caller limits.
 
 Test disconnected graphs, absent entry points, cycles, parallel edges, deep chains and filtered views. Preserve the default reader's compact index. Explain costs and prove graph claims.
 

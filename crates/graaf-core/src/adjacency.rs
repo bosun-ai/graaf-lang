@@ -1,16 +1,12 @@
 use graaf_schema::{Edge, GraphSchema, Node, Violation};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Arc {
-    pub(super) target: u32,
-    pub(super) edge: u32,
-}
+use crate::{EdgeIndex, Link, NodeIndex};
 
 #[derive(Debug)]
 pub(super) struct Adjacency {
     offsets: Box<[u32]>,
-    arcs: Box<[Arc]>,
+    arcs: Box<[Link]>,
 }
 
 pub(super) fn index(i: usize) -> Result<u32, Violation> {
@@ -95,13 +91,13 @@ impl Adjacency {
         }
         // Fill backwards using the end offsets as cursors. This preserves order
         // without allocating a separate cursor for every vertex.
-        let mut arcs = vec![Arc::default(); edges.len()];
+        let mut arcs = vec![Link::default(); edges.len()];
         for (i, (from, target)) in resolved.into_iter().enumerate().rev() {
             let cursor = &mut offsets[from as usize + 1];
             *cursor -= 1;
-            arcs[*cursor as usize] = Arc {
-                target,
-                edge: index(i)?,
+            arcs[*cursor as usize] = Link {
+                node: NodeIndex(target),
+                edge: EdgeIndex(index(i)?),
             };
         }
         offsets.rotate_left(1);
@@ -115,13 +111,13 @@ impl Adjacency {
                 adjacency
                     .arcs_from(node as usize)
                     .iter()
-                    .map(|arc| (arc.target, arc.edge))
+                    .map(|arc| (arc.node.0, arc.edge.0))
             })?;
         }
         Ok((adjacency, entry))
     }
 
-    pub(super) fn arcs_from(&self, source: usize) -> &[Arc] {
+    pub(super) fn arcs_from(&self, source: usize) -> &[Link] {
         let Some([start, end]) = self
             .offsets
             .get(source..)

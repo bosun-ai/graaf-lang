@@ -13,6 +13,8 @@ test "$(tree --features go)" = "$(printf '%s\n' "$common" thiserror | LC_ALL=C s
 test "$(tree --features python)" = "$(printf '%s\n' "$common" pyo3 | LC_ALL=C sort)"
 test "$(tree --features typescript)" = "$(printf '%s\n' "$common" wasm-bindgen | LC_ALL=C sort)"
 
+cargo check --locked -p graaf-lang --features edit
+cargo check --locked -p graaf-lang --features analysis
 production=$(cargo tree --locked --edges normal --prefix none -p graaf-lang)
 if printf '%s\n' "$production" | grep -E '^(graaf-(bindings|packages|benchmarks|edit|analysis|diff)|pyo3|wasm-bindgen|pest|criterion|dhat) '; then
     echo "Unexpected dependency in the default reader" >&2

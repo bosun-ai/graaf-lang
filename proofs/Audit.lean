@@ -1,5 +1,5 @@
 import Lean
-import Graaf.Rank
+import Graaf.Analysis
 import Graaf.Chain
 import Graaf.Relations
 

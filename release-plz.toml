@@ -17,7 +17,7 @@ git_release_name = "Graaf v{{ version }}"
 changelog_update = true
 changelog_path = "CHANGELOG.md"
 changelog_include = [
-    "graaf-lang", "graaf-bindings", "graaf-contracts", "graaf-core",
+    "graaf-analysis", "graaf-lang", "graaf-bindings", "graaf-contracts", "graaf-core",
     "graaf-derive", "graaf-edit", "graaf-format", "graaf-schema", "graaf-schemars",
 ]
 

@@ -261,6 +261,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7"
 
 [[package]]
+name = "graaf-analysis"
+version = "0.1.0"
+dependencies = [
+ "graaf-core",
+ "graaf-schema",
+ "thiserror",
+]
+
+[[package]]
 name = "graaf-benchmarks"
 version = "0.1.0"
 dependencies = [
@@ -342,6 +351,7 @@ dependencies = [
 name = "graaf-lang"
 version = "0.1.0"
 dependencies = [
+ "graaf-analysis",
  "graaf-core",
  "graaf-derive",
  "graaf-edit",

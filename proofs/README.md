@@ -23,6 +23,12 @@ Soundness means accepted evidence implies the claim. Completeness means evidence
 
 [Graph examples](Checks.lean) include parallel edges, a wrong root, malformed evidence and a retry. [Contract examples](ContractTests.lean) distinguish an edge label from a fact. The same edge may carry both successful and failed outcomes in a host that allows a step to continue after failure. The fact starts absent. An outcome can establish, preserve or clear it. A disconnected target cannot satisfy the requirement.
 
+## Structural queries
+
+[Analysis](Graaf/Analysis.lean) gives an independent specification of simple paths. Removing loops preserves reachability, introduces no new visits and cannot increase distance. Enumeration includes exactly the vertex-simple traces within the requested edge limit. On a valid finite graph this suffices to find a shortest path and decide which checkpoints occur on every path. The live-target check is separate. The model also proves that removing arrivals at a checkpoint finds bypasses, that mutual reachability is an equivalence relation, and that a positive-length cycle contradicts a forward topological order.
+
+[AnalysisCases](AnalysisCases.lean) enumerates all 512 directed graphs on three vertices, including self-loops. Each of the nine ordered vertex pairs gets four digits for shortest distance (9 for unreachable), number of simple paths, membership in the same component and a mask of mandatory checkpoints. A final bit records cycles. The [Rust suite](../tests/analysis.rs) compares those answers, replays cycle witnesses and separately tests parallel links, filters and deep inputs. This checks the algorithms against a small exhaustive model. It does not certify the Rust queue, stack, traversal order or memory layout.
+
 ## Checking Rust against Lean
 
 [DecisionCases.lean](DecisionCases.lean) enumerates all subsets of the eight possible labelled edges between two vertices, including self-loops and parallel results. It tries both choices of entry, producer, target and required result. That gives 256 graphs × 16 requirements. The Lean model computes 256 satisfied cases (`+`), 3,328 violations (`-`) and 512 unreachable targets (`?`).

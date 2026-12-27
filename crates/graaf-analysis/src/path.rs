@@ -1,0 +1,147 @@
+use crate::Analysis;
+use graaf_core::{EdgeIndex, Link, NodeIndex};
+use graaf_schema::GraphSchema;
+use std::collections::VecDeque;
+
+/// A walk through the selected graph. The zero-edge path contains one vertex.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Path {
+    pub(crate) nodes: Vec<NodeIndex>,
+    pub(crate) edges: Vec<EdgeIndex>,
+}
+impl Path {
+    #[must_use]
+    pub fn nodes(&self) -> &[NodeIndex] {
+        &self.nodes
+    }
+    #[must_use]
+    pub fn edges(&self) -> &[EdgeIndex] {
+        &self.edges
+    }
+
+    fn trace(start: NodeIndex, mut at: NodeIndex, parent: &[Option<Link>]) -> Self {
+        let mut nodes = vec![at];
+        let mut edges = Vec::new();
+        while at != start {
+            let link = parent[at.index()].expect("discovered node has a predecessor");
+            nodes.push(link.node);
+            edges.push(link.edge);
+            at = link.node;
+        }
+        nodes.reverse();
+        edges.reverse();
+        Self { nodes, edges }
+    }
+}
+
+impl<G: GraphSchema> Analysis<'_, G> {
+    /// All vertices reached from the source, in breadth-first order.
+    #[must_use]
+    pub fn reachable_from(&self, start: NodeIndex) -> Vec<NodeIndex> {
+        if start.index() >= self.len() {
+            return Vec::new();
+        }
+        let mut seen = vec![false; self.len()];
+        seen[start.index()] = true;
+        let mut order = vec![start];
+        let mut i = 0;
+        while i < order.len() {
+            for link in self.successors(order[i]) {
+                if !std::mem::replace(&mut seen[link.node.index()], true) {
+                    order.push(link.node);
+                }
+            }
+            i += 1;
+        }
+        order
+    }
+
+    /// Fewest edges, with ties broken by connection order.
+    #[must_use]
+    pub fn shortest_path(&self, start: NodeIndex, target: NodeIndex) -> Option<Path> {
+        self.avoiding(start, target, None)
+    }
+
+    /// A target must be live. The endpoints count as visited, including a zero-edge path.
+    #[must_use]
+    pub fn dominates(&self, start: NodeIndex, checkpoint: NodeIndex, target: NodeIndex) -> bool {
+        self.shortest_path(start, target).is_some()
+            && self.avoiding(start, target, Some(checkpoint)).is_none()
+    }
+
+    pub(crate) fn avoiding(
+        &self,
+        start: NodeIndex,
+        target: NodeIndex,
+        skip: Option<NodeIndex>,
+    ) -> Option<Path> {
+        if start.index() >= self.len() || target.index() >= self.len() || skip == Some(start) {
+            return None;
+        }
+        let mut parent = vec![None; self.len()];
+        let mut waiting = VecDeque::from([start]);
+        while let Some(node) = waiting.pop_front() {
+            if node == target {
+                return Some(Path::trace(start, target, &parent));
+            }
+            for Link { node: next, edge } in self.successors(node) {
+                if next != start && skip != Some(next) && parent[next.index()].is_none() {
+                    parent[next.index()] = Some(Link { node, edge });
+                    waiting.push_back(next);
+                }
+            }
+        }
+        None
+    }
+
+    /// Lazily visit vertex-simple paths in source order. Both limits are inclusive.
+    /// Exhausting the iterator can still take exponential time.
+    pub fn simple_paths(
+        &self,
+        start: NodeIndex,
+        target: NodeIndex,
+        max_edges: usize,
+        limit: usize,
+    ) -> impl Iterator<Item = Path> + '_ {
+        let mut active = vec![false; self.len()];
+        let mut path = Path {
+            nodes: vec![start],
+            edges: Vec::new(),
+        };
+        let mut cursors = Vec::new();
+        if start.index() < self.len() && target.index() < self.len() {
+            active[start.index()] = true;
+            cursors.push(0);
+        }
+        let mut remaining = limit;
+        std::iter::from_fn(move || {
+            while remaining > 0 {
+                let cursor = cursors.last_mut()?;
+                let node = *path.nodes.last()?;
+                if node != target
+                    && path.edges.len() < max_edges
+                    && let Some(&link) = self.graph.links_from(node).get(*cursor)
+                {
+                    *cursor += 1;
+                    if self.includes(link.edge) && !active[link.node.index()] {
+                        active[link.node.index()] = true;
+                        path.nodes.push(link.node);
+                        path.edges.push(link.edge);
+                        cursors.push(0);
+                    }
+                    continue;
+                }
+                let found = (node == target).then(|| path.clone());
+                active[node.index()] = false;
+                cursors.pop();
+                path.edges.pop();
+                path.nodes.pop();
+                if found.is_some() {
+                    remaining -= 1;
+                    return found;
+                }
+            }
+            None
+        })
+    }
+}

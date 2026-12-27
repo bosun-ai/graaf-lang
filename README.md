@@ -25,7 +25,7 @@ release.graaf: steps[1].needs: publish requires review.pass
 
 Graaf is a text format for typed directed graphs. The host defines the vocabulary and rules once. The reader resolves names, decodes payloads and checks the graph before returning it. A Rust caller gets `Checked<G>`, with ordered adjacency and access to the original typed data. Nothing in the document executes.
 
-[Roadmap](docs/roadmap.md) · [Editing](docs/editing.md) · [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
+[Roadmap](docs/roadmap.md) · [Editing](docs/editing.md) · [Analysis](docs/analysis.md) · [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
 
 ## Relationships belong to the schema
 

@@ -1,0 +1,94 @@
+use crate::reverse::Reverse;
+use graaf_core::{Checked, EdgeIndex, Link, NodeIndex};
+use graaf_schema::{GraphSchema, Node, Violation};
+use std::{collections::HashMap, sync::OnceLock};
+
+/// Borrow a checked graph for additional queries.
+pub trait Analyze<G: GraphSchema> {
+    fn analysis(&self) -> Analysis<'_, G>;
+}
+impl<G: GraphSchema> Analyze<G> for Checked<G> {
+    fn analysis(&self) -> Analysis<'_, G> {
+        Analysis {
+            graph: self,
+            ids: OnceLock::new(),
+            reverse: OnceLock::new(),
+            selected: None,
+        }
+    }
+}
+
+/// A read-only view. Filtering never changes vertex or edge positions.
+pub struct Analysis<'g, G: GraphSchema> {
+    pub(crate) graph: &'g Checked<G>,
+    ids: OnceLock<HashMap<&'g str, NodeIndex>>,
+    reverse: OnceLock<Reverse>,
+    selected: Option<Box<[bool]>>,
+}
+
+impl<'g, G: GraphSchema> Analysis<'g, G> {
+    /// Restrict every query on a new view to matching edges. Selections intersect.
+    #[must_use]
+    pub fn select(&self, mut keep: impl FnMut(&G::Edge) -> bool) -> Self {
+        let selected = self
+            .graph
+            .edge_indices()
+            .zip(self.graph.graph().edges())
+            .map(|(i, e)| self.includes(i) && keep(e))
+            .collect();
+        Self {
+            selected: Some(selected),
+            ..self.graph.analysis()
+        }
+    }
+
+    pub(crate) fn ids(&self) -> &HashMap<&'g str, NodeIndex> {
+        self.ids.get_or_init(|| {
+            self.graph
+                .graph()
+                .nodes()
+                .iter()
+                .zip(self.graph.node_indices())
+                .map(|(n, i)| (n.id(), i))
+                .collect()
+        })
+    }
+
+    /// Look up a node by stable ID, building the lookup table on first use.
+    ///
+    /// # Errors
+    /// Reports an unknown ID at the schema's node collection.
+    pub fn node(&self, id: &str) -> Result<NodeIndex, Violation> {
+        self.ids()
+            .get(id)
+            .copied()
+            .ok_or_else(|| Violation::at(G::SCHEMA.nodes, format!("unknown node '{id}'")))
+    }
+
+    pub(crate) fn includes(&self, id: EdgeIndex) -> bool {
+        self.selected
+            .as_ref()
+            .is_none_or(|selected| selected[id.index()])
+    }
+    pub(crate) fn len(&self) -> usize {
+        self.graph.graph().nodes().len()
+    }
+
+    /// Original source order, preserving parallel connections.
+    pub fn successors(&self, source: NodeIndex) -> impl Iterator<Item = Link> + '_ {
+        self.graph
+            .links_from(source)
+            .iter()
+            .copied()
+            .filter(|link| self.includes(link.edge))
+    }
+
+    /// Incoming links in original edge order, indexed on demand.
+    pub fn predecessors(&self, target: NodeIndex) -> impl Iterator<Item = Link> + '_ {
+        self.reverse
+            .get_or_init(|| Reverse::new(self))
+            .incoming(target)
+            .iter()
+            .copied()
+    }
+}

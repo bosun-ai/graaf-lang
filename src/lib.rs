@@ -3,7 +3,9 @@
 #[cfg(feature = "edit")]
 pub use graaf_edit::{Document, Edit, EditError, Occurrence, Preview};
 
-pub use graaf_core::{Checked, Reachability};
+#[cfg(feature = "analysis")]
+pub use graaf_analysis::{Analysis, Analyze, Cycle, Path};
+pub use graaf_core::{Checked, EdgeIndex, Link, NodeIndex, Reachability};
 pub use graaf_derive::{Edge, EdgeKind, GraphSchema, Node, NodeKind, Ports};
 pub use graaf_format::{
     Error, Expected, Segment, SourceMap, expected, from_file, from_str, from_str_at,
