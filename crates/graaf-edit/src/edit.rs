@@ -153,7 +153,9 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
             if token.starts_with('{')
                 && let Some(key) = self.doc.syntax.group_key(span.start)
             {
-                self.replace(key.end..key.end, ":".into());
+                // A shared name token follows the same overlap rules as its value.
+                let name = &self.doc.source()[key.clone()];
+                self.replace(key, format!("{name}:"));
             }
             self.replace(span, data_text(value));
         }

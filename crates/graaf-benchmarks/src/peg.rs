@@ -49,11 +49,12 @@ pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Docu
         match body.as_rule() {
             Rule::chain => connections(schema, id, body, &mut doc.edges)?,
             Rule::declarations => {
-                let (_, fields) = schema.fields.resolve(id).ok_or_else(|| {
+                let map = schema.fields.resolve(id).ok_or_else(|| {
                     Error::new(span(&name), format!("expected ':' after field '{id}'")).at(id)
                 })?;
-                let entries = data::declarations(body, fields).map_err(|e| e.under(id))?;
-                data::insert(&mut doc.fields, &name, entries)?;
+                let entries =
+                    data::declarations(body, map.declaration).map_err(|e| e.under(map.output))?;
+                data::insert(&mut doc.fields, &name, map.input.into(), entries)?;
             }
             _ if !explicit && id == "entry" && schema.entry.is_some() => {
                 let key = schema.entry.unwrap_or("entry");
@@ -73,8 +74,9 @@ pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Docu
                 if id == schema.nodes || id == schema.edges || Some(id) == schema.entry {
                     return Err(Error::new(span(&name), "reserved graph field").at(id));
                 }
+                let input = schema.fields.resolve(id).map_or(id, |map| map.input);
                 let field = data::value(body, 0).map_err(|e| e.under(id))?;
-                data::insert(&mut doc.fields, &name, field)?;
+                data::insert(&mut doc.fields, &name, input.into(), field)?;
             }
         }
     }

@@ -109,7 +109,7 @@ struct Limit {
 
 `GraphSchema` discovers `HashMap` and `BTreeMap` fields through their Rust types, including type aliases. For a generic value type, give it a `T: graaf::Field` bound where the graph is defined. Discovery happens at compile time. Plain maps retain the ordinary record syntax even when their data happens to have the same keys.
 
-For an existing `#[serde(flatten)]` record, derive `graaf::Fields` on the inner struct to expose its maps. Each flattened record that contributes maps needs this derive. Serde renames and aliases work on both the map and its members. Completions use the map's serialized name. [The field tests](../tests/fields.rs) cover two maps with independent vocabularies, literal keys, aliases and source edits.
+For an existing `#[serde(flatten)]` record, derive `graaf::Fields` on the inner struct to expose its maps. Each flattened record that contributes maps needs this derive. Serde renames and aliases work on both the map and its members. Completions, diagnostics and edits use the map's serialized name. With `#[serde(rename(serialize = "settings", deserialize = "controls"))]`, Graaf accepts `controls` and its own output `settings`, passes the map to Serde as `controls` and prints `settings`. Both names select the same map, so using both in one document is a duplicate. [The field tests](../tests/fields.rs) cover two maps with independent vocabularies, literal keys, aliases and source edits.
 
 Run `cargo run --example fields` to format the example and `cargo run --example fields -- --schema` to inspect it. `x-graaf.fields.limits` contains `{"type":"unit","required":"enforced","default":"ceiling"}`. Schemars describes the underlying values. Rust code can resolve a field name with `schema.fields.resolve("limits")`.
 

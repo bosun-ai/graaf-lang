@@ -14,7 +14,7 @@ mod violation;
 mod vocabulary;
 
 pub use edge::{Edge, EdgeKind, EdgeKind as Ports, Outcomes};
-pub use field::{Declaration, Field, FieldSet, Fields};
+pub use field::{Declaration, DeclaredMap, Field, FieldSet, Fields};
 pub use graph::{GraphSchema, Rules, Schema};
 pub use node::{Node, NodeKind};
 pub use path::Segment;

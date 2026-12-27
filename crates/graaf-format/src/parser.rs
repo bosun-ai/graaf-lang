@@ -357,14 +357,14 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         compact: bool,
     ) -> Result<(), Error> {
         let s = self.schema;
-        let declaration = s.fields.resolve(name);
-        let field = declaration.map_or(name, |(key, _)| key);
+        let group = s.fields.resolve(name);
+        let field = group.map_or(name, |map| map.output);
         let path = Self::member("", field);
         if field == s.nodes || field == s.edges || Some(field) == s.entry {
             return Err(Error::new(span, format!("reserved graph field '{name}'")).at(&path));
         }
         let value = if compact {
-            let Some((key, fields)) = declaration else {
+            let Some(map) = group else {
                 return Err(
                     Error::new(span, format!("expected ':' after field '{name}'")).at(&path),
                 );
@@ -372,7 +372,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             if SYNTAX {
                 self.syntax.groups.push((self.at, span.clone()));
             }
-            self.declarations(key, fields, &path)
+            self.declarations(map.output, map.declaration, &path)
                 .map_err(|e| e.at(&path))?
         } else {
             if SYNTAX {
@@ -380,7 +380,8 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             }
             self.value(&path, 0)?
         };
-        insert(data, field, value, span).map_err(|e| e.at(&path))
+        let input = group.map_or(name, |map| map.input);
+        insert(data, input, value, span).map_err(|e| e.at(&path))
     }
 
     fn node(

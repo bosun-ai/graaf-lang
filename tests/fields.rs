@@ -286,6 +286,56 @@ fn a_map_can_use_a_serde_alias_when_reading_and_its_own_name_when_writing() {
 }
 
 #[test]
+fn a_map_can_read_one_name_and_use_another_for_paths_and_output() {
+    #[derive(Debug, Deserialize, Serialize, GraphSchema, PartialEq)]
+    struct Probe {
+        #[serde(rename(serialize = "settings", deserialize = "controls"), default)]
+        options: Settings<Setting>,
+        #[graaf(nodes)]
+        nodes: Vec<Stage>,
+        #[graaf(edges)]
+        edges: Vec<Wire>,
+    }
+
+    for source in [
+        "Probe { controls { width: Pixels } start: Capture }",
+        r#"Probe { controls: { width: { dataType: "Pixels", must: true } } start: Capture }"#,
+    ] {
+        let (checked, spans) = graaf::from_str_with_spans::<Probe>(source).unwrap();
+        assert!(checked.graph().options["width"].mandatory);
+        assert!(spans.contains_key("settings.width.must"));
+        let printed = graaf::to_string(checked.graph()).unwrap();
+        assert!(printed.contains("settings {"));
+        assert_eq!(
+            graaf::from_str::<Probe>(&printed).unwrap().graph(),
+            checked.graph()
+        );
+
+        let duplicate = source.replace("start:", "settings {} start:");
+        let error = graaf::from_str::<Probe>(&duplicate).unwrap_err();
+        assert_eq!(error.path(), "settings");
+        assert_eq!(&duplicate[error.span()], "settings");
+
+        let invalid = source.replace("Pixels", "Unknown");
+        let error = graaf::from_str::<Probe>(&invalid).unwrap_err();
+        assert_eq!(error.path(), "settings.width.dataType");
+        assert_eq!(invalid[error.span()].trim_matches('"'), "Unknown");
+
+        #[cfg(feature = "edit")]
+        {
+            use graaf::Segment::{Field, Key};
+            let doc = graaf::Document::<Probe>::parse("probe.graaf", source).unwrap();
+            let mut edit = doc.edit();
+            edit.set(&[Field("settings"), Key("width"), Field("must")], &false)
+                .unwrap();
+            let next = edit.apply().unwrap();
+            assert!(!next.checked().graph().options["width"].mandatory);
+            assert!(next.source().contains("controls"));
+        }
+    }
+}
+
+#[test]
 fn a_generic_value_can_declare_its_field_contract() {
     #[derive(Debug, Deserialize, GraphSchema)]
     struct Generic<T: Field> {
@@ -359,6 +409,22 @@ fn replacing_a_compact_map_keeps_the_rest_of_the_document_intact() {
         assert!(next.source().contains("// fps\n"));
         assert!(next.source().ends_with("\n    start: Capture\n}"));
     }
+}
+
+#[cfg(feature = "edit")]
+#[test]
+fn setting_the_same_short_group_twice_has_the_same_effect_as_setting_it_once() {
+    use graaf::Segment::Field;
+    let text = SOURCE.replace("limits { burst: Frames = 5 }", "limits // fps\n    {}");
+    let doc = graaf::Document::<Camera>::parse("camera.graaf", &text).unwrap();
+    let mut edit = doc.edit();
+    for _ in 0..2 {
+        edit.set(&[Field("limits")], &doc.checked().graph().device.limits)
+            .unwrap();
+    }
+    let next = edit.apply().unwrap();
+    assert_eq!(next.source(), text.replace("limits //", "limits: //"));
+    assert_eq!(next.checked().graph(), doc.checked().graph());
 }
 
 #[cfg(feature = "edit")]

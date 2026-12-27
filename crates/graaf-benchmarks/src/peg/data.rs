@@ -3,10 +3,6 @@ use crate::de::Object;
 use graaf_schema::Declaration;
 use serde_json::Value;
 
-pub(super) fn insert(map: &mut Object, key: &Token<'_>, value: Value) -> Result<(), Error> {
-    put(map, key, value, None)
-}
-
 fn put(
     map: &mut Object,
     key: &Token<'_>,
@@ -24,6 +20,15 @@ fn put(
         return Err(Error::new(span(key), "field belongs in the declaration")
             .at(&graaf::Segment::path(&[graaf::Segment::Key(&name)])));
     }
+    insert(map, key, name, value)
+}
+
+pub(super) fn insert(
+    map: &mut Object,
+    key: &Token<'_>,
+    name: String,
+    value: Value,
+) -> Result<(), Error> {
     if map.insert(name, value).is_some() {
         return Err(Error::new(span(key), "duplicate field").at(key.as_str()));
     }
@@ -112,7 +117,7 @@ pub(super) fn declarations(group: Token<'_>, roles: &Declaration) -> Result<Valu
             })?;
             data.insert(roles.default.into(), item);
         }
-        insert(&mut fields, &key, data.into())?;
+        put(&mut fields, &key, data.into(), None)?;
     }
     Ok(fields.into())
 }

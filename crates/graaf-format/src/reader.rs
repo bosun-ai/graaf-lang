@@ -90,7 +90,7 @@ fn decode<'s, G: GraphSchema + Deserialize<'s>, const MAP: bool, const SYNTAX: b
         Ok(graph) => graph,
         Err(error) => {
             locations(true)?;
-            let path = crate::field::path_for(error.path());
+            let path = crate::field::path_for(error.path(), &G::SCHEMA.fields);
             return Err(error.into_inner().at(&path).locate(source, &spans, &syntax));
         }
     };

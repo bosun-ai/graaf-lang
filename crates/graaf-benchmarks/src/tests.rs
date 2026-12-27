@@ -125,6 +125,7 @@ fn typed_fields_nested_records_and_lists_survive_both_readers() {
 
     #[derive(Debug, Deserialize, Eq, PartialEq, graaf::GraphSchema)]
     struct Pipeline {
+        #[serde(rename(serialize = "inputs", deserialize = "controls"))]
         inputs: BTreeMap<String, Input>,
         #[graaf(entry)]
         first: String,
@@ -165,6 +166,22 @@ fn typed_fields_nested_records_and_lists_survive_both_readers() {
     for reader in Reader::ALL {
         let actual = reader.checked::<Pipeline>(source).unwrap();
         assert_eq!(actual.graph(), expected.graph());
+        let input = source.replace("inputs {", "controls {");
+        assert_eq!(
+            reader.checked::<Pipeline>(&input).unwrap().graph(),
+            expected.graph()
+        );
+        for key in ["inputs", "controls"] {
+            let text = format!("Pipeline {{ {key}: {{}} entry: a a: Check }}");
+            assert!(
+                reader
+                    .checked::<Pipeline>(&text)
+                    .unwrap()
+                    .graph()
+                    .inputs
+                    .is_empty()
+            );
+        }
         let invalid = source.replace("env: String", "env: String? with { preset: [] }");
         let error = reader.checked::<Pipeline>(&invalid).unwrap_err();
         assert_eq!(error.path(), "inputs.env.preset", "{reader:?}");

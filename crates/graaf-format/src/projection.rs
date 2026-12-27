@@ -103,7 +103,7 @@ impl<'a> Projection<'a> {
 
 fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Value, Error> {
     serde_path_to_error::serialize(value, serde_json::value::Serializer).map_err(|error| {
-        let path = path_for(error.path());
+        let path = path_for(error.path(), &graaf_schema::FieldSet::Plain);
         Error::caused_by(0..0, error.into_inner()).at(&path)
     })
 }

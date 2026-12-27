@@ -114,7 +114,7 @@ fn graph_field(text: &mut String, field: &str, value: Value, schema: &Schema) ->
         return Err(Error::new(0..0, format!("invalid graph field '{field}'")));
     }
     let _ = write!(text, "    {field}");
-    if let Some((_, fields)) = schema.fields.resolve(field)
+    if let Some(fields) = schema.fields.resolve(field).map(|map| map.declaration)
         && value
             .as_object()
             .is_some_and(|group| group.values().all(|value| can_declare(value, fields)))

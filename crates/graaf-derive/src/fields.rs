@@ -29,9 +29,10 @@ pub(super) fn discover(c: &Container) -> Result<Tokens> {
             return Some(quote!(::graaf::__private::Of::<#ty>::FLATTENED));
         }
         let name = field.attrs.name().serialize_name();
-        let aliases = field.attrs.aliases().iter().filter(|alias| *alias != name);
+        let input = field.attrs.name().deserialize_name();
+        let aliases = field.attrs.aliases().iter().filter(|alias| *alias != input);
         Some(quote!(::graaf::FieldSet::named(
-            #name, &[#(#aliases),*], ::graaf::__private::Of::<#ty>::MAP
+            #name, #input, &[#(#aliases),*], ::graaf::__private::Of::<#ty>::MAP
         )))
     });
     Ok(quote!({

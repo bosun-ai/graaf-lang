@@ -33,13 +33,24 @@ impl Declaration {
     }
 }
 
+/// The Serde names and shorthand supported by one map on the graph.
+#[derive(Clone, Copy, Debug)]
+pub struct DeclaredMap {
+    /// Name used for printing, completion and source paths.
+    pub output: &'static str,
+    /// Name accepted by the host's deserializer.
+    pub input: &'static str,
+    pub declaration: &'static Declaration,
+    aliases: &'static [&'static str],
+}
+
 /// A static view of the declarations available on a graph or flattened record.
 #[derive(Clone, Copy, Debug)]
 pub enum FieldSet {
     #[doc(hidden)]
     Plain,
     #[doc(hidden)]
-    Map(&'static str, &'static [&'static str], &'static Declaration),
+    Map(DeclaredMap),
     #[doc(hidden)]
     Record(&'static [Self]),
 }
@@ -48,22 +59,30 @@ impl FieldSet {
     #[doc(hidden)]
     #[must_use]
     pub const fn named(
-        name: &'static str,
+        output: &'static str,
+        input: &'static str,
         aliases: &'static [&'static str],
         declaration: Option<&'static Declaration>,
     ) -> Self {
         match declaration {
-            Some(info) => Self::Map(name, aliases, info),
+            Some(declaration) => Self::Map(DeclaredMap {
+                output,
+                input,
+                declaration,
+                aliases,
+            }),
             None => Self::Plain,
         }
     }
 
-    /// Resolve a name or input alias to the output key and declaration syntax.
+    /// Resolve a serialized name, input name or alias to its declared map.
     #[must_use]
-    pub fn resolve(&self, name: &str) -> Option<(&'static str, &'static Declaration)> {
+    pub fn resolve(&self, name: &str) -> Option<&DeclaredMap> {
         match self {
-            Self::Map(key, aliases, info) if *key == name || aliases.contains(&name) => {
-                Some((key, info))
+            Self::Map(field)
+                if field.output == name || field.input == name || field.aliases.contains(&name) =>
+            {
+                Some(field)
             }
             Self::Record(fields) => fields.iter().find_map(|field| field.resolve(name)),
             _ => None,
@@ -73,7 +92,7 @@ impl FieldSet {
     fn write<M: SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         match self {
             Self::Plain => {}
-            Self::Map(key, _, info) => map.serialize_entry(key, info)?,
+            Self::Map(field) => map.serialize_entry(field.output, field.declaration)?,
             Self::Record(fields) => {
                 for field in *fields {
                     field.write(map)?;
