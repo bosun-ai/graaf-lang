@@ -42,7 +42,8 @@ export interface Multigraph {
     meta?: Record<string, Json>;
 }
 
-type StructuralOptions = Options<"Multigraph"> & {schema: "Multigraph"};
+type Selected<S extends SchemaName> = Options<S> & { schema: S };
+type GraphFor<S extends SchemaName> = S extends "Multigraph" ? Multigraph : Graph;
 
 interface Variant {
     description?: string;
@@ -140,14 +141,14 @@ function call<T>(op: string, options: Options<SchemaName>, data: {source?: strin
 }
 
 /** Read one graph. The selected schema must agree with the document. */
-export function parse(source: string, options: StructuralOptions): Multigraph;
+export function parse<S extends SchemaName>(source: string, options: Selected<S>): GraphFor<S>;
 export function parse(source: string, options?: Options): Graph;
 export function parse(source: string, options: Options<SchemaName> = {}): Graph | Multigraph {
     return call("parse", options, {source});
 }
 
 /** Check the edited graph before producing a document. */
-export function format(graph: Multigraph, options: StructuralOptions): string;
+export function format<S extends SchemaName>(graph: NoInfer<GraphFor<S>>, options: Selected<S>): string;
 export function format(graph: Graph, options?: Options): string;
 export function format(graph: Graph | Multigraph, options: Options<SchemaName> = {}): string {
     return call("format", options, {graph});
