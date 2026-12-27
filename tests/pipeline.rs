@@ -495,3 +495,52 @@ fn each_arrow_in_a_chain_selects_its_own_result() {
         checked.graph()
     );
 }
+
+#[test]
+fn conflicting_metadata_points_to_the_reserved_key() {
+    for (field, path, key) in [
+        (
+            "one: ShellCommand(\"pwd\")\n    with {\n        key: \"other\"\n    }",
+            "jobs[0].key",
+            "key",
+        ),
+        (
+            "one -> two {\n        source: \"other\"\n    }",
+            "links[0].source",
+            "source",
+        ),
+        (
+            "params { count: Number with {\n        description: \"Test\"\n        type: \"String\"\n    } }",
+            "params.count.type",
+            "type",
+        ),
+    ] {
+        let source = format!("Pipeline {{\n    {field}\n}}");
+        let err = graaf::from_str::<Build>(&source).unwrap_err();
+        assert_eq!(err.path(), path);
+        assert_eq!(&source[err.span()], key);
+    }
+}
+
+#[test]
+fn an_absent_value_does_not_blame_the_next_field() {
+    for (field, path, key) in [
+        (
+            "one: Review {\n        needed: // absent\n        reviewers: [\"alex\"]\n    }",
+            "jobs[0].approval.needed",
+            "needed",
+        ),
+        ("title:\n    entry: a", "title", "title"),
+        (
+            "one: Review { reviewers: []\n        needed:\n    }",
+            "jobs[0].approval.needed",
+            "needed",
+        ),
+        ("entry:\n    check: ShellCommand(\"cmd\")", "first", "entry"),
+    ] {
+        let source = format!("Pipeline {{\n    {field}\n}}");
+        let err = graaf::from_str::<Build>(&source).unwrap_err();
+        assert_eq!(err.path(), path, "{err}");
+        assert_eq!(&source[err.span()], key, "{err}");
+    }
+}

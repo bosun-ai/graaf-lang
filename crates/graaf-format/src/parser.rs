@@ -218,6 +218,25 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         }
     }
 
+    // A following declaration or closing delimiter belongs to the next
+    // token. Point at the field whose value is missing instead.
+    fn require_value(&self, key: Range<usize>) -> Result<(), Error> {
+        let rest = self.rest();
+        if rest.is_empty()
+            || rest.starts_with([',', '}'])
+            || (rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && rest
+                    .trim_start_matches(|c: char| {
+                        c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
+                    })
+                    .trim_start()
+                    .starts_with(':'))
+        {
+            return Err(Error::new(key, "expected a value after ':'"));
+        }
+        Ok(())
+    }
+
     fn header(&mut self) -> Result<(), Error> {
         let s = self.schema;
         self.take("\u{feff}");
@@ -269,6 +288,8 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             } else if !explicit && name == "entry" && s.entry.is_some() {
                 let key = s.entry.unwrap_or("entry");
                 self.trivia();
+                self.require_value(name_span.clone())
+                    .map_err(|e| e.at(key))?;
                 let pos = self.at;
                 let id = self.identifier().map_err(|e| e.at(key))?;
                 self.record(key, pos..self.at);
@@ -284,6 +305,8 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 {
                     self.expected = Some(Expected::NodeKind);
                 }
+                self.require_value(name_span.clone())
+                    .map_err(|e| e.at(name))?;
                 if explicit || self.rest().starts_with(|ch: char| ch.is_ascii_uppercase()) {
                     let pos = self.at;
                     let kind = self
@@ -361,33 +384,14 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                     .keys
                     .push((pos, kind_end - kind.name.len()..kind_end));
             }
-            let data = self.object(&field, 0).map_err(|e| e.at(&field))?;
+            let data = self
+                .object(&field, 0, Fields::Data)
+                .map_err(|e| e.at(&field))?;
             self.record(field, pos..self.at);
             Some(Value::Object(data))
         };
         let requirement = self.requirement(&path, prior)?;
-        let mark = self.at;
-        let fields = self.metadata(&path)?;
-        for key in fields.keys() {
-            if Some(key.as_str()) == s.requires {
-                return Err(
-                    Error::new(mark..self.at, "use requires node.port before with")
-                        .at(&Self::member(&path, key)),
-                );
-            }
-            if key == s.id || Some(key.as_str()) == s.action {
-                return Err(
-                    Error::new(mark..self.at, format!("duplicate field '{key}'"))
-                        .at(&Self::member(&path, key)),
-                );
-            }
-            if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) {
-                return Err(
-                    Error::new(mark..self.at, "node metadata cannot change its kind")
-                        .at(&Self::member(&path, key)),
-                );
-            }
-        }
+        let fields = self.metadata(&path, Fields::Node)?;
         self.record(path, span.start..self.at);
         Ok(Node {
             id: name,
@@ -517,13 +521,13 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         Ok((kind, start..self.at))
     }
 
-    fn metadata(&mut self, path: &str) -> Result<Object, Error> {
+    fn metadata(&mut self, path: &str, fields: Fields) -> Result<Object, Error> {
         let mark = self.at;
         self.trivia();
         if self.rest().starts_with("with") && self.identifier()? == "with" {
             self.trivia();
             if self.rest().starts_with('{') {
-                return self.object(path, 0);
+                return self.object(path, 0, fields);
             }
         }
         self.at = mark;
@@ -545,6 +549,8 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             }
             let ty_at = self.at;
             let type_path = Self::member(&path, "type");
+            self.require_value(key.clone())
+                .map_err(|e| e.at(&type_path))?;
             let ty = self.identifier().map_err(|e| e.at(&type_path))?;
             self.record(type_path, ty_at..self.at);
             let optional = self.take("?");
@@ -556,16 +562,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             let required = !optional && !parameter.contains_key("default");
             parameter.insert("type".into(), ty.into());
             parameter.insert("required".into(), required.into());
-            for (field, value) in self.metadata(&path)? {
-                if matches!(field.as_str(), "type" | "required" | "default") {
-                    return Err(Error::new(
-                        at..self.at,
-                        format!("'{field}' belongs in the parameter declaration"),
-                    )
-                    .at(&Self::member(&path, &field)));
-                }
-                parameter.insert(field, value);
-            }
+            parameter.extend(self.metadata(&path, Fields::Parameter)?);
             insert(&mut params, &name, parameter.into(), key).map_err(|e| e.at(&path))?;
             self.record(path, at..self.at);
             self.separator()?;
@@ -619,19 +616,15 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             let target_span = target_start..self.at;
             self.trivia();
             let metadata = if self.rest().starts_with('{') {
-                let start = self.at;
-                let props = self.object(&path, 0).map_err(|e| e.at(&path))?;
-                for key in [Some(s.from), Some(s.to), port.and(s.port)]
-                    .into_iter()
-                    .flatten()
-                {
-                    if props.contains_key(key) {
-                        return Err(
-                            Error::new(start..self.at, format!("duplicate field '{key}'"))
-                                .at(&Self::member(&path, key)),
-                        );
-                    }
-                }
+                let props = self
+                    .object(
+                        &path,
+                        0,
+                        Fields::Edge {
+                            named: port.is_some(),
+                        },
+                    )
+                    .map_err(|e| e.at(&path))?;
                 Some(Box::new(props))
             } else {
                 None
@@ -673,14 +666,16 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 Ok(Some(value))
             }
             Payload::Record => {
-                let value = self.object(&field, 0).map_err(|e| e.at(&field))?;
+                let value = self
+                    .object(&field, 0, Fields::Data)
+                    .map_err(|e| e.at(&field))?;
                 self.record(field, start..self.at);
                 Ok(Some(Value::Object(value)))
             }
         }
     }
 
-    fn object(&mut self, path: &str, depth: usize) -> Result<Object, Error> {
+    fn object(&mut self, path: &str, depth: usize, fields: Fields) -> Result<Object, Error> {
         self.expect("{")?;
         let mut map = Object::new();
         while !self.take("}") {
@@ -688,10 +683,14 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             let key = self.key()?;
             let end = self.at;
             let field = Self::member(path, &key);
+            fields
+                .check(self.schema, &key, start..end)
+                .map_err(|e| e.at(&field))?;
             self.expect(":").map_err(|e| e.at(&field))?;
+            self.trivia();
+            self.require_value(start..end).map_err(|e| e.at(&field))?;
             if SYNTAX {
                 // Capture before descending so the value offsets stay sorted.
-                self.trivia();
                 self.syntax.keys.push((self.at, start..end));
             }
             let val = self.value(&field, depth + 1)?;
@@ -712,7 +711,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         self.trivia();
         let start = self.at;
         let data = match self.rest().as_bytes().first() {
-            Some(b'{') => Value::Object(self.object(path, depth)?),
+            Some(b'{') => Value::Object(self.object(path, depth, Fields::Data)?),
             Some(b'[') => {
                 self.at += 1;
                 let mut output = Vec::new();
@@ -746,6 +745,39 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         };
         self.record(path, start..self.at);
         Ok(data)
+    }
+}
+
+// Check metadata as its keys are read, while their source ranges are known.
+#[derive(Clone, Copy)]
+enum Fields {
+    Data,
+    Node,
+    Edge { named: bool },
+    Parameter,
+}
+
+impl Fields {
+    fn check(self, s: &Schema, key: &str, span: Range<usize>) -> Result<(), Error> {
+        let message = match self {
+            Self::Node if Some(key) == s.requires => "use requires node.port before with".into(),
+            Self::Node if key == s.id || Some(key) == s.action => {
+                format!("duplicate field '{key}'")
+            }
+            Self::Node if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) => {
+                "node metadata cannot change its kind".into()
+            }
+            Self::Edge { named }
+                if key == s.from || key == s.to || (named && Some(key) == s.port) =>
+            {
+                format!("duplicate field '{key}'")
+            }
+            Self::Parameter if matches!(key, "type" | "required" | "default") => {
+                format!("'{key}' belongs in the parameter declaration")
+            }
+            _ => return Ok(()),
+        };
+        Err(Error::new(span, message))
     }
 }
 
