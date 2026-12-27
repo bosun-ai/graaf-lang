@@ -544,3 +544,29 @@ fn an_absent_value_does_not_blame_the_next_field() {
         assert_eq!(&source[err.span()], key, "{err}");
     }
 }
+
+#[test]
+fn unfinished_declarations_do_not_consume_the_start_of_the_next_node() {
+    for (field, path, token) in [
+        (
+            "one: ShellCommand\n    next: ShellCommand(\"pwd\")",
+            "jobs[0].shell_command",
+            "ShellCommand",
+        ),
+        (
+            "one ->\n    next: ShellCommand(\"pwd\")",
+            "links[0].target",
+            "->",
+        ),
+        (
+            "one: Review {\n        needed:\n        \"reviewers\": [\"alex\"]\n    }",
+            "jobs[0].approval.needed",
+            "needed",
+        ),
+    ] {
+        let source = format!("Pipeline {{\n    {field}\n}}");
+        let err = graaf::from_str::<Build>(&source).unwrap_err();
+        assert_eq!(err.path(), path, "{err}");
+        assert_eq!(&source[err.span()], token, "{err}");
+    }
+}

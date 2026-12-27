@@ -220,9 +220,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
 
     // A following declaration or closing delimiter belongs to the next
     // token. Point at the field whose value is missing instead.
-    fn require_value(&self, key: Range<usize>) -> Result<(), Error> {
+    fn value_missing(&self) -> bool {
         let rest = self.rest();
-        if rest.is_empty()
+        rest.is_empty()
             || rest.starts_with([',', '}'])
             || (rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                 && rest
@@ -231,7 +231,10 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                     })
                     .trim_start()
                     .starts_with(':'))
-        {
+    }
+
+    fn require_value(&self, key: Range<usize>) -> Result<(), Error> {
+        if self.value_missing() {
             return Err(Error::new(key, "expected a value after ':'"));
         }
         Ok(())
@@ -379,10 +382,12 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             Some(value)
         } else {
             let pos = self.at;
+            let name = kind_end - kind.name.len()..kind_end;
+            if !self.rest().starts_with('{') {
+                return Err(Error::new(name, "expected a node payload in '(' or '{'").at(&field));
+            }
             if SYNTAX {
-                self.syntax
-                    .keys
-                    .push((pos, kind_end - kind.name.len()..kind_end));
+                self.syntax.keys.push((pos, name));
             }
             let data = self
                 .object(&field, 0, Fields::Data)
@@ -605,10 +610,15 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 self.expect("->").map_err(|e| e.at(&kind_path))?;
                 (Some(kind), payload)
             };
-            if SYNTAX {
-                self.syntax.arrows.push(arrow..self.at);
-            }
+            let arrow_span = arrow..self.at;
             self.trivia();
+            if self.value_missing() {
+                return Err(Error::new(arrow_span, "expected an edge target")
+                    .at(&Self::member(&path, s.to)));
+            }
+            if SYNTAX {
+                self.syntax.arrows.push(arrow_span);
+            }
             let target_start = self.at;
             let target = self
                 .identifier()
@@ -694,6 +704,10 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 self.syntax.keys.push((self.at, start..end));
             }
             let val = self.value(&field, depth + 1)?;
+            // A quoted key is also a valid string until its colon appears.
+            if val.is_string() && self.rest().trim_start().starts_with(':') {
+                return Err(Error::new(start..end, "expected a value after ':'").at(&field));
+            }
             insert(&mut map, &key, val, start..end).map_err(|e| e.at(&field))?;
             self.separator()?;
         }
