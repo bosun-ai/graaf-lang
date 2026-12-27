@@ -28,6 +28,15 @@ impl Segment<'_> {
         }
     }
 
+    /// Whether this segment is the last component of an encoded source path.
+    #[must_use]
+    pub fn ends(self, path: &str) -> bool {
+        let suffix = Self::path(&[self]);
+        path.strip_suffix(&suffix).is_some_and(|parent| {
+            parent.is_empty() || parent.ends_with('.') || suffix.starts_with('[')
+        })
+    }
+
     /// The unambiguous key used by the source map.
     #[must_use]
     pub fn path(parts: &[Self]) -> String {

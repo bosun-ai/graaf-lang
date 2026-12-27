@@ -33,6 +33,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(graaf.loads(graaf.dumps(graph, schema="Dag"), schema="Dag"), graph)
         self.assertEqual(graaf.schemas(), ["Graph", "Dag", "Multigraph"])
         self.assertTrue(graaf.schema("Dag")["rules"]["acyclic"])
+        self.assertEqual(graaf.schema("Dag")["fields"], {})
         self.assertFalse(graaf.schema()["rules"]["acyclic"])
         self.assertEqual(graaf.expected("Dag { entry: a a: Node b: Node requires a.", schema="Dag"), {"kind": "outcome"})
         self.assertIsNone(graaf.expected('Graph { a: Data("'))

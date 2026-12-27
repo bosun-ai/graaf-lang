@@ -7,7 +7,7 @@ id      = @{ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_" | ("-" ~ !">"))* }
 
 document = _{ SOI ~ ws ~ ("\u{FEFF}" ~ ws)? ~ id ~ ws ~ "{" ~ ws
              ~ (statement ~ (sep ~ statement)* ~ sep?)? ~ "}" ~ ws ~ EOI }
-statement = _{ explicit | id ~ (ws ~ (":" ~ ws ~ (value | action) | parameters) | chain) }
+statement = _{ explicit | id ~ (ws ~ (":" ~ ws ~ (value | action) | declarations) | chain) }
 explicit  =  { "node" ~ gap ~ id ~ ws ~ ":" ~ ws ~ action }
 action    =  { id ~ (ws ~ payload)? ~ (gap ~ "requires" ~ gap ~ requirement)? ~ metadata? }
 payload   =  { "(" ~ ws ~ value ~ ws ~ ")" | record }
@@ -19,8 +19,8 @@ leg       = _{ (gap ~ "-" ~ !">" ~ ws ~ port ~ (ws ~ payload)? ~ ws
 port      = @{ id }
 dotted    = @{ id }
 
-parameters = { "{" ~ ws ~ (parameter ~ (sep ~ parameter)* ~ sep?)? ~ "}" }
-parameter  = { key ~ ws ~ ":" ~ ws ~ id ~ (ws ~ (optional | default_value))? ~ metadata? }
+declarations = { "{" ~ ws ~ (declaration ~ (sep ~ declaration)* ~ sep?)? ~ "}" }
+declaration  = { key ~ ws ~ ":" ~ ws ~ id ~ (ws ~ (optional | default_value))? ~ metadata? }
 optional   = { "?" }
 default_value = { "=" ~ ws ~ value }
 

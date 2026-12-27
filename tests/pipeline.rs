@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Deserialize, Serialize, PartialEq, GraphSchema, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[graaf(name = "Pipeline", require(reachable, acyclic, unique_edges))]
-#[graaf(header(title), parameters(params), footer(layout))]
+#[graaf(header(title), footer(layout))]
 struct Build {
     title: String,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    params: std::collections::BTreeMap<String, Parameter>,
+    params: std::collections::BTreeMap<String, Input>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layout: Option<String>,
     #[graaf(entry)]
@@ -247,12 +247,15 @@ fn an_entry_named_entry_is_unambiguous_with_explicit_node_syntax() {
     );
 }
 
-#[derive(Debug, Deserialize, Serialize, PartialEq, JsonSchema)]
+#[derive(Debug, Deserialize, Serialize, PartialEq, JsonSchema, graaf::Field)]
 #[serde(deny_unknown_fields)]
-struct Parameter {
+struct Input {
+    #[graaf(ty)]
     #[serde(rename = "type")]
     ty: DataType,
+    #[graaf(required)]
     required: bool,
+    #[graaf(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     default: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -266,7 +269,7 @@ enum DataType {
 }
 
 #[test]
-fn parameter_declarations_remain_typed_and_presentation_stays_below_the_flow() {
+fn input_declarations_remain_typed_and_presentation_stays_below_the_flow() {
     let source = PIPELINE.replace(
         "entry:",
         r#"
@@ -306,7 +309,7 @@ fn parameter_declarations_remain_typed_and_presentation_stays_below_the_flow() {
 }
 
 #[test]
-fn a_required_parameter_with_a_default_keeps_the_full_record_form() {
+fn a_required_input_with_a_default_keeps_the_full_record_form() {
     let source = PIPELINE.replace(
         "entry:",
         r#"params: { x: { type: "Count", required: true, default: 3 } } entry:"#,
@@ -386,7 +389,10 @@ fn editor_requests_follow_the_grammar_even_in_an_unfinished_document() {
     for (prefix, role) in [
         ("Pipeline { check: ", Expected::NodeKind),
         ("Pipeline { node entry: Sh", Expected::NodeKind),
-        ("Pipeline { params { language: Pa", Expected::ParameterType),
+        (
+            "Pipeline { params { language: Pa",
+            Expected::FieldType("params"),
+        ),
         ("Pipeline { check.", Expected::Port),
         ("Pipeline { check -> release.suc", Expected::Port),
         (

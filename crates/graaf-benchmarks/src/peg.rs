@@ -48,12 +48,12 @@ pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Docu
         let id = name.as_str();
         match body.as_rule() {
             Rule::chain => connections(schema, id, body, &mut doc.edges)?,
-            Rule::parameters => {
-                if !schema.parameters.contains(&id) {
-                    return Err(Error::new(span(&name), "unknown parameter group").at(id));
-                }
-                let params = data::parameters(body).map_err(|e| e.under(id))?;
-                data::insert(&mut doc.fields, &name, params)?;
+            Rule::declarations => {
+                let (_, fields) = schema.fields.resolve(id).ok_or_else(|| {
+                    Error::new(span(&name), format!("expected ':' after field '{id}'")).at(id)
+                })?;
+                let entries = data::declarations(body, fields).map_err(|e| e.under(id))?;
+                data::insert(&mut doc.fields, &name, entries)?;
             }
             _ if !explicit && id == "entry" && schema.entry.is_some() => {
                 let key = schema.entry.unwrap_or("entry");

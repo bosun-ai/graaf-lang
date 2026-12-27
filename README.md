@@ -161,6 +161,20 @@ assert_eq!(reopened.graph().start, "central");
 
 Change `harbor` on the last line to `harbour` and the read fails at the unknown ID. Change `minutes` to `-1` and the unsigned integer rejects it. Remove the route and the reachability requirement reports the isolated stop.
 
+## Ordinary fields
+
+Add `name: String` or `labels: BTreeMap<String, String>` directly to a graph. Serde supplies their names and types. For a map like `limits: BTreeMap<String, Limit>`, the Rust value can also define a short spelling.
+
+```graaf
+limits {
+    width: Pixels
+    height: Pixels?
+    burst: Frames = 5
+}
+```
+
+The [calibration example](examples/fields/schema.rs) derives `graaf::Field` on `Limit`. Its members `unit`, `enforced` and `ceiling` describe how to read and write each declaration. Try `cargo run --example fields` or [see how fields work](docs/schema.md#ordinary-rust-fields).
+
 ## Rust API
 
 | Need | API |
@@ -186,7 +200,7 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 
 ## Read further
 
-- [Writing documents](docs/format.md) covers strings, parameters, named arrows, edge order and the full grammar.
+- [Writing documents](docs/format.md) covers strings, field declarations, named arrows, edge order and the full grammar.
 - [Derives and schema interop](docs/schema.md) covers Serde, Schemars, custom rules and library adapters.
 - [Required results](docs/contracts.md) explains retries, fallbacks and counterexamples.
 - [Lean 4 proofs](proofs/README.md) states the mathematical claims and how to reproduce them.

@@ -72,24 +72,31 @@ type Variant struct {
 	To          []string `json:"to,omitempty"`
 }
 
+// Declaration maps compact syntax to a host record's serialized keys.
+type Declaration struct {
+	Type     string `json:"type"`
+	Required string `json:"required"`
+	Default  string `json:"default"`
+}
+
 type Schema struct {
-	Entry        string    `json:"entry"`
-	Nodes        string    `json:"nodes"`
-	Edges        string    `json:"edges"`
-	ID           string    `json:"id"`
-	Action       string    `json:"action"`
-	From         string    `json:"from"`
-	To           string    `json:"to"`
-	Port         string    `json:"port"`
-	Requires     string    `json:"requires"`
-	Header       []string  `json:"header"`
-	Footer       []string  `json:"footer"`
-	Parameters   []string  `json:"parameters"`
-	Name         string    `json:"name"`
-	Kinds        []Variant `json:"kinds"`
-	Ports        []Variant `json:"ports"`
-	KindRequired bool      `json:"kind_required"`
-	DefaultPort  string    `json:"default_port"`
+	Fields       map[string]Declaration `json:"fields"`
+	Entry        string                 `json:"entry"`
+	Nodes        string                 `json:"nodes"`
+	Edges        string                 `json:"edges"`
+	ID           string                 `json:"id"`
+	Action       string                 `json:"action"`
+	From         string                 `json:"from"`
+	To           string                 `json:"to"`
+	Port         string                 `json:"port"`
+	Requires     string                 `json:"requires"`
+	Header       []string               `json:"header"`
+	Footer       []string               `json:"footer"`
+	Name         string                 `json:"name"`
+	Kinds        []Variant              `json:"kinds"`
+	Ports        []Variant              `json:"ports"`
+	KindRequired bool                   `json:"kind_required"`
+	DefaultPort  string                 `json:"default_port"`
 	Rules        struct {
 		EdgeKey     string `json:"edge_key,omitempty"`
 		EdgeRule    string `json:"edge_rule,omitempty"`
@@ -101,6 +108,7 @@ type Schema struct {
 }
 
 type Hint struct {
+	Field string   `json:"field,omitempty"`
 	Kind  string   `json:"kind"`
 	Nodes []string `json:"nodes,omitempty"`
 	Names []string `json:"names,omitempty"`

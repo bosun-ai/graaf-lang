@@ -1,4 +1,4 @@
-use crate::{Edge, EdgeVariant, Kind, Node, Outcomes, Violation};
+use crate::{Edge, EdgeVariant, FieldSet, Kind, Node, Outcomes, Violation};
 use serde::Serialize;
 use std::hash::Hash;
 
@@ -50,8 +50,8 @@ pub struct Schema {
     pub header: &'static [&'static str],
     /// Graph fields to print after the connections.
     pub footer: &'static [&'static str],
-    /// Maps supporting the compact typed parameter syntax.
-    pub parameters: &'static [&'static str],
+    /// Type-directed syntax for data in ordinary graph fields.
+    pub fields: FieldSet,
 }
 
 impl Schema {

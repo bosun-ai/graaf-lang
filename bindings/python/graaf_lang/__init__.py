@@ -9,7 +9,7 @@ from typing import Any, Literal, TypeAlias, TypedDict, cast, overload
 from ._native import request as _request
 
 __all__ = [
-    "Conflict", "Entity", "Link", "Multigraph", "Data", "Edge", "EdgeVariant", "GraafError", "Graph", "Hint", "Json", "Node", "Rules", "Schema", "Span", "Variant",
+    "Conflict", "Entity", "Link", "Multigraph", "Data", "Declaration", "Edge", "EdgeVariant", "GraafError", "Graph", "Hint", "Json", "Node", "Rules", "Schema", "Span", "Variant",
     "dumps", "expected", "load", "loads", "schema", "schemas",
 ]
 
@@ -98,6 +98,12 @@ class EdgeVariant(Variant, _Constraints):
     role: Literal["outcome", "route", "relation"]
 
 
+class Declaration(TypedDict):
+    type: str
+    required: str
+    default: str
+
+
 class _Schema(_Endpoints, total=False):
     requires: str
 
@@ -117,16 +123,17 @@ class Schema(_Schema):
     default_port: str
     header: list[str]
     footer: list[str]
-    parameters: list[str]
+    fields: dict[str, Declaration]
 
 
-class _Producers(TypedDict, total=False):
+class _HintData(TypedDict, total=False):
+    field: str
     nodes: list[str]
     names: list[str]
 
 
-class Hint(_Producers):
-    kind: Literal["nodeKind", "edgeKind", "outcome", "port", "parameterType", "requirement"]
+class Hint(_HintData):
+    kind: Literal["nodeKind", "edgeKind", "outcome", "port", "fieldType", "requirement"]
 
 
 class GraafError(ValueError):

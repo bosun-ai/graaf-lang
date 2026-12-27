@@ -9,7 +9,6 @@ struct Options {
     name: String,
     header: Vec<String>,
     footer: Vec<String>,
-    parameters: Vec<String>,
     reachable: bool,
     acyclic: bool,
     unique: bool,
@@ -67,7 +66,6 @@ fn options(c: &Container) -> Result<Options> {
                 let fields = match meta.path.require_ident()?.to_string().as_str() {
                     "header" => &mut options.header,
                     "footer" => &mut options.footer,
-                    "parameters" => &mut options.parameters,
                     _ => return Err(meta.error("unknown graph option")),
                 };
                 return meta.parse_nested_meta(|item| {
@@ -111,7 +109,6 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
         name,
         header,
         footer,
-        parameters,
         reachable,
         acyclic,
         unique,
@@ -135,6 +132,7 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
     let (outcome_rule, predict) = outcome_handler(outcomes.as_ref());
     let (edge_rule, check_edge) = edge_handler(check.as_ref());
     let fields = Roles::new(c, &["entry", "nodes", "edges"])?;
+    let declarations = crate::fields::discover(c)?;
     let nodes = fields.require("nodes")?;
     let edges = fields.require("edges")?;
     let left = &nodes.member;
@@ -170,7 +168,8 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
             type Node = #node;
             type Edge = <#edge_ty as IntoIterator>::Item;
             const SCHEMA: ::graaf::Schema = ::graaf::Schema {
-                header: &[#(#header),*], footer: &[#(#footer),*], parameters: &[#(#parameters),*],
+                header: &[#(#header),*], footer: &[#(#footer),*],
+                fields: #declarations,
                 name: #name, entry: #entry_key, nodes: #node_key, edges: #edge_key,
                 id: <Self::Node as ::graaf::Node>::ID,
                 action: <Self::Node as ::graaf::Node>::ACTION,

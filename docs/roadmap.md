@@ -42,6 +42,12 @@ Enable `diff` to compare typed fields, order, multiplicity, explicit renames and
 
 The writer streams declarations in order, preserves chain formatting and reports a field or row on failure. Both formatting APIs share one rendering path.
 
+## Task 7 — Ordinary Rust fields
+
+**Implemented.** [Field guide](schema.md#ordinary-rust-fields) · [Calibration example](../examples/fields/) · [Field tests](../tests/fields.rs).
+
+The value type of a map can define how to read and write a short declaration. The parser, writer, schema export and editor share the same Serde names. A flattened record can expose several maps with different meanings.
+
 ## Release boundary
 
 The [release guide](releases.md) covers the MIT archives, feature isolation, installed packages, documentation, release workflows and repository history. Publication and repository visibility require separate authorization.

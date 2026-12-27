@@ -153,7 +153,7 @@ Released module tags include the tested binary. Consumers of a tag need neither 
 | Read vocabulary and rules | `schema("Dag")` | `schema("Dag")` | `engine.Schema(ctx, "Dag")` |
 | Ask what goes at the cursor | `expected(prefix, schema="Dag")` | `expected(prefix, options)` | `engine.Expected(ctx, prefix, opts)` |
 
-For `Dag { entry: a a: Node b: Node requires a.` the hint is `outcome`. For `Dag { entry: a a: Node a -fa` the hint is `{"kind":"edgeKind","names":["pass","fail","fallback"]}`. Filter these names by the unfinished word in the editor. A restricted outcome hint also includes `names`. Other categories are `nodeKind`, `requirement`, `port` (older dot syntax) and `parameterType`. A `requirement` hint includes the node IDs declared so far. The absence of a hint is `None`, `null` or `nil`. See [completion semantics](format.md#completing-a-document).
+For `Dag { entry: a a: Node b: Node requires a.` the hint is `outcome`. For `Dag { entry: a a: Node a -fa` the hint is `{"kind":"edgeKind","names":["pass","fail","fallback"]}`. Filter these names by the unfinished word in the editor. A restricted outcome hint also includes `names`. Other categories are `nodeKind`, `requirement`, `port` (older dot syntax) and `fieldType`. A custom Rust map can return `{"kind":"fieldType","field":"limits"}`. The `schema.fields` object gives each map's declaration keys. A `requirement` hint includes the node IDs declared so far. The absence of a hint is `None`, `null` or `nil`. See [completion semantics](format.md#completing-a-document).
 
 The schema’s `ports` array gives the text and Serde names, `role`, `payload` and the allowed `from` and `to` node kinds. An empty list allows every kind. See [the Rust schema](schema.md#edge-kinds) for the shapes of the three payload forms.
 
@@ -170,7 +170,7 @@ let hosts = graphs![Release, Metro];
 let response = hosts.call(r#"{"op":"schema","schema":"Release"}"#);
 ```
 
-Each type must implement `GraphSchema`, `Serialize` and `DeserializeOwned`. The [host test](../bindings/tests/host.rs) registers the release and code index schemas. It tests result requirements, typed edge payloads, endpoint checks on edited data and filtered completion in the middle of a chain. The registry dispatches only to compiled types. Register each schema name once.
+Each type must implement `GraphSchema`, `Serialize` and `DeserializeOwned`. The [host test](../bindings/tests/host.rs) registers the release, code index and calibration schemas. It tests result requirements, typed edge payloads, endpoint checks on edited data and filtered completion in the middle of a chain. The registry dispatches only to compiled types. Register each schema name once.
 
 A request has `op`, `schema` and optional `document` fields. `parse` and `expected` take `source`. `format` takes the graph's Serde representation in `graph`. `schema` returns the graph vocabulary. `schemas` needs no schema name. A reply is either `{"ok": …}` or `{"error": …}`. No operation executes a node.
 
@@ -178,7 +178,7 @@ For a custom distribution, use your registry in place of [`GRAPHS`](../bindings/
 
 ## Cargo features
 
-`graaf-packages` has an empty default feature set. All binding-specific dependencies are optional. The shared `catalog` feature selects the two concrete graphs. The three public build commands enable it automatically.
+`graaf-packages` has an empty default feature set. All binding-specific dependencies are optional. The shared `catalog` feature selects the three packaged graphs. The three public build commands enable it automatically.
 
 | Target | Build from the repository root |
 | --- | --- |

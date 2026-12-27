@@ -112,8 +112,42 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
     ) -> Result<(), EditError> {
         let path = Segment::path(parts);
         let value = self.doc.data(&path, value)?;
-        let span = self.doc.span(&path)?;
-        self.replace(span, data_text(&value));
+        self.set_value(&path, &value)
+    }
+
+    pub(crate) fn set_value(
+        &mut self,
+        path: &str,
+        value: &serde_json::Value,
+    ) -> Result<(), EditError> {
+        let span = self.doc.span(path)?;
+        let token = &self.doc.source()[span.clone()];
+        let declaration = self.doc.syntax.declaration(span.start);
+        if declaration.is_some_and(|fields| Segment::Field(fields.ty).ends(path)) {
+            let name = value
+                .as_str()
+                .filter(|name| is_identifier(name))
+                .ok_or_else(|| self.doc.conflict(path, "expected a type name"))?;
+            self.replace(span, name.into());
+        } else if declaration.is_some() || matches!(token, "?" | "=") {
+            // A bare type also implies a required flag. Insert the marker
+            // after it so an edit to the name can use the same revision.
+            let required = value
+                .as_bool()
+                .ok_or_else(|| self.doc.conflict(path, "expected a boolean"))?;
+            match (token, required) {
+                ("=", true) => {
+                    return Err(self
+                        .doc
+                        .conflict(path, "a default makes this field optional"));
+                }
+                ("?", true) => self.replace(span, String::new()),
+                ("?" | "=", false) | (_, true) => {}
+                (_, false) => self.replace(span.end..span.end, "?".into()),
+            }
+        } else {
+            self.replace(span, data_text(value));
+        }
         Ok(())
     }
 

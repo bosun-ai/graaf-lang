@@ -2,7 +2,7 @@ use super::{
     Error, SourceMap,
     de::{Document, Edge, Node, Object},
 };
-use graaf_schema::{EdgeRole, EdgeVariant, GraphSchema, Kind, Payload, Schema};
+use graaf_schema::{Declaration, EdgeRole, EdgeVariant, GraphSchema, Kind, Payload, Schema};
 use serde_json::Value;
 use std::ops::Range;
 
@@ -21,8 +21,8 @@ pub enum Expected<'s> {
     EdgeKind(Vec<&'static str>),
     /// Compatible outcomes when a producer has restricted results.
     Outcomes(Vec<&'static str>),
-    /// A parameter type supplied by the host.
-    ParameterType,
+    /// A type name for an entry in this graph field.
+    FieldType(&'s str),
 }
 
 /// Inspect the text before the cursor, including any partly typed word.
@@ -282,9 +282,11 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 self.expect(":")
                     .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
             }
-            if !explicit && s.parameters.contains(&name) && self.rest().starts_with('{') {
-                let parameters = self.parameters(name).map_err(|e| e.at(name))?;
-                insert(&mut graph.fields, name, parameters, name_span).map_err(|e| e.at(name))?;
+            if !explicit && self.rest().starts_with('{') {
+                let data = self
+                    .declarations(name, name_span.clone())
+                    .map_err(|e| e.at(name))?;
+                insert(&mut graph.fields, name, data, name_span).map_err(|e| e.at(name))?;
             } else if !explicit && !self.take(":") {
                 self.connections(name, name_span, &mut graph)
                     .map_err(|e| e.at(&Self::element(s.edges, graph.edges.len())))?;
@@ -304,7 +306,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                     && (explicit
                         || !(s.header.contains(&name)
                             || s.footer.contains(&name)
-                            || s.parameters.contains(&name)))
+                            || s.fields.resolve(name).is_some()))
                 {
                     self.expected = Some(Expected::NodeKind);
                 }
@@ -539,10 +541,14 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         Ok(Object::new())
     }
 
-    fn parameters(&mut self, group: &str) -> Result<Value, Error> {
+    fn declarations(&mut self, group: &'s str, group_span: Range<usize>) -> Result<Value, Error> {
+        let (field, fields) =
+            self.schema.fields.resolve(group).ok_or_else(|| {
+                Error::new(group_span, format!("expected ':' after field '{group}'"))
+            })?;
         let start = self.at;
         self.expect("{")?;
-        let mut params = Object::new();
+        let mut entries = Object::new();
         while !self.take("}") {
             let at = self.at;
             let name = self.key()?;
@@ -550,30 +556,52 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             let key = at..self.at;
             self.expect(":").map_err(|e| e.at(&path))?;
             if self.cursor_after_trivia() {
-                self.expected = Some(Expected::ParameterType);
+                self.expected = Some(Expected::FieldType(field));
             }
             let ty_at = self.at;
-            let type_path = Self::member(&path, "type");
+            let type_path = Self::member(&path, fields.ty);
             self.require_value(key.clone())
                 .map_err(|e| e.at(&type_path))?;
             let ty = self.identifier().map_err(|e| e.at(&type_path))?;
-            self.record(type_path, ty_at..self.at);
-            let optional = self.take("?");
-            let mut parameter = Object::new();
-            if !optional && self.take("=") {
-                let value = self.value(&Self::member(&path, "default"), 0)?;
-                parameter.insert("default".into(), value);
+            let mut marker = ty_at..self.at;
+            if SYNTAX {
+                self.syntax.declarations.push((ty_at, fields));
             }
-            let required = !optional && !parameter.contains_key("default");
-            parameter.insert("type".into(), ty.into());
-            parameter.insert("required".into(), required.into());
-            parameter.extend(self.metadata(&path, Fields::Parameter)?);
-            insert(&mut params, &name, parameter.into(), key).map_err(|e| e.at(&path))?;
+            self.record(type_path, marker.clone());
+            let optional = self.take("?");
+            if optional {
+                marker = self.at - 1..self.at;
+            }
+            let mut entry = Object::new();
+            let has_default = self.take("=");
+            if has_default {
+                marker = self.at - 1..self.at;
+                let default = Self::member(&path, fields.default);
+                if optional {
+                    return Err(
+                        Error::new(marker, "a default already makes a field optional").at(&default),
+                    );
+                }
+                self.trivia();
+                if self.value_missing() {
+                    return Err(Error::new(marker, "expected a value after '='").at(&default));
+                }
+                let value = self.value(&default, 0)?;
+                if value.is_string() && self.rest().trim_start().starts_with(':') {
+                    return Err(Error::new(marker, "expected a value after '='").at(&default));
+                }
+                entry.insert(fields.default.into(), value);
+            }
+            self.record(Self::member(&path, fields.required), marker);
+            entry.insert(fields.ty.into(), ty.into());
+            entry.insert(fields.required.into(), (!optional && !has_default).into());
+            entry.extend(self.metadata(&path, Fields::Declaration(fields))?);
+            insert(&mut entries, &name, entry.into(), key).map_err(|e| e.at(&path))?;
             self.record(path, at..self.at);
             self.separator()?;
         }
         self.record(group, start..self.at);
-        Ok(params.into())
+        Ok(entries.into())
     }
 
     fn connections(
@@ -768,7 +796,7 @@ enum Fields {
     Data,
     Node,
     Edge { named: bool },
-    Parameter,
+    Declaration(&'static Declaration),
 }
 
 impl Fields {
@@ -786,8 +814,8 @@ impl Fields {
             {
                 format!("duplicate field '{key}'")
             }
-            Self::Parameter if matches!(key, "type" | "required" | "default") => {
-                format!("'{key}' belongs in the parameter declaration")
+            Self::Declaration(fields) if fields.is_reserved(key) => {
+                format!("'{key}' belongs in the field declaration")
             }
             _ => return Ok(()),
         };

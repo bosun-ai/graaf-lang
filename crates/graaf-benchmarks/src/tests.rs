@@ -119,14 +119,13 @@ fn errors_name_the_field_and_point_to_the_unknown_word() {
 }
 
 #[test]
-fn typed_parameters_nested_records_and_lists_survive_both_readers() {
+fn typed_fields_nested_records_and_lists_survive_both_readers() {
     use serde::Deserialize;
     use std::collections::BTreeMap;
 
     #[derive(Debug, Deserialize, Eq, PartialEq, graaf::GraphSchema)]
-    #[graaf(parameters(inputs))]
     struct Pipeline {
-        inputs: BTreeMap<String, Parameter>,
+        inputs: BTreeMap<String, Input>,
         #[graaf(entry)]
         first: String,
         #[graaf(nodes)]
@@ -135,11 +134,15 @@ fn typed_parameters_nested_records_and_lists_survive_both_readers() {
         edges: Vec<schema::Route>,
     }
 
-    #[derive(Debug, Deserialize, Eq, PartialEq)]
-    struct Parameter {
-        #[serde(rename = "type")]
+    #[derive(Debug, Deserialize, Eq, PartialEq, graaf::Field)]
+    struct Input {
+        #[graaf(ty)]
         kind: String,
+        #[graaf(required)]
+        #[serde(rename = "mandatory")]
         required: bool,
+        #[graaf(default)]
+        #[serde(rename = "preset")]
         default: Option<Vec<BTreeMap<String, bool>>>,
         description: Option<String>,
     }
@@ -162,6 +165,10 @@ fn typed_parameters_nested_records_and_lists_survive_both_readers() {
     for reader in Reader::ALL {
         let actual = reader.checked::<Pipeline>(source).unwrap();
         assert_eq!(actual.graph(), expected.graph());
+        let invalid = source.replace("env: String", "env: String? with { preset: [] }");
+        let error = reader.checked::<Pipeline>(&invalid).unwrap_err();
+        assert_eq!(error.path(), "inputs.env.preset", "{reader:?}");
+        assert_eq!(&invalid[error.span()], "preset", "{reader:?}");
     }
 }
 

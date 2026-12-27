@@ -4,6 +4,10 @@ const options: Options = {schema: "Dag", document: "example.graaf"};
 const graph: Graph = parse("Dag { entry: a a: Node }", options);
 const formatted: string = format(graph, options);
 const hint = expected(formatted, options);
+if (hint?.kind === "fieldType") {
+    const declaration = schema().fields[hint.field];
+    if (declaration) [declaration.type, declaration.required, declaration.default].map(key => key.length);
+}
 if (hint?.kind === "requirement") hint.nodes.map(id => id.length);
 
 // @ts-expect-error A route-only label is not an arbitrary string.

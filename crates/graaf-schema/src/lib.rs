@@ -1,5 +1,8 @@
 //! The graph portion of a document's schema. No parser or graph storage is required.
+#[doc(hidden)]
+pub mod discovery;
 mod edge;
+mod field;
 mod graph;
 mod node;
 mod relation;
@@ -10,6 +13,7 @@ mod violation;
 mod vocabulary;
 
 pub use edge::{Edge, EdgeKind, EdgeKind as Ports, Outcomes};
+pub use field::{Declaration, Field, FieldSet, Fields};
 pub use graph::{GraphSchema, Rules, Schema};
 pub use node::{Node, NodeKind};
 pub use relation::{EdgeRole, EdgeVariant, Payload};

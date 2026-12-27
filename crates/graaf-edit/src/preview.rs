@@ -195,7 +195,7 @@ impl<G: GraphSchema> Edit<'_, G> {
                 }
             }
             _ => {
-                self.replace(self.doc.span(path)?, data_text(after));
+                self.set_value(path, after)?;
             }
         }
         Ok(())

@@ -1,8 +1,18 @@
 use super::{Error, Rule, Token, span};
 use crate::de::Object;
+use graaf_schema::Declaration;
 use serde_json::Value;
 
 pub(super) fn insert(map: &mut Object, key: &Token<'_>, value: Value) -> Result<(), Error> {
+    put(map, key, value, None)
+}
+
+fn put(
+    map: &mut Object,
+    key: &Token<'_>,
+    value: Value,
+    declaration: Option<&Declaration>,
+) -> Result<(), Error> {
     let name = match key.as_rule() {
         Rule::quoted => {
             serde_json::from_str(key.as_str()).map_err(|e| Error::caused_by(span(key), e))?
@@ -10,6 +20,10 @@ pub(super) fn insert(map: &mut Object, key: &Token<'_>, value: Value) -> Result<
         Rule::block => block(key.as_str()),
         _ => key.as_str().to_owned(),
     };
+    if declaration.is_some_and(|fields| fields.is_reserved(&name)) {
+        return Err(Error::new(span(key), "field belongs in the declaration")
+            .at(&graaf::Segment::path(&[graaf::Segment::Key(&name)])));
+    }
     if map.insert(name, value).is_some() {
         return Err(Error::new(span(key), "duplicate field").at(key.as_str()));
     }
@@ -17,12 +31,20 @@ pub(super) fn insert(map: &mut Object, key: &Token<'_>, value: Value) -> Result<
 }
 
 pub(super) fn record(token: Token<'_>, depth: usize) -> Result<Object, Error> {
+    read_record(token, depth, None)
+}
+
+fn read_record(
+    token: Token<'_>,
+    depth: usize,
+    declaration: Option<&Declaration>,
+) -> Result<Object, Error> {
     let mut fields = Object::new();
     let mut members = token.into_inner();
     while let Some(key) = members.next() {
         let field =
             value(members.next().expect("value"), depth + 1).map_err(|e| e.under(key.as_str()))?;
-        insert(&mut fields, &key, field)?;
+        put(&mut fields, &key, field, declaration)?;
     }
     Ok(fields)
 }
@@ -64,33 +86,31 @@ fn block(quoted: &str) -> String {
     out
 }
 
-pub(super) fn parameters(group: Token<'_>) -> Result<Value, Error> {
+pub(super) fn declarations(group: Token<'_>, roles: &Declaration) -> Result<Value, Error> {
     let mut fields = Object::new();
-    for parameter in group.into_inner() {
-        let mut parts = parameter.into_inner().peekable();
+    for declaration in group.into_inner() {
+        let mut parts = declaration.into_inner().peekable();
         let key = parts.next().expect("name");
         let ty = parts.next().expect("type").as_str();
         let optional = parts.next_if(|p| p.as_rule() == Rule::optional).is_some();
         let default = parts.next_if(|p| p.as_rule() == Rule::default_value);
         let mut data = parts
             .next()
-            .map(|p| record(p, 0))
+            .map(|p| read_record(p, 0, Some(roles)))
             .transpose()
             .map_err(|e| e.under(key.as_str()))?
             .unwrap_or_default();
-        for reserved in ["type", "required", "default"] {
-            if data.contains_key(reserved) {
-                return Err(Error::new(span(&key), "reserved parameter field")
-                    .at(reserved)
-                    .under(key.as_str()));
-            }
-        }
-        data.insert("type".into(), ty.into());
-        data.insert("required".into(), (!optional && default.is_none()).into());
+        data.insert(roles.ty.into(), ty.into());
+        data.insert(
+            roles.required.into(),
+            (!optional && default.is_none()).into(),
+        );
         if let Some(pair) = default {
-            let item = value(pair.into_inner().next().expect("default"), 0)
-                .map_err(|e| e.under("default").under(key.as_str()))?;
-            data.insert("default".into(), item);
+            let item = value(pair.into_inner().next().expect("default"), 0).map_err(|e| {
+                e.under(&graaf::Segment::path(&[graaf::Segment::Key(roles.default)]))
+                    .under(key.as_str())
+            })?;
+            data.insert(roles.default.into(), item);
         }
         insert(&mut fields, &key, data.into())?;
     }

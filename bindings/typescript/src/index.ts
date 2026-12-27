@@ -62,6 +62,12 @@ export interface EdgeVariant extends Variant {
     to: string[];
 }
 
+export interface Declaration {
+    type: string;
+    required: string;
+    default: string;
+}
+
 export interface Schema {
     name: SchemaName;
     entry: string | null;
@@ -80,11 +86,12 @@ export interface Schema {
     rules: { reachable: boolean; acyclic: boolean; unique_edges: boolean; edge_rule: string | null; edge_key?: string; outcome_rule?: string };
     header: string[];
     footer: string[];
-    parameters: string[];
+    fields: Record<string, Declaration>;
 }
 
 export type Hint =
-    | { kind: "nodeKind" | "port" | "parameterType" }
+    | { kind: "nodeKind" | "port" }
+    | { kind: "fieldType"; field: string }
     | { kind: "edgeKind"; names: string[] }
     | { kind: "outcome"; names?: string[] }
     | { kind: "requirement"; nodes: string[] };

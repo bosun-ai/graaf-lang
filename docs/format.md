@@ -81,17 +81,27 @@ check: ShellCommand("""
 
 For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return or three consecutive quotes.
 
-## Typed parameter groups
+## Short declarations
 
-Use `#[graaf(parameters(params))]` on a graph to enable the short form for its `params` map. Parameters are ordinary Serde data. The graph's input type determines which type names and metadata are accepted.
+Ordinary data uses `field: value`, including `name: "Night camera"` and `labels: { camera: "front" }`. A [map whose value type defines a declaration](schema.md#ordinary-rust-fields) supports a second spelling. The [calibration graph](../examples/fields/calibration.graaf) uses the following form.
 
-| Declaration | Equivalent record |
+```graaf
+limits {
+    width: Pixels
+    height: Pixels?
+    burst: Frames = 5
+}
+```
+
+| Declaration | Equivalent record in this schema |
 | --- | --- |
-| `dest: Path` | `dest: { type: "Path", required: true }` |
-| `log: Path?` | `log: { type: "Path", required: false }` |
-| `workers: Count = 2` | `workers: { type: "Count", required: false, default: 2 }` |
+| `width: Pixels` | `width: { unit: "Pixels", enforced: true }` |
+| `height: Pixels?` | `height: { unit: "Pixels", enforced: false }` |
+| `burst: Frames = 5` | `burst: { unit: "Frames", enforced: false, ceiling: 5 }` |
 
-A default already makes the declaration optional. Combining `?` and `=` is an error. Add `with { description: "..." }` for further fields. For combinations outside the shorthand, such as a required field that also has a default, use a regular record with a colon after the group name. The formatter falls back to that form for the entire group. The application is responsible for matching a default's value to its declared type when the Rust field is a generic JSON value.
+A default makes the declaration optional. Combining `?` and `=` is an error. If the record has additional members, supply them with `with { description: "..." }`. The type name and the default are decoded by their respective Rust fields. When the default is an arbitrary JSON value, the host decides whether it fits the named type.
+
+The writer uses the full map with a colon, such as `limits: { burst: { unit: "Frames", enforced: true, ceiling: 5 } }`, if any entry needs information the shorthand cannot express. Other fields can keep their short form.
 
 ## Grammar
 
@@ -99,14 +109,14 @@ This is a guide to the parser. `id` matches `[A-Za-z_][A-Za-z0-9_-]*`. A dash fo
 
 ```text
 document   = id "{" statement* "}"
-statement  = entry | node | chain | parameters | field
+statement  = entry | node | chain | declarations | field
 entry      = "entry" ":" id
 node       = ["node"] id ":" Kind [ "(" value ")" | record ] [requirement] [metadata]
 requirement = "requires" (fact | "[" fact { "," fact } [","] "]")
 fact        = id "." id
 chain      = id ( arrow id [record] )+
 arrow      = "->" | "-" id [ "(" value ")" | record ] "->" | "." id "->"
-parameters = group "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
+declarations = id "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
 metadata   = "with" record
 field      = id ":" value
 record     = "{" (key ":" value)* "}"
@@ -115,7 +125,7 @@ list       = "[" [value ("," value)* [","]] "]"
 value      = record | list | string | number | "true" | "false" | "null"
 ```
 
-The schema specifies whether an entry or parameter group exists and whether a kind is a unit variant or needs a payload. The raw names of the node and edge lists are reserved. Only nested records allow quoted field names. A leading UTF-8 byte order mark is accepted. Data nesting depth is limited to 64. Edge chains and graph walks use iteration.
+The schema specifies which fields offer short declarations, whether an entry exists and whether a kind is a unit variant or needs a payload. The raw names of the node and edge lists are reserved. Only nested records allow quoted field names. A leading UTF-8 byte order mark is accepted. Data nesting depth is limited to 64. Edge chains and graph walks use iteration.
 
 ## Formatting and diagnostics
 
@@ -151,7 +161,7 @@ Pass the text before the cursor, including any partial word, to `graaf::expected
 | --- | --- |
 | `check: Sh` | `NodeKind` uses `schema.kinds` |
 | `check -fa` | `EdgeKind(names)` includes the allowed names for this source, even mid-chain |
-| `params { dest: Pa` | `ParameterType` uses host-supplied types |
+| `limits { burst: Fr` | `FieldType("limits")` identifies the map whose type names the editor can suggest |
 | `requires ` or a new element of `requires […]` | `Requirement(ids)` contains the IDs declared so far |
 | `requires check.` | `Outcome` uses outcomes from `schema.ports`, or `Outcomes(names)` provides a list filtered by the producer kind |
 | `check.` | `Port` uses variants that support the older dot notation, or `EdgeKind(names)` provides the filtered list |

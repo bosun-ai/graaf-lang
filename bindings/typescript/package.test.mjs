@@ -13,6 +13,7 @@ test("the npm package checks and round-trips the shared fixture", () => {
     assert.deepEqual(parse(format(graph, options), options), graph);
     assert.deepEqual(schemas(), ["Graph", "Dag", "Multigraph"]);
     assert.equal(schema("Dag").rules.acyclic, true);
+    assert.deepEqual(schema("Dag").fields, {});
     assert.equal(schema().rules.acyclic, false);
     assert.deepEqual(expected("Dag { entry: a a: Node b: Node requires a.", options), {kind:"outcome"});
     assert.equal(expected('Graph { a: Data("'), null);

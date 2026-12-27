@@ -93,7 +93,7 @@ impl<'a> Request<'a> {
                     Some(Expected::EdgeKind(names)) => json!({"kind":"edgeKind","names":names}),
                     Some(Expected::Outcomes(names)) => json!({"kind":"outcome","names":names}),
                     Some(Expected::Port) => json!({"kind":"port"}),
-                    Some(Expected::ParameterType) => json!({"kind":"parameterType"}),
+                    Some(Expected::FieldType(field)) => json!({"kind":"fieldType","field":field}),
                     None => serde_json::Value::Null,
                 };
                 self.reply(&hint)

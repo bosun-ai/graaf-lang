@@ -107,10 +107,30 @@ impl Error {
         // Serde buffers flattened records before decoding them. It can report
         // only the parent path in that case. Narrow it only if the offending
         // literal uniquely identifies a field inside that record.
-        if let Some(value) = self.details.scalar.take() {
-            let prefix = format!("{}.", self.details.path);
+        let variant = self
+            .details
+            .message
+            .strip_prefix("unknown variant `")
+            .and_then(|tail| tail.split_once('`'))
+            .map(|(name, _)| name);
+        let scalar = self.details.scalar.take();
+        if let Some(value) = scalar.as_deref().or(variant) {
+            let parent = self.details.path.as_ref();
             let mut matching = spans.iter().filter(|(key, range)| {
-                key.starts_with(&prefix) && source[(*range).clone()] == *value
+                let child = if parent == "$" {
+                    key.as_str() != "$"
+                } else {
+                    key.strip_prefix(parent)
+                        .is_some_and(|suffix| suffix.starts_with(['.', '[']))
+                };
+                // A bare type also implies a required flag at this position.
+                // Only its type member can be the unrecognized variant.
+                child
+                    && &source[(*range).clone()] == value
+                    && (variant.is_none()
+                        || syntax
+                            .declaration(range.start)
+                            .is_none_or(|fields| crate::Segment::Field(fields.ty).ends(key)))
             });
             if let Some((path, _)) = matching.next()
                 && matching.next().is_none()
@@ -129,11 +149,7 @@ impl Error {
             });
         if let Some(name) = rejected {
             let mut path = self.details.path.to_string();
-            let suffix = crate::Segment::path(&[crate::Segment::Key(name)]);
-            let already_at_key = path.strip_suffix(&suffix).is_some_and(|parent| {
-                parent.is_empty() || parent.ends_with('.') || suffix.starts_with('[')
-            });
-            if !already_at_key {
+            if !crate::Segment::Key(name).ends(&path) {
                 crate::Segment::Key(name).push(&mut path);
                 if spans.contains_key(&path) {
                     self.details.path = path.into_boxed_str();
@@ -206,7 +222,20 @@ impl serde::de::Error for Error {
     }
 
     fn invalid_value(value: Unexpected<'_>, expected: &dyn Expected) -> Self {
-        let mut error = Self::custom(format_args!("invalid value: {value}, expected {expected}"));
+        Self::unexpected("value", value, expected)
+    }
+
+    fn invalid_type(value: Unexpected<'_>, expected: &dyn Expected) -> Self {
+        Self::unexpected("type", value, expected)
+    }
+}
+
+impl Error {
+    fn unexpected(kind: &str, value: Unexpected<'_>, expected: &dyn Expected) -> Self {
+        let mut error = Self::new(
+            0..0,
+            format!("invalid {kind}: {value}, expected {expected}"),
+        );
         error.details.scalar = match value {
             Unexpected::Unsigned(v) => Some(v.to_string().into()),
             Unexpected::Signed(v) => Some(v.to_string().into()),

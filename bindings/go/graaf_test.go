@@ -70,7 +70,7 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 		t.Fatal(err, names)
 	}
 	schema, err := engine.Schema(ctx, "Dag")
-	if err != nil || !schema.Rules.Acyclic {
+	if err != nil || !schema.Rules.Acyclic || schema.Fields == nil || len(schema.Fields) != 0 {
 		t.Fatal(err, schema)
 	}
 	hint, err := engine.Expected(ctx, "Dag { entry: a a: Node b: Node requires a.", options)

@@ -1,5 +1,7 @@
 use super::Error;
-use graaf_schema::{GraphSchema, Kind, Payload, Requirements, Schema, is_identifier as identifier};
+use graaf_schema::{
+    Declaration, GraphSchema, Kind, Payload, Requirements, Schema, is_identifier as identifier,
+};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Write;
@@ -110,28 +112,28 @@ fn graph_field(text: &mut String, field: &str, value: Value, schema: &Schema) ->
         return Err(Error::new(0..0, format!("invalid graph field '{field}'")));
     }
     let _ = write!(text, "    {field}");
-    if schema.parameters.contains(&field)
+    if let Some((_, fields)) = schema.fields.resolve(field)
         && value
             .as_object()
-            .is_some_and(|group| group.values().all(is_parameter))
+            .is_some_and(|group| group.values().all(|value| can_declare(value, fields)))
     {
         text.push_str(" {\n");
         for (name, value) in sorted(object(value)?) {
-            let mut parameter = object(value)?;
+            let mut entry = object(value)?;
             text.push_str("        ");
             key(text, &name);
-            let ty = take_id(&mut parameter, "type")?;
+            let ty = take_id(&mut entry, fields.ty)?;
             let _ = write!(text, ": {ty}");
-            let required = parameter.remove("required") == Some(Value::Bool(true));
-            if let Some(default) = parameter.remove("default") {
+            let required = entry.remove(fields.required) == Some(Value::Bool(true));
+            if let Some(default) = entry.remove(fields.default) {
                 text.push_str(" = ");
                 data(text, &default, 2);
             } else if !required {
                 text.push('?');
             }
-            if !parameter.is_empty() {
+            if !entry.is_empty() {
                 text.push_str(" with ");
-                data(text, &Value::Object(parameter), 2);
+                data(text, &Value::Object(entry), 2);
             }
             text.push('\n');
         }
@@ -183,15 +185,15 @@ pub fn data_text(value: &Value) -> String {
     text
 }
 
-fn is_parameter(value: &Value) -> bool {
+fn can_declare(value: &Value, fields: &Declaration) -> bool {
     value
-        .get("type")
+        .get(fields.ty)
         .and_then(Value::as_str)
         .is_some_and(identifier)
         && value
-            .get("required")
+            .get(fields.required)
             .and_then(Value::as_bool)
-            .is_some_and(|required| !required || value.get("default").is_none())
+            .is_some_and(|required| !required || value.get(fields.default).is_none())
 }
 
 fn key(text: &mut String, field: &str) {

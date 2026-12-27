@@ -9,8 +9,11 @@ mod release;
 #[path = "../../examples/codebase/schema.rs"]
 mod code;
 
+#[path = "../../examples/fields/schema.rs"]
+mod fields;
+
 fn call(request: &Value) -> Value {
-    let catalog = graphs![release::Release, code::Codebase];
+    let catalog = graphs![release::Release, code::Codebase, fields::Calibration];
     serde_json::from_str(&catalog.call(&request.to_string())).unwrap()
 }
 
@@ -44,6 +47,7 @@ fn a_rust_host_exposes_its_actual_type_and_cannot_drop_its_rules() {
     assert!(typo.get("ok").is_none());
     let schema = call(&json!({"op":"schema","schema":"Release"}));
     assert_eq!(schema["ok"]["nodes"], "steps");
+    assert_eq!(schema["ok"]["fields"], json!({}));
     assert_eq!(schema["ok"]["requires"], "needs");
     let unknown = call(&json!({"op":"parse","source":source,"schema":"Other","document":file}));
     assert_eq!(unknown["error"]["path"], "schema");
@@ -73,5 +77,33 @@ fn registered_relationships_keep_their_serde_shape_and_endpoint_rules() {
     assert_eq!(
         hints["ok"],
         json!({"kind":"edgeKind","names":["declares","references"]})
+    );
+}
+
+#[test]
+fn the_rust_map_value_drives_field_syntax_and_completion() {
+    let source = include_str!("../../examples/fields/calibration.graaf");
+    let schema = call(&json!({"op":"schema","schema":"Calibration"}));
+    assert_eq!(
+        schema["ok"]["fields"]["limits"],
+        json!({"type":"unit", "required":"enforced", "default":"ceiling"})
+    );
+    let hint = call(
+        &json!({"op":"expected","schema":"Calibration","source":"Calibration { limits { burst: Fr"}),
+    );
+    assert_eq!(hint["ok"], json!({"kind":"fieldType","field":"limits"}));
+    let graph = call(&json!({"op":"parse","schema":"Calibration","source":source}));
+    assert_eq!(
+        graph["ok"]["limits"]["burst"],
+        json!({
+            "unit":"Frames", "enforced":false, "ceiling":5
+        })
+    );
+    let printed = call(&json!({"op":"format","schema":"Calibration","graph":graph["ok"]}));
+    assert!(
+        printed["ok"]
+            .as_str()
+            .unwrap()
+            .contains("burst: Frames = 5")
     );
 }
