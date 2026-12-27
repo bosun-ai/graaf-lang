@@ -84,8 +84,8 @@ pub trait GraphSchema {
     ) -> Result<(), Violation> {
         Ok(())
     }
-    /// One set of possible results per edge in storage order. Only requested
-    /// when a node declares a requirement. Include every possible fallback.
+    /// One set of possible results per edge in storage order. Requested for
+    /// inline obligations and independent arrival queries. Include every possible fallback.
     ///
     /// # Errors
     /// Reject host behavior that cannot be described as sequential transitions.

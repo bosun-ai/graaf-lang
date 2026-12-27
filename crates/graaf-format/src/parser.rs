@@ -378,7 +378,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         })
     }
 
-    fn requirement(&mut self, node: &str, prior: &[Node<'s>]) -> Result<Option<Box<str>>, Error> {
+    fn requirement(&mut self, node: &str, prior: &[Node<'s>]) -> Result<Option<Box<Value>>, Error> {
         let mark = self.at;
         self.trivia();
         if !self.rest().starts_with("requires") || self.identifier()? != "requires" {
@@ -399,17 +399,40 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         if !separated {
             return Err(Error::new(mark..self.at, "expected whitespace before requires").at(&path));
         }
+        let start = self.at;
+        let value = if self.take("[") {
+            let mut list = Vec::new();
+            while !self.take("]") {
+                let item = Self::element(&path, list.len());
+                let cursor = self.cursor_after_trivia();
+                list.push(self.fact(&item, prior, cursor)?);
+                if !self.take(",") && !self.rest().starts_with(']') {
+                    return Err(self.error("expected ',' between facts").at(&path));
+                }
+            }
+            if list.is_empty() {
+                return Err(Error::new(start..self.at, "expected at least one fact").at(&path));
+            }
+            self.record(path, start..self.at);
+            Value::Array(list)
+        } else {
+            self.fact(&path, prior, cursor)?
+        };
+        Ok(Some(Box::new(value)))
+    }
+
+    fn fact(&mut self, path: &str, prior: &[Node<'s>], cursor: bool) -> Result<Value, Error> {
         if cursor {
             self.expected = Some(Expected::Requirement(prior.iter().map(|n| n.id).collect()));
         }
         let start = self.at;
-        let producer = self.identifier().map_err(|e| e.at(&path))?;
-        self.expect(".").map_err(|e| e.at(&path))?;
+        let producer = self.identifier().map_err(|e| e.at(path))?;
+        self.expect(".").map_err(|e| e.at(path))?;
         let (port, _) = self
             .edge_kind(producer, prior, Expected::Outcome)
-            .map_err(|e| e.at(&path))?;
+            .map_err(|e| e.at(path))?;
         self.record(path, start..self.at);
-        Ok(Some(format!("{producer}.{}", port.name).into_boxed_str()))
+        Ok(Value::String(format!("{producer}.{}", port.name)))
     }
 
     fn edge_kind(

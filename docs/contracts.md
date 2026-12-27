@@ -64,6 +64,7 @@ For each distinct `node.port`, the checker starts at the entry with the fact abs
 - [Relations](../proofs/Graaf/Relations.lean) proves that removing structural edges preserves execution arrivals and the requirement verdict for fixed transition results.
 - [Outcomes](../proofs/Graaf/Outcomes.lean) proves that a single Boolean fact preserves exactly the information needed about the latest named result.
 - [Contracts](../proofs/Graaf/Contracts.lean) proves when witnesses and failing traces establish a claim.
+- [Conjunction](queries.md) explains how to require several results and enforce an independent policy.
 - [Decision](../proofs/Graaf/Decision.lean) proves a terminating reference procedure distinguishes a satisfied requirement, a counterexample and an unreachable target.
 - [Rust tests](../tests/requirements.rs) compare the production search with [Lean-generated answers](../proofs/DecisionCases.lean) on all two-node graphs with two named results. They also replay the reported routes.
 

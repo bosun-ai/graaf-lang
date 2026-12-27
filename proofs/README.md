@@ -50,3 +50,7 @@ Vertices are dense indices. A graph may contain self-loops and parallel edges. A
 The Lean checkers are executable mathematical models. The Rust [proof tests](../tests/proofs.rs) exercise the production traversal and verifier. The Lean model checks all endpoints, while the Rust witness verifier checks selected edges and relies on checked construction for the rest. The parser, ID resolution, Rust implementations and the host's translation of outcomes into transitions remain outside these proofs.
 
 When adding a graph rule, give it a precise proposition, prove the checker sound in Lean, and test the Rust API on real documents. State the completeness conditions and test damaged evidence. Keep proof syntax out of Graaf documents.
+
+## Conjunctions
+
+[Conjunction.lean](Graaf/Conjunction.lean) proves that a nonempty list of requirements holds on every history arriving at a live target exactly when every single-fact decision holds. [ConjunctionCases.lean](ConjunctionCases.lean) enumerates 256 three-vertex edge sets and four pairs of required outcomes. The Rust suite reads the resulting 1,024 decisions.

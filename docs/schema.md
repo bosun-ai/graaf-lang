@@ -27,7 +27,7 @@ Derive `Serialize` to print, `Deserialize` to read, or both for a round trip. Gr
 | `GraphSchema` | `#[graaf(nodes)]`, `#[graaf(edges)]` | Identify ordered collections. Use `Vec<T>` or a type that exposes a slice and the same owned iteration item. |
 | `GraphSchema` | `#[graaf(entry)]` | An optional role for one required ID on types that have an entry. It appears as `entry: id` in text. |
 | `Node` | `#[graaf(id)]`, `#[graaf(kind)]` | The ID must implement `AsRef<str>` and serialize as a string. The kind field holds a `NodeKind` enum. |
-| `Node` | `#[graaf(requires)]` | Map `requires node.port` to an `Option<graaf::Requirement>` field. |
+| `Node` | `#[graaf(requires)]` | Use `Option<graaf::Requirements>` for [one or more facts](queries.md) or `Option<graaf::Requirement>` for a single fact. |
 | `NodeKind` | Serde names on variants | A unit, newtype or record variant becomes the node's type in text. |
 | `Edge` | `#[graaf(from)]`, `#[graaf(to)]` | Two distinct string-like endpoint fields. Extra fields appear in a record after the target. |
 | `Edge` | `#[graaf(kind)]` | Name the field that holds an `EdgeKind` or `Option<EdgeKind>` enum. |
@@ -121,7 +121,7 @@ requirement: Option<graaf::Requirement>,
 
 The [release schema](../examples/release/schema.rs) spells the result `pass` in text even though the edge variant serializes as `"approved"`. Its node serializes the requirement as `"needs": "review.pass"`. Use `Requirement::new("review", "pass")` for typed edits. The constructor checks both identifiers and `Checked::new` resolves the reference. Either a borrowed or owned graph can be checked.
 
-The default assumes that a named result on an edge describes what actually happened. Override this with `#[graaf(outcomes = task_outcomes)]` on the graph when the host can choose a route for other reasons. The callback has signature `fn task_outcomes(graph: &Task) -> Result<Vec<graaf::Outcomes>, graaf::Violation>`. It runs once when a requirement is present. Return one entry per physical edge in declaration order.
+The default assumes that a named result on an edge describes what actually happened. Override this with `#[graaf(outcomes = task_outcomes)]` on the graph when the host can choose a route for other reasons. The callback has signature `fn task_outcomes(graph: &Task) -> Result<Vec<graaf::Outcomes>, graaf::Violation>`. It runs once when a requirement is present and once per independent arrival query. Return one entry per physical edge in declaration order.
 
 | Outcome | Meaning |
 | --- | --- |

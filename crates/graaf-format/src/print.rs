@@ -1,5 +1,5 @@
 use super::Error;
-use graaf_schema::{GraphSchema, Kind, Payload, Requirement, Schema, is_identifier as identifier};
+use graaf_schema::{GraphSchema, Kind, Payload, Requirements, Schema, is_identifier as identifier};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Write;
@@ -236,12 +236,23 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
         && let Some(value) = node.remove(key)
         && !value.is_null()
     {
-        let Value::String(reference) = value else {
-            return Err(Error::new(0..0, "expected a node.port reference").at(key));
-        };
-        let fact =
-            Requirement::try_from(reference).map_err(|e| Error::caused_by(0..0, e).at(key))?;
-        let _ = write!(text, " requires {fact}");
+        let facts: Requirements =
+            serde_json::from_value(value).map_err(|e| Error::caused_by(0..0, e).at(key))?;
+        match facts.as_ref() {
+            [one] => {
+                let _ = write!(text, " requires {one}");
+            }
+            many => {
+                text.push_str(" requires [");
+                for (i, fact) in many.iter().enumerate() {
+                    if i != 0 {
+                        text.push_str(", ");
+                    }
+                    let _ = write!(text, "{fact}");
+                }
+                text.push(']');
+            }
+        }
     }
     if !node.is_empty() {
         text.push_str(" with ");

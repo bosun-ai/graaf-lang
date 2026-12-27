@@ -9,9 +9,13 @@ readme.workspace = true
 repository.workspace = true
 
 [dependencies]
+graaf-contracts = { version = "0.1.0", path = "../graaf-contracts", features = ["proofs"], optional = true }
 graaf-core = { version = "0.1.0", path = "../graaf-core" }
 graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
 thiserror = "2"
 
 [lints]
 workspace = true
+
+[features]
+proofs = ["dep:graaf-contracts"]

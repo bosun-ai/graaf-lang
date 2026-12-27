@@ -23,7 +23,7 @@ impl Adjacency {
         let mut ids = HashMap::with_capacity(nodes.len());
         let mut has_requirements = false;
         for (i, node) in nodes.iter().enumerate() {
-            has_requirements |= node.requirement().is_some();
+            has_requirements |= !node.requirements().is_empty();
             if ids.insert(node.id(), index(i)?).is_some() {
                 return Err(Violation::at(
                     format!("{}[{i}].{}", schema.nodes, schema.id),

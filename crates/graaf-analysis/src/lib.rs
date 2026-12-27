@@ -2,7 +2,13 @@
 mod analysis;
 mod order;
 mod path;
+#[cfg(feature = "proofs")]
+mod proof;
 mod reverse;
+#[cfg(feature = "proofs")]
+pub use graaf_contracts::ArrivalStates;
+#[cfg(feature = "proofs")]
+pub use proof::{Claim, Evidence, Trace, Verdict};
 
 pub use analysis::{Analysis, Analyze};
 pub use order::Cycle;

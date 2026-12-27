@@ -23,7 +23,7 @@ pub struct Analysis<'g, G: GraphSchema> {
     pub(crate) graph: &'g Checked<G>,
     ids: OnceLock<HashMap<&'g str, NodeIndex>>,
     reverse: OnceLock<Reverse>,
-    selected: Option<Box<[bool]>>,
+    pub(crate) selected: Option<Box<[bool]>>,
 }
 
 impl<'g, G: GraphSchema> Analysis<'g, G> {

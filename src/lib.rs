@@ -5,6 +5,8 @@ pub use graaf_edit::{Document, Edit, EditError, Occurrence, Preview};
 
 #[cfg(feature = "analysis")]
 pub use graaf_analysis::{Analysis, Analyze, Cycle, Path};
+#[cfg(feature = "proofs")]
+pub use graaf_analysis::{ArrivalStates, Claim, Evidence, Trace, Verdict};
 pub use graaf_core::{Checked, EdgeIndex, Link, NodeIndex, Reachability};
 pub use graaf_derive::{Edge, EdgeKind, GraphSchema, Node, NodeKind, Ports};
 pub use graaf_format::{
@@ -13,5 +15,5 @@ pub use graaf_format::{
 };
 pub use graaf_schema::{
     Edge, EdgeKind, EdgeRole, EdgeVariant, GraphSchema, Kind, Node, NodeKind, Outcomes, Payload,
-    Ports, Requirement, Rules, Schema, Violation, schema_for,
+    Ports, Requirement, Requirements, Rules, Schema, Violation, schema_for,
 };

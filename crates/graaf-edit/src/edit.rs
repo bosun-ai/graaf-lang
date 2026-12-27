@@ -74,11 +74,18 @@ impl<'a, G: GraphSchema> Edit<'a, G> {
         }
         if let Some(key) = s.requires {
             for (i, node) in graph.nodes().iter().enumerate() {
-                if let Some(fact) = node.requirement()
-                    && fact.node() == old
-                {
-                    let start = self.doc.span(&format!("{}[{i}].{key}", s.nodes))?.start;
-                    self.replace(start..start + old.len(), new.into());
+                for (j, fact) in node.requirements().iter().enumerate() {
+                    if fact.node() == old {
+                        let path = format!("{}[{i}].{key}", s.nodes);
+                        let start = self
+                            .doc
+                            .fields
+                            .get(&format!("{path}[{j}]"))
+                            .or_else(|| self.doc.fields.get(&path))
+                            .ok_or_else(|| self.doc.conflict(path, "missing reference"))?
+                            .start;
+                        self.replace(start..start + old.len(), new.into());
+                    }
                 }
             }
         }

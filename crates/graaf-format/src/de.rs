@@ -23,8 +23,8 @@ pub(super) struct Node<'s> {
     pub id: &'s str,
     pub kind: &'static Kind,
     pub payload: Option<Value>,
-    // A requirement is a scalar. A node with no other metadata needs no map.
-    pub requirement: Option<Box<str>>,
+    // Scalars and lists share one optional pointer, independent of metadata.
+    pub requirement: Option<Box<Value>>,
     pub metadata: Option<Box<Object>>,
 }
 
@@ -81,7 +81,7 @@ impl<'s> Node<'s> {
         let requirement = schema
             .requires
             .zip(self.requirement)
-            .map(|(key, value)| (key.into(), Field::Data(Value::String(value.into_string()))));
+            .map(|(key, value)| (key.into(), Field::Data(*value)));
         let metadata = self.metadata.map_or_else(Object::new, |fields| *fields);
         keys.into_iter().chain(requirement).chain(data(metadata))
     }

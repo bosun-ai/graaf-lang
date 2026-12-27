@@ -1,5 +1,6 @@
 import Lean
 import Graaf.Analysis
+import Graaf.Conjunction
 import Graaf.Chain
 import Graaf.Relations
 

@@ -122,7 +122,10 @@ fn node<'s>(schema: &'static Schema, id: &'s str, action: Token<'s>) -> Result<N
         let mut pair = req.into_inner();
         let producer = pair.next().expect("producer").as_str();
         let outcome = edge_kind(schema, &pair.next().expect("outcome")).map_err(|e| e.at(key))?;
-        Some(format!("{producer}.{}", outcome.name).into_boxed_str())
+        Some(Box::new(serde_json::Value::String(format!(
+            "{producer}.{}",
+            outcome.name
+        ))))
     } else {
         None
     };

@@ -38,7 +38,15 @@ impl<G: GraphSchema> Analysis<'_, G> {
     /// All vertices reached from the source, in breadth-first order.
     #[must_use]
     pub fn reachable_from(&self, start: NodeIndex) -> Vec<NodeIndex> {
-        if start.index() >= self.len() {
+        self.reachable_avoiding(start, None)
+    }
+
+    pub(crate) fn reachable_avoiding(
+        &self,
+        start: NodeIndex,
+        skip: Option<NodeIndex>,
+    ) -> Vec<NodeIndex> {
+        if start.index() >= self.len() || Some(start) == skip {
             return Vec::new();
         }
         let mut seen = vec![false; self.len()];
@@ -47,7 +55,8 @@ impl<G: GraphSchema> Analysis<'_, G> {
         let mut i = 0;
         while i < order.len() {
             for link in self.successors(order[i]) {
-                if !std::mem::replace(&mut seen[link.node.index()], true) {
+                if Some(link.node) != skip && !std::mem::replace(&mut seen[link.node.index()], true)
+                {
                     order.push(link.node);
                 }
             }

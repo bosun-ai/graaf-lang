@@ -7,7 +7,7 @@ use graaf_schema::{Edge, GraphSchema};
 #[error("{path}: cycle in selected graph")]
 pub struct Cycle {
     pub path: String,
-    witness: Path,
+    pub(crate) witness: Path,
 }
 impl Cycle {
     #[must_use]

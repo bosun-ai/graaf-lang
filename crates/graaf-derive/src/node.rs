@@ -23,7 +23,15 @@ pub(super) fn node(c: &Container) -> Result<Tokens> {
         let member = &field.member;
         quote! {
             const REQUIRES: Option<&'static str> = Some(#key);
-            fn requirement(&self) -> Option<&::graaf::Requirement> { self.#member.as_ref() }
+            fn requirements(&self) -> &[::graaf::Requirement] {
+                self.#member.as_ref().map_or(&[], ::std::convert::AsRef::as_ref)
+            }
+            fn requirement(&self) -> Option<&::graaf::Requirement> {
+                match <Self as ::graaf::Node>::requirements(self) {
+                    [one] => Some(one),
+                    _ => None,
+                }
+            }
         }
     });
     Ok(implementation(

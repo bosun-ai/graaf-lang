@@ -55,7 +55,7 @@ Older documents may use `review.fail -> explain` for a unit outcome or route. Th
 
 ## Required results
 
-A schema with a requirement field can ask for one named result on a node. Place `requires` after the payload and before `with`. A line break is fine.
+A schema with a requirement field can ask for one named result or a [nonempty list of results](queries.md) on a node. Place `requires` after the payload and before `with`. A line break is fine.
 
 ```text
 publish: Run("ship") requires review.pass with { label: "Publish" }
@@ -102,7 +102,8 @@ document   = id "{" statement* "}"
 statement  = entry | node | chain | parameters | field
 entry      = "entry" ":" id
 node       = ["node"] id ":" Kind [ "(" value ")" | record ] [requirement] [metadata]
-requirement = "requires" id "." id
+requirement = "requires" (fact | "[" fact { "," fact } [","] "]")
+fact        = id "." id
 chain      = id ( arrow id [record] )+
 arrow      = "->" | "-" id [ "(" value ")" | record ] "->" | "." id "->"
 parameters = group "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
@@ -133,7 +134,7 @@ Pass the text before the cursor, including any partial word, to `graaf::expected
 | `check: Sh` | `NodeKind` uses `schema.kinds` |
 | `check -fa` | `EdgeKind(names)` includes the allowed names for this source, even mid-chain |
 | `params { dest: Pa` | `ParameterType` uses host-supplied types |
-| `requires ` | `Requirement(ids)` contains the IDs declared so far |
+| `requires ` or a new element of `requires […]` | `Requirement(ids)` contains the IDs declared so far |
 | `requires check.` | `Outcome` uses outcomes from `schema.ports`, or `Outcomes(names)` provides a list filtered by the producer kind |
 | `check.` | `Port` uses variants that support the older dot notation, or `EdgeKind(names)` provides the filtered list |
 

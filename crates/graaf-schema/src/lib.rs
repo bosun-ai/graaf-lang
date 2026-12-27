@@ -4,6 +4,8 @@ mod graph;
 mod node;
 mod relation;
 mod requirement;
+mod requirements;
+pub use requirements::Requirements;
 mod violation;
 mod vocabulary;
 

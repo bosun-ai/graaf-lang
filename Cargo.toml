@@ -55,7 +55,12 @@ required-features = ["edit"]
 name = "analyze"
 required-features = ["analysis"]
 
+[[example]]
+name = "fulfillment"
+required-features = ["proofs"]
+
 [features]
 petgraph = ["graaf-core/petgraph"]
 edit = ["dep:graaf-edit"]
 analysis = ["dep:graaf-analysis"]
+proofs = ["analysis","graaf-analysis/proofs"]

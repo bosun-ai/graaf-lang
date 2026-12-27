@@ -21,11 +21,21 @@ where
 {
     let schema = G::SCHEMA;
     let field = schema.requires.unwrap_or("requires");
-    let path = |i| format!("{}[{i}].{field}", schema.nodes);
-    let mut groups = BTreeMap::<&Requirement, Vec<usize>>::new();
+    let path = |(i, slot): (usize, Option<usize>)| {
+        let base = format!("{}[{i}].{field}", schema.nodes);
+        match slot {
+            None => base,
+            Some(j) => format!("{base}[{j}]"),
+        }
+    };
+    let mut groups = BTreeMap::<&Requirement, Vec<_>>::new();
     for (i, node) in graph.nodes().iter().enumerate() {
-        if let Some(fact) = node.requirement() {
-            groups.entry(fact).or_default().push(i);
+        let facts = node.requirements();
+        for (j, fact) in facts.iter().enumerate() {
+            groups
+                .entry(fact)
+                .or_default()
+                .push((i, (facts.len() > 1).then_some(j)));
         }
     }
     if groups.is_empty() {
@@ -39,53 +49,35 @@ where
         )
     })?;
     let outcomes = graph.outcomes()?;
-    check_outcomes(graph, &outcomes, ids)?;
+    check_outcomes(graph, &outcomes, |key| ids.get(key).copied())?;
 
     // Independent facts do not require a product of all combinations. Keep
     // just one search in memory, sharing its result among all identical uses.
     for (fact, targets) in groups {
-        let producer = ids.get(fact.node()).ok_or_else(|| {
-            Violation::at(path(targets[0]), format!("unknown node '{}'", fact.node()))
+        let producer = resolve_fact(graph, fact, ids.get(fact.node()).copied(), || {
+            path(targets[0])
         })?;
-        let port = schema
-            .ports
-            .iter()
-            .find(|port| port.name == fact.port())
-            .ok_or_else(|| {
-                Violation::at(
-                    path(targets[0]),
-                    format!("unknown outcome '{}'", fact.port()),
-                )
-            })?;
-        if port.role != EdgeRole::Outcome
-            || !port.accepts_source(graph.nodes()[*producer as usize].kind_name())
-        {
-            return Err(Violation::at(
-                path(targets[0]),
-                format!("'{}' is not a result of '{}'", port.name, fact.node()),
-            ));
-        }
         let arrivals = Arrivals::from_entry(
             graph.nodes().len(),
             root,
-            *producer,
+            producer,
             fact.port(),
             &outcomes,
             &outgoing,
         );
-        for target in targets {
+        for (target, slot) in targets {
             let name = graph.nodes()[target].id();
-            if let Some(route) = arrivals.failing_route(target) {
+            if let Some(route) = arrivals.route(target, false) {
                 let description = route.describe(graph);
                 return Err(Violation::at(
-                    path(target),
+                    path((target, slot)),
                     format!("{name} requires {fact}\n  {description}"),
                 )
                 .with_route(route.edges()));
             }
             if !arrivals.reached(target) {
                 return Err(Violation::at(
-                    path(target),
+                    path((target, slot)),
                     format!("unreachable node '{name}' requires {fact}"),
                 ));
             }
@@ -94,10 +86,34 @@ where
     Ok(())
 }
 
-fn check_outcomes<G: GraphSchema>(
+pub(super) fn resolve_fact<G: GraphSchema>(
+    graph: &G,
+    fact: &Requirement,
+    producer: Option<u32>,
+    path: impl Fn() -> String,
+) -> Result<u32, Violation> {
+    let producer =
+        producer.ok_or_else(|| Violation::at(path(), format!("unknown node '{}'", fact.node())))?;
+    let port = G::SCHEMA
+        .ports
+        .iter()
+        .find(|port| port.name == fact.port())
+        .ok_or_else(|| Violation::at(path(), format!("unknown outcome '{}'", fact.port())))?;
+    if port.role != EdgeRole::Outcome
+        || !port.accepts_source(graph.nodes()[producer as usize].kind_name())
+    {
+        return Err(Violation::at(
+            path(),
+            format!("'{}' is not a result of '{}'", port.name, fact.node()),
+        ));
+    }
+    Ok(producer)
+}
+
+pub(super) fn check_outcomes<G: GraphSchema>(
     graph: &G,
     outcomes: &[Outcomes],
-    ids: &HashMap<&str, u32, impl std::hash::BuildHasher>,
+    id: impl Fn(&str) -> Option<u32>,
 ) -> Result<(), Violation> {
     let schema = G::SCHEMA;
     if outcomes.len() != graph.edges().len() {
@@ -129,7 +145,8 @@ fn check_outcomes<G: GraphSchema>(
                     && port.name == *name
                     && (port.from.is_empty()
                         || port.accepts_source(
-                            graph.nodes()[ids[edge.source_id()] as usize].kind_name(),
+                            graph.nodes()[id(edge.source_id()).expect("checked endpoint") as usize]
+                                .kind_name(),
                         ))
             }) {
                 return Err(Violation::at(
