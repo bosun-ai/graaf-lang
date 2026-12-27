@@ -123,7 +123,9 @@ The schema specifies whether an entry or parameter group exists and whether a ki
 
 `from_file` and `from_str_at` preserve the document path. Plain `from_str` labels the document `<memory>`. Inspect `error.document()` and `error.path()` separately. The field path uses the Serde names, with `$` for the whole graph. `error.route()` gives the source spans of a failing route in traversal order.
 
-`Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A host error with no exact location falls back to the nearest enclosing path or the whole document. For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. Literal keys containing path syntax use brackets and JSON quotes. For example, `labels[0]` and `["labels[0]"]` identify different values. Use `Segment::path` to build a key without ambiguity.
+`Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A misspelled field points to its key. A type mismatch points to the supplied value. If a required field is absent, its enclosing record is the closest authored location. For a node that means the kind, even when the opening brace is on a different line. A missing graph field points to the graph name. When a custom deserializer discards a field path, the reader uses the nearest known owner.
+
+For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. Literal keys containing path syntax use brackets and JSON quotes. For example, `labels[0]` and `["labels[0]"]` identify different values. Use `Segment::path` to build a key without ambiguity.
 
 ## Streaming output
 

@@ -159,3 +159,50 @@ fn rejected_map_keys_point_to_their_authored_spelling() {
     assert_eq!(err.path(), r#"labels["too.long"]"#);
     assert_eq!(&source[err.span()], r#""too.long""#);
 }
+
+#[derive(Debug, Deserialize, GraphSchema)]
+struct Registry {
+    #[serde(rename = "storage")]
+    _storage: Storage,
+    #[graaf(nodes)]
+    nodes: Vec<Item>,
+    #[graaf(edges)]
+    edges: Vec<Link>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "backend", deny_unknown_fields)]
+enum Storage {
+    Local {
+        #[serde(rename = "dir")]
+        _dir: String,
+    },
+}
+
+#[test]
+fn a_rejected_field_inside_an_internally_tagged_record_keeps_its_own_location() {
+    let source = r#"Registry {
+    storage: {
+        backend: "Local"
+        dir: "/tmp"
+        "dir.bad":
+            true
+    }
+}"#;
+    let err = graaf::from_str::<Registry>(source).unwrap_err();
+    assert_eq!(err.path(), r#"storage["dir.bad"]"#);
+    assert_eq!(&source[err.span()], r#""dir.bad""#);
+}
+
+#[test]
+fn an_object_of_the_wrong_type_keeps_the_line_of_the_value() {
+    let source = "Labels {
+    labels: {
+        ok:
+            { key: true }
+    }
+}";
+    let err = graaf::from_str::<Labels>(source).unwrap_err();
+    assert_eq!(err.path(), "labels.ok");
+    assert_eq!(&source[err.span()], "{ key: true }");
+}

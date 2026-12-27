@@ -118,13 +118,34 @@ impl Error {
                 self.details.path = path.as_str().into();
             }
         }
+        let message = self.details.message.as_ref();
+        // Internally tagged records can reject a key after Serde has left
+        // the member. Use the name only if the map confirms a direct child.
+        let rejected = ["unknown field `", "duplicate field `"]
+            .into_iter()
+            .find_map(|prefix| {
+                let (_, rest) = message.split_once(prefix)?;
+                rest.split_once('`').map(|(key, _)| key)
+            });
+        if let Some(name) = rejected {
+            let mut path = self.details.path.to_string();
+            let suffix = crate::Segment::path(&[crate::Segment::Key(name)]);
+            let already_at_key = path.strip_suffix(&suffix).is_some_and(|parent| {
+                parent.is_empty() || parent.ends_with('.') || suffix.starts_with('[')
+            });
+            if !already_at_key {
+                crate::Segment::Key(name).push(&mut path);
+                if spans.contains_key(&path) {
+                    self.details.path = path.into_boxed_str();
+                }
+            }
+        }
         let value = location(spans, &self.details.path, source.len());
-        // Serde reports a missing field at its enclosing record. The field
-        // map covers values for editing, while diagnostics can select the key.
-        let key = source[value.clone()].starts_with('{')
-            || self.details.message.contains("invalid key `")
-            || self.details.message.contains("unknown field `")
-            || self.details.message.contains("duplicate field `");
+        // Missing members belong to their record. If the record itself
+        // has the wrong type, show its value just like any other literal.
+        let key = rejected.is_some()
+            || message.contains("invalid key `")
+            || (source[value.clone()].starts_with('{') && !message.contains("invalid type: map"));
         self.details.span = if key {
             syntax.key_for(value.start).unwrap_or(value)
         } else {
