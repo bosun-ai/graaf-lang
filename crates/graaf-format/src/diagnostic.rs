@@ -122,6 +122,7 @@ impl Error {
         // Serde reports a missing field at its enclosing record. The field
         // map covers values for editing, while diagnostics can select the key.
         let key = source[value.clone()].starts_with('{')
+            || self.details.message.contains("invalid key `")
             || self.details.message.contains("unknown field `")
             || self.details.message.contains("duplicate field `");
         self.details.span = if key {

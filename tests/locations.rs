@@ -120,3 +120,42 @@ fn a_new_field_uses_the_existing_separator_and_urls_are_ordinary_data() {
         r#"Catalog { a: Record { id: "first" links: [] } }"#
     );
 }
+
+#[derive(Deserialize, Debug, graaf::GraphSchema)]
+struct Labels {
+    #[serde(rename = "labels")]
+    _names: std::collections::BTreeMap<ShortName, String>,
+    #[graaf(nodes)]
+    nodes: Vec<Item>,
+    #[graaf(edges)]
+    edges: Vec<Link>,
+}
+
+#[derive(Debug, Ord, PartialOrd, PartialEq, Eq)]
+struct ShortName(String);
+
+impl<'de> Deserialize<'de> for ShortName {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        if value.len() > 5 {
+            return Err(serde::de::Error::custom(format_args!(
+                "invalid key `{value}`, expected at most five bytes"
+            )));
+        }
+        Ok(Self(value))
+    }
+}
+
+#[test]
+fn rejected_map_keys_point_to_their_authored_spelling() {
+    let source = r#"Labels {
+    labels: {
+        "short": "A"
+        "too.long":
+            "B"
+    }
+}"#;
+    let err = graaf::from_str::<Labels>(source).unwrap_err();
+    assert_eq!(err.path(), r#"labels["too.long"]"#);
+    assert_eq!(&source[err.span()], r#""too.long""#);
+}
