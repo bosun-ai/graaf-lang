@@ -62,6 +62,18 @@ fn either_reader_rejects_bad_syntax_and_unknown_vocabulary() {
 }
 
 #[test]
+fn both_readers_keep_the_script_delimiters_inside_the_value() {
+    let script = "print(\"\"\"message\"\"\")";
+    let source = RELEASE.replace("\"ship\"", &format!("\"\"\"\"\n    {script}\n    \"\"\"\""));
+    for reader in Reader::ALL {
+        let checked = reader.checked::<Release>(&source).unwrap();
+        assert!(
+            matches!(&checked.graph().steps[1].kind, Action::Run(command) if command == script)
+        );
+    }
+}
+
+#[test]
 fn both_readers_preserve_block_indentation_escaped_data_and_explicit_names() {
     let source = r#"Release {
         // Reserved words can also be node names.

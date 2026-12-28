@@ -83,6 +83,14 @@ For a block that starts with a newline and closes on its own line, the first new
 
 ### Folding long prose
 
+If the text contains three consecutive double quotes, open and close the block with a longer run of quotes. Put the opening quotes on their own line after the field name. The formatter chooses the shortest delimiter that works.
+
+```graaf
+script: """"
+    print("""Hello from the script""")
+    """"
+```
+
 Use `>"""` to put one long value on several lines. Between adjacent nonempty lines the reader supplies one space. Each empty line contributes one newline. The opening and closing lines and indentation follow the same rules as literal blocks.
 
 ```graaf
@@ -96,7 +104,7 @@ description: >"""
 
 The result is one sentence followed by a newline and `Include links.`. Graaf leaves the braces and their contents alone. It never evaluates expressions.
 
-The formatter aims for 100 characters including indentation. It breaks prose at single spaces between words. URLs, quoted spans, expressions in braces and inline code can extend past the margin. It keeps indented text, fenced examples, template control blocks and comments in their original string form. Literal `"""` blocks keep all line breaks, including shell continuations. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
+The formatter aims for 100 characters including indentation. It breaks prose at single spaces between words. URLs, quoted spans, expressions in braces and inline code can extend past the margin. It leaves indented lines and template control lines alone. A fenced example, a multiline tag or a raw template region keeps the whole block literal. Literal `"""` blocks keep all line breaks, including shell continuations. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
 
 ## Short declarations
 

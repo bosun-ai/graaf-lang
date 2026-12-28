@@ -2,6 +2,18 @@
 //! contributes one LF and adjacent nonempty lines share a space.
 const WIDTH: usize = 100;
 
+/// A wider delimiter is recognized only before a line break. Six quotes
+/// on one line still denote an empty triple-quoted string.
+pub(super) fn delimiter(quoted: &str) -> &str {
+    let count = quoted.bytes().take_while(|&b| b == b'"').count();
+    let width = if quoted[count..].starts_with(['\n', '\r']) {
+        count
+    } else {
+        3
+    };
+    &quoted[..width]
+}
+
 pub(super) fn read(text: &str, folded: bool) -> String {
     let Some(body) = text
         .strip_prefix("\r\n")
@@ -43,20 +55,20 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
     let indent = (depth + 1) * 4;
     let width = WIDTH.saturating_sub(indent).max(40);
     let multiline = text.contains('\n');
-    if (!multiline && text.len() <= width) || text.contains('\r') || text.contains("\"\"\"") {
+    if (!multiline && text.len() <= width) || text.contains('\r') {
         return false;
     }
-
-    // Keep formatted data, control blocks and verbatim examples as written.
-    let prose = !text.contains("{%")
-        && !text.contains("{#")
-        && !text.contains("```")
+    let quoted = text.contains("\"\"\"");
+    // A control line can sit between long paragraphs. Only a tag that
+    // crosses a line or marks a literal region protects the whole block.
+    let prose = !quoted
         && !text.starts_with("#!")
+        && !text.contains("```")
+        && !text.contains("<<")
         && !text.contains("\\\n")
-        && !text
-            .lines()
-            .any(|line| line.starts_with(char::is_whitespace))
-        && !(text.contains("{{") && text.trim_end_matches('\n').contains('\n'));
+        && !text.contains("{% raw")
+        && !text.contains("{%- raw")
+        && (!multiline || !text.contains('{') || text.lines().all(complete_tags));
     let fold = prose
         && text
             .lines()
@@ -66,7 +78,24 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
     }
 
     let pad = " ".repeat(indent);
-    out.push_str(if fold { ">\"\"\"\n" } else { "\"\"\"\n" });
+    let wider;
+    let fence = if quoted {
+        let longest = text
+            .as_bytes()
+            .split(|&b| b != b'"')
+            .map(<[u8]>::len)
+            .max()
+            .unwrap_or(0);
+        wider = "\"".repeat(longest + 1);
+        wider.as_str()
+    } else {
+        "\"\"\""
+    };
+    if fold {
+        out.push('>');
+    }
+    out.push_str(fence);
+    out.push('\n');
     for (i, mut line) in text.split('\n').enumerate() {
         if fold {
             if i != 0 {
@@ -90,13 +119,22 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
         out.push('\n');
     }
     out.push_str(&pad);
-    out.push_str("\"\"\"");
+    out.push_str(fence);
     true
+}
+
+fn complete_tags(line: &str) -> bool {
+    [("{{", "}}"), ("{%", "%}"), ("{#", "#}")]
+        .iter()
+        .all(|&(left, right)| line.matches(left).count() == line.matches(right).count())
 }
 
 // Only ordinary spaces between words can fold. Keep a quoted fragment,
 // expression or code span intact even when it runs past the right margin.
 fn split(line: &str, width: usize) -> Option<usize> {
+    if line.starts_with(char::is_whitespace) || line.contains("{%") || line.contains("{#") {
+        return None;
+    }
     let mut quote = None;
     let mut escaped = false;
     let mut depth = 0_usize;

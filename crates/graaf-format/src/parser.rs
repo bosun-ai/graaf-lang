@@ -210,13 +210,16 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
 
     fn string(&mut self) -> Result<String, Error> {
         self.trivia();
-        let folded = self.take(">\"\"\"");
-        if folded || self.take("\"\"\"") {
+        let folded = self.rest().starts_with(">\"\"\"");
+        if folded || self.rest().starts_with("\"\"\"") {
+            self.at += usize::from(folded);
+            let fence = crate::block::delimiter(self.rest());
+            self.at += fence.len();
             let text = self.rest();
             let end = text
-                .find("\"\"\"")
+                .find(fence)
                 .ok_or_else(|| self.error("unterminated block string"))?;
-            self.at += end + 3;
+            self.at += end + fence.len();
             return Ok(crate::block::read(&text[..end], folded));
         }
         let mut reader = serde_json::Deserializer::from_str(self.rest()).into_iter::<String>();

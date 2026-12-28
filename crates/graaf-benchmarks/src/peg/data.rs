@@ -73,7 +73,11 @@ pub(super) fn value(token: Token<'_>, depth: usize) -> Result<Value, Error> {
 
 fn block(quoted: &str) -> String {
     let literal = quoted.strip_prefix('>').unwrap_or(quoted);
-    crate::block::read(&literal[3..literal.len() - 3], quoted.starts_with('>'))
+    let size = crate::block::delimiter(literal).len();
+    crate::block::read(
+        &literal[size..literal.len() - size],
+        quoted.starts_with('>'),
+    )
 }
 
 pub(super) fn declarations(group: Token<'_>, roles: &Declaration) -> Result<Value, Error> {

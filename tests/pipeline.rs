@@ -703,6 +703,49 @@ fn the_writer_wraps_prose_without_changing_one_byte_of_the_value() {
 }
 
 #[test]
+fn template_tags_only_protect_their_own_lines() {
+    let paragraph =
+        "Explain which callers depend on this behavior and how to reproduce it. ".repeat(5);
+    let branch = r#"{% if team | default(value="a long team name") == "first" %}"#;
+    let value = format!("{branch}\n{paragraph}\n{{% endif %}}\n{paragraph}");
+    let source = PIPELINE.replace("\"Ship 🚀\"", &serde_json::to_string(&value).unwrap());
+    let build = graaf::from_str::<Build>(&source).unwrap();
+    let text = graaf::to_string(build.graph()).unwrap();
+    assert!(text.contains("title: >\"\"\"\n"), "{text}");
+    assert!(text.contains(branch));
+    assert!(
+        text.lines().all(|line| line.chars().count() <= 100),
+        "{text}"
+    );
+    assert_eq!(
+        graaf::from_str::<Build>(&text).unwrap().graph(),
+        build.graph()
+    );
+}
+
+#[test]
+fn a_script_with_its_own_triple_quotes_remains_readable() {
+    for size in [3, 4, 7] {
+        let quotes = "\"".repeat(size);
+        let script =
+            format!("python - <<'PY'\nprint({quotes}A literal\nwith two lines{quotes})\nPY\n");
+        let source = PIPELINE.replace("\"ship\"", &serde_json::to_string(&script).unwrap());
+        let build = graaf::from_str::<Build>(&source).unwrap();
+        let text = graaf::to_string(build.graph()).unwrap();
+        let fence = "\"".repeat(size + 1);
+        assert!(text.contains(&format!("ShellCommand({fence}\n")), "{text}");
+        assert!(text.contains(&format!("print({quotes}A literal\n")));
+        for encoded in [text.clone(), text.replace('\n', "\r\n")] {
+            let reopened = graaf::from_str::<Build>(&encoded).unwrap();
+            assert_eq!(build.graph(), reopened.graph());
+            assert_eq!(graaf::to_string(reopened.graph()).unwrap(), text);
+        }
+    }
+    let empty = PIPELINE.replace("\"ship\"", &"\"".repeat(6));
+    assert!(graaf::from_str::<Build>(&empty).is_ok());
+}
+
+#[test]
 fn literal_blocks_and_indivisible_values_stay_literal() {
     let argument = "many spaces inside an opaque expression ".repeat(6);
     for value in [
@@ -711,6 +754,9 @@ fn literal_blocks_and_indivisible_values_stay_literal() {
         format!("{{# {argument} #}}"),
         format!("{{% raw %}}{argument}{{% endraw %}}"),
         format!("{{{{ not_closed {argument}"),
+        format!("{{{{ prompt\n{argument}\n}}}}\n{argument}"),
+        format!("{{% if\n{argument}\n%}}\n{argument}\n{{% endif %}}"),
+        format!("{{% raw %}}\n{argument}\n{{% endraw %}}"),
         format!("{{{{ prompt\n| default(value='{argument}')\n}}}}"),
         format!("#!/bin/sh\nprintf '%s' \\\n    '{argument}'\n"),
         format!("{argument}\r\n{argument}"),
