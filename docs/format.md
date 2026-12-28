@@ -81,6 +81,23 @@ check: ShellCommand("""
 
 For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return or three consecutive quotes.
 
+### Folding long prose
+
+Use `>"""` to put one long value on several lines. Between adjacent nonempty lines the reader supplies one space. Each empty line contributes one newline. The opening and closing lines and indentation follow the same rules as literal blocks.
+
+```graaf
+description: >"""
+    Read the open issues and summarize the changes
+    for {{ audience | default(value="the maintainers") }}.
+
+    Include links.
+    """
+```
+
+The result is one sentence followed by a newline and `Include links.`. Graaf leaves the braces and their contents alone. It never evaluates expressions.
+
+The formatter aims for 100 characters including indentation. It breaks prose at single spaces between words. URLs, quoted spans, expressions in braces and inline code can extend past the margin. It keeps indented text, fenced examples, template control blocks and comments in their original string form. Literal `"""` blocks keep all line breaks, including shell continuations. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
+
 ## Short declarations
 
 Ordinary data uses `field: value`, including `name: "Night camera"` and `labels: { camera: "front" }`. A [map whose value type defines a declaration](schema.md#ordinary-rust-fields) supports a second spelling. The [calibration graph](../examples/fields/calibration.graaf) uses the following form.
@@ -159,12 +176,16 @@ Pass the text before the cursor, including any partial word, to `graaf::expected
 
 | Cursor follows | Suggestion |
 | --- | --- |
+| `check: Review { need` | `Key { path, excluded }` names the record in the Serde schema and the fields already used or reserved by Graaf |
+| `check: Review { reviewers: [` | `Value(path)` identifies the value under the cursor, including its list index |
 | `check: Sh` | `NodeKind` uses `schema.kinds` |
 | `check -fa` | `EdgeKind(names)` includes the allowed names for this source, even mid-chain |
 | `limits { burst: Fr` | `FieldType("limits")` identifies the map whose type names the editor can suggest |
 | `requires ` or a new element of `requires […]` | `Requirement(ids)` contains the IDs declared so far |
 | `requires check.` | `Outcome` uses outcomes from `schema.ports`, or `Outcomes(names)` provides a list filtered by the producer kind |
 | `check.` | `Port` uses variants that support the older dot notation, or `EdgeKind(names)` provides the filtered list |
+
+A root key has an empty path. A nested path such as `jobs[0].approval.reviewers[1]` uses the host's serialized field names. Look up those fields in your schema to offer descriptions, enum choices and other typed suggestions. A `with` block belongs to the enclosing element. The editor can omit `excluded` keys without maintaining its own list of reserved words.
 
 If a source has not yet been declared, completion can offer all otherwise eligible names. The reader checks endpoints once it has the complete graph.
 

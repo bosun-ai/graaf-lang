@@ -92,6 +92,8 @@ export interface Schema {
 export type Hint =
     | { kind: "nodeKind" | "port" }
     | { kind: "fieldType"; field: string }
+    | { kind: "key"; path: string; excluded: string[] }
+    | { kind: "value"; path: string }
     | { kind: "edgeKind"; names: string[] }
     | { kind: "outcome"; names?: string[] }
     | { kind: "requirement"; nodes: string[] };

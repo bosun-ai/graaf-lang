@@ -412,8 +412,6 @@ fn editor_requests_follow_the_grammar_even_in_an_unfinished_document() {
         "Pipeline { check: // ignore this",
         "Pipeline { check: ShellCommand(\"run.",
         "Pipeline { check: ShellCommand(\"\"\"\n  command: ",
-        "Pipeline { task: Review { reviewers: ",
-        "Pipeline { params { language: Path with { label: ",
         PIPELINE,
     ] {
         assert_eq!(expected::<Build>(prefix), None, "{prefix}");
@@ -575,4 +573,176 @@ fn unfinished_declarations_do_not_consume_the_start_of_the_next_node() {
         assert_eq!(err.path(), path, "{err}");
         assert_eq!(&source[err.span()], token, "{err}");
     }
+}
+
+#[test]
+fn editor_offers_only_the_keys_available_in_the_current_record() {
+    use graaf::{Expected, expected};
+    for (prefix, path, hidden) in [
+        (
+            "Pipeline { title: \"ready\" en",
+            "",
+            &["title", "jobs", "links"][..],
+        ),
+        (
+            "Pipeline { check: Review { needed: 2 rev",
+            "jobs[0].approval",
+            &["needed"],
+        ),
+        (
+            "Pipeline { check: Review { reviewers: [{ name: \"//\" ",
+            "jobs[0].approval.reviewers[0]",
+            &["name"],
+        ),
+        (
+            "Pipeline { check: ShellCommand(\"x\") with { ",
+            "jobs[0]",
+            &["key", "approval", "shell_command"],
+        ),
+        ("Pipeline { a -> b { ", "links[0]", &["source", "target"]),
+        (
+            "Pipeline { a.failure -> b { ",
+            "links[0]",
+            &["source", "target", "on"],
+        ),
+        (
+            "Pipeline { params { \"a.b\": Path with { ",
+            "params[\"a.b\"]",
+            &["type", "required", "default"],
+        ),
+    ] {
+        let Some(Expected::Key {
+            path: actual,
+            excluded,
+        }) = expected::<Build>(prefix)
+        else {
+            panic!("expected record fields at {prefix}");
+        };
+        assert_eq!(path, actual);
+        for key in hidden {
+            assert!(excluded.iter().any(|k| k == key), "{prefix}: {excluded:?}");
+        }
+        assert!(!excluded.iter().any(|k| k == "label"));
+    }
+    for (prefix, path) in [
+        (
+            "Pipeline { task: Review { reviewers: ",
+            "jobs[0].approval.reviewers",
+        ),
+        (
+            "Pipeline { task: Review { reviewers: [\"Ada\", ",
+            "jobs[0].approval.reviewers[1]",
+        ),
+        (
+            "Pipeline { params { language: Path with { label: ",
+            "params.language.label",
+        ),
+        (
+            "Pipeline { task: Review { needed: f",
+            "jobs[0].approval.needed",
+        ),
+    ] {
+        assert_eq!(
+            expected::<Build>(prefix),
+            Some(Expected::Value(path.into())),
+            "{prefix}"
+        );
+    }
+    for prefix in [
+        "Pipeline { check: Review { // ignored",
+        "Pipeline { check: Review { needed: // ignored",
+        "Pipeline { check: Review { // x\n  title: \"a: ",
+        "Pipeline { check: Review { needed: 2 bad: } ",
+        "Pipeline { check: Review { needed: 2 // ignore",
+    ] {
+        assert_eq!(expected::<Build>(prefix), None, "{prefix}");
+    }
+}
+
+#[test]
+fn the_writer_wraps_prose_without_changing_one_byte_of_the_value() {
+    let interpolation = r#"{{ customer.name | default(value="a long }} fallback with spaces, quotes and punctuation") | upper }}"#;
+    let more = "Read all the notes carefully before proposing a change. Then explain what you would change and why it matters. ";
+    let link = format!("https://example.test/{}", "word/".repeat(25));
+    let code = "\x60a long inline command --with arguments and a | pipe --option 'an argument'\x60";
+    for value in [
+        more.repeat(6),
+        format!("{more}{interpolation} and tell us what happened. {more}"),
+        format!("{more}Use {link} for reference. {more}"),
+        format!("{more}{code} then continue the explanation. {more}"),
+        format!("Café 🚲  {}  \n\n{}  \n", more.repeat(2), more.repeat(3)),
+        format!("{}Use  two   spaces and\ttabs.  \n", more.repeat(3)),
+    ] {
+        let source = PIPELINE.replace("\"Ship 🚀\"", &serde_json::to_string(&value).unwrap());
+        let build = graaf::from_str::<Build>(&source).unwrap();
+        let text = graaf::to_string(build.graph()).unwrap();
+        assert!(text.contains("title: >\"\"\"\n"), "{text}");
+        for line in text.lines() {
+            assert!(
+                line.chars().count() <= 100 || line.contains(&link) || line.contains(interpolation),
+                "{line}"
+            );
+        }
+        for atom in [link.as_str(), interpolation, code] {
+            if value.contains(atom) {
+                assert!(text.contains(atom), "{text}");
+            }
+        }
+        let reopened = graaf::from_str::<Build>(&text).unwrap();
+        assert_eq!(build.graph(), reopened.graph(), "{text}");
+        assert_eq!(graaf::to_string(reopened.graph()).unwrap(), text);
+        let mut bytes = vec![];
+        graaf::to_writer(&mut bytes, build.graph()).unwrap();
+        assert_eq!(bytes, text.as_bytes());
+        let crlf = text.replace('\n', "\r\n");
+        assert_eq!(
+            graaf::from_str::<Build>(&crlf).unwrap().graph(),
+            build.graph()
+        );
+    }
+}
+
+#[test]
+fn literal_blocks_and_indivisible_values_stay_literal() {
+    let argument = "many spaces inside an opaque expression ".repeat(6);
+    for value in [
+        format!("{{{{ object | default(value='{argument}') }}}}"),
+        format!("{{% if {argument} %}}ok{{% endif %}}"),
+        format!("{{# {argument} #}}"),
+        format!("{{% raw %}}{argument}{{% endraw %}}"),
+        format!("{{{{ not_closed {argument}"),
+        format!("{{{{ prompt\n| default(value='{argument}')\n}}}}"),
+        format!("#!/bin/sh\nprintf '%s' \\\n    '{argument}'\n"),
+        format!("{argument}\r\n{argument}"),
+        format!("literal \"\"\" {argument}"),
+        "x".repeat(250),
+    ] {
+        let source = PIPELINE.replace("\"ship\"", &serde_json::to_string(&value).unwrap());
+        let build = graaf::from_str::<Build>(&source).unwrap();
+        let text = graaf::to_string(build.graph()).unwrap();
+        assert!(!text.contains(">\"\"\""), "{text}");
+        assert_eq!(
+            graaf::from_str::<Build>(&text).unwrap().graph(),
+            build.graph()
+        );
+    }
+}
+
+#[test]
+fn folding_is_explicit_and_never_changes_existing_block_strings() {
+    for (open, title) in [
+        ("\"\"\"", "one\ntwo\n\nthree\n"),
+        (">\"\"\"", "one two\nthree\n"),
+    ] {
+        let body = format!("{open}\n    one\n    two\n\n    three\n\n    \"\"\"");
+        let source = PIPELINE.replace("\"Ship 🚀\"", &body);
+        let (graph, spans) = graaf::from_str_with_spans::<Build>(&source).unwrap();
+        assert_eq!(graph.graph().title, title);
+        assert_eq!(&source[spans["title"].clone()], body);
+    }
+    let source = PIPELINE.replace("\"Ship 🚀\"", ">\"\"\"\n    unfinished");
+    let error = graaf::from_str_at::<Build>("sample.graaf", &source).unwrap_err();
+    assert!(error.to_string().contains("sample.graaf"), "{error}");
+    assert!(error.to_string().contains("unterminated"), "{error}");
+    assert!(graaf::expected::<Build>("Pipeline { title: >\"\"\"\n  a: ").is_none());
 }

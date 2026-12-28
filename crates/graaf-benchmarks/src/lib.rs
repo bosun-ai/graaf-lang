@@ -1,6 +1,9 @@
 //! Parser comparison only. No Graaf library depends on this crate.
 // Compile the format's private document machinery directly. Benchmarks can
 // measure that boundary without adding it to Graaf's public interface.
+#[expect(dead_code, reason = "The comparison only reads block strings")]
+#[path = "../../graaf-format/src/block.rs"]
+mod block;
 mod comparison;
 use graaf::Segment;
 #[path = "../../graaf-format/src/de.rs"]

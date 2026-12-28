@@ -84,6 +84,10 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 	if err != nil || hint == nil || hint.Kind != "edgeKind" || strings.Join(hint.Names, ",") != "pass,fail,fallback" {
 		t.Fatal(hint, err)
 	}
+	hint, err = engine.Expected(ctx, "Dag { a: Data { first: 1 sec", options)
+	if err != nil || hint == nil || hint.Kind != "key" || hint.Path != "nodes[0].kind.Data" || strings.Join(hint.Excluded, ",") != "first" {
+		t.Fatal(hint, err)
+	}
 	if !strings.Contains(printed, "review -pass-> publish") {
 		t.Fatal(printed)
 	}

@@ -71,24 +71,9 @@ pub(super) fn value(token: Token<'_>, depth: usize) -> Result<Value, Error> {
     }
 }
 
-// The closing delimiter fixes the indentation removed from every complete line.
 fn block(quoted: &str) -> String {
-    let raw = &quoted[3..quoted.len() - 3];
-    let Some(body) = raw.strip_prefix("\r\n").or_else(|| raw.strip_prefix('\n')) else {
-        return raw.to_owned();
-    };
-    let Some((lines, indent)) = body.rsplit_once('\n').filter(|(_, s)| s.trim().is_empty()) else {
-        return body.to_owned();
-    };
-    let mut out = String::with_capacity(lines.len());
-    for (index, line) in lines.split('\n').enumerate() {
-        if index > 0 {
-            out.push('\n');
-        }
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        out.push_str(line.strip_prefix(indent).unwrap_or(line));
-    }
-    out
+    let literal = quoted.strip_prefix('>').unwrap_or(quoted);
+    crate::block::read(&literal[3..literal.len() - 3], quoted.starts_with('>'))
 }
 
 pub(super) fn declarations(group: Token<'_>, roles: &Declaration) -> Result<Value, Error> {

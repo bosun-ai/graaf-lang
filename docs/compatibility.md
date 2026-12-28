@@ -8,6 +8,8 @@ A Graaf document depends on the host's schema. Share that schema or its version 
 | Older notation | Dot routes remain readable, a single requirement remains a scalar | The formatter emits named arrows. Accept lists with the host's `Requirements` field before writing conjunctions |
 | Data | Serde names, payloads, defaults and ID references | Test renamed, flattened, optional and custom fields against real data |
 | Graph rules | Structural links participate in topology. Outcome facts concern sequential arrivals | Reapply host policies and review [verdict changes](differences.md) |
+| Strings | Literal triple quotes keep line breaks. Long prose may now use [folded blocks](format.md#folding-long-prose) | Upgrade readers before writing `>"""` and compare decoded values when upgrading |
+| Completion | `Expected` includes `Key` and `Value` for record fields and typed values | Handle both cases in exhaustive matches and use the schema at the supplied path |
 | Positions | A position, occurrence or byte range belongs to its own revision | Use stable IDs across revisions. Obtain a fresh source map after edits |
 | Integration | Rust uses `graaf-lang` as its package and `graaf` in code | Keep consumers pinned during experiments and test the enabled features |
 | Foreign runtimes | The [shipped schemas](bindings.md) share Rust's reader and diagnostics | Install and run each artifact against the shared fixtures |

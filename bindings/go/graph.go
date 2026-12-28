@@ -108,10 +108,12 @@ type Schema struct {
 }
 
 type Hint struct {
-	Field string   `json:"field,omitempty"`
-	Kind  string   `json:"kind"`
-	Nodes []string `json:"nodes,omitempty"`
-	Names []string `json:"names,omitempty"`
+	Path     string   `json:"path,omitempty"`
+	Excluded []string `json:"excluded,omitempty"`
+	Field    string   `json:"field,omitempty"`
+	Kind     string   `json:"kind"`
+	Nodes    []string `json:"nodes,omitempty"`
+	Names    []string `json:"names,omitempty"`
 }
 
 // Span indexes UTF-8 bytes from the start up to, but excluding, the end.

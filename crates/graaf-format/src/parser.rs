@@ -23,6 +23,11 @@ pub enum Expected<'s> {
     Outcomes(Vec<&'static str>),
     /// A type name for an entry in this graph field.
     FieldType(&'s str),
+    /// A property of the record at this Serde path (empty at the root).
+    /// Excludes keys already written or supplied by the surrounding syntax.
+    Key { path: String, excluded: Vec<String> },
+    /// A scalar, record or list element at this Serde path.
+    Value(String),
 }
 
 /// Inspect the text before the cursor, including any partly typed word.
@@ -42,7 +47,7 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     } else {
         source
     };
-    let mut parser = Parser::<false>::new(source, &G::SCHEMA);
+    let mut parser = Parser::<false, false, true>::new(source, &G::SCHEMA);
     let _ = parser.document();
     parser.expected
 }
@@ -56,16 +61,19 @@ pub fn parse<'s, const MAP: bool, const SYNTAX: bool>(
     Ok((value, parser.spans, parser.syntax))
 }
 
-struct Parser<'s, const MAP: bool, const SYNTAX: bool = false> {
+struct Parser<'s, const MAP: bool, const SYNTAX: bool = false, const COMPLETE: bool = false> {
     syntax: crate::syntax::Syntax,
     source: &'s str,
     at: usize,
     spans: SourceMap,
     schema: &'static Schema,
     expected: Option<Expected<'s>>,
+    in_comment: bool,
 }
 
-impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
+impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
+    Parser<'s, MAP, SYNTAX, COMPLETE>
+{
     fn new(source: &'s str, schema: &'static Schema) -> Self {
         Self {
             source,
@@ -74,23 +82,22 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             spans: SourceMap::new(),
             syntax: crate::syntax::Syntax::default(),
             expected: None,
+            in_comment: false,
         }
     }
 
-    // A final line comment consumes the cursor until the next newline.
+    fn at_cursor(&self) -> bool {
+        COMPLETE && self.rest().is_empty() && !self.in_comment
+    }
+
     fn cursor_after_trivia(&mut self) -> bool {
-        let start = self.at;
         self.trivia();
-        self.rest().is_empty()
-            && !self.source[start..]
-                .rsplit('\n')
-                .next()
-                .is_some_and(|line| line.contains("//"))
+        self.at_cursor()
     }
 
     // The usual success path does not allocate path strings or a source map.
     fn member(base: &str, name: &str) -> String {
-        if MAP {
+        if MAP || COMPLETE {
             let mut path = base.to_owned();
             crate::Segment::Key(name).push(&mut path);
             path
@@ -100,7 +107,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
     }
 
     fn row(field: &str, index: usize) -> String {
-        if MAP {
+        if MAP || COMPLETE {
             crate::Segment::path(&[crate::Segment::Field(field), crate::Segment::Index(index)])
         } else {
             String::new()
@@ -108,7 +115,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
     }
 
     fn element(base: &str, index: usize) -> String {
-        if MAP {
+        if MAP || COMPLETE {
             format!("{base}[{index}]")
         } else {
             String::new()
@@ -144,7 +151,10 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             if text.starts_with("//") {
                 let start = self.at;
                 self.at += text.find('\n').unwrap_or(text.len());
-                // Optional clauses may look ahead through the same trivia.
+                // Lookahead for optional clauses can consume the same comment twice.
+                if COMPLETE && self.at == self.source.len() {
+                    self.in_comment = true;
+                }
                 if SYNTAX && self.syntax.comments.last().is_none_or(|r| r.start < start) {
                     self.syntax.comments.push(start..self.at);
                 }
@@ -200,13 +210,14 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
 
     fn string(&mut self) -> Result<String, Error> {
         self.trivia();
-        if self.take("\"\"\"") {
+        let folded = self.take(">\"\"\"");
+        if folded || self.take("\"\"\"") {
             let text = self.rest();
             let end = text
                 .find("\"\"\"")
                 .ok_or_else(|| self.error("unterminated block string"))?;
             self.at += end + 3;
-            return Ok(block(&text[..end]));
+            return Ok(crate::block::read(&text[..end], folded));
         }
         let mut reader = serde_json::Deserializer::from_str(self.rest()).into_iter::<String>();
         let text = reader
@@ -219,7 +230,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
 
     fn key(&mut self) -> Result<String, Error> {
         self.trivia();
-        if self.rest().starts_with('"') {
+        if self.rest().starts_with('"') || self.rest().starts_with(">\"\"\"") {
             self.string()
         } else {
             self.identifier().map(str::to_owned)
@@ -270,6 +281,22 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
             self.syntax.body.start = self.at;
         }
         while !self.take("}") {
+            if self.at_cursor() {
+                let mut excluded = vec![s.nodes.to_owned(), s.edges.to_owned()];
+                if graph.entry.is_some() {
+                    excluded.push("entry".to_owned());
+                }
+                excluded.extend(graph.fields.keys().map(|name| {
+                    s.fields
+                        .resolve(name)
+                        .map_or(name.as_str(), |m| m.output)
+                        .to_owned()
+                }));
+                self.expected = Some(Expected::Key {
+                    path: String::new(),
+                    excluded,
+                });
+            }
             let start = self.at;
             let name = self.identifier()?;
             let mut name_span = start..self.at;
@@ -747,6 +774,17 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         self.expect("{")?;
         let mut map = Object::new();
         while !self.take("}") {
+            if self.at_cursor() {
+                let excluded = fields
+                    .reserved(self.schema)
+                    .map(str::to_owned)
+                    .chain(map.keys().cloned())
+                    .collect();
+                self.expected = Some(Expected::Key {
+                    path: path.into(),
+                    excluded,
+                });
+            }
             let start = self.at;
             let key = self.key()?;
             let end = self.at;
@@ -755,7 +793,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 .check(self.schema, &key, start..end)
                 .map_err(|e| e.at(&field))?;
             self.expect(":").map_err(|e| e.at(&field))?;
-            self.trivia();
+            if self.cursor_after_trivia() {
+                self.expected = Some(Expected::Value(field.clone()));
+            }
             self.require_value(start..end).map_err(|e| e.at(&field))?;
             if SYNTAX {
                 // Capture before descending so the value offsets stay sorted.
@@ -782,6 +822,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
         }
         self.trivia();
         let start = self.at;
+        if self.at_cursor() {
+            self.expected = Some(Expected::Value(path.into()));
+        }
         let data = match self.rest().as_bytes().first() {
             Some(b'{') => Value::Object(self.object(path, depth, Fields::Data)?),
             Some(b'[') => {
@@ -795,6 +838,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool> Parser<'s, MAP, SYNTAX> {
                 }
                 Value::Array(output)
             }
+            Some(b'>') if self.rest().starts_with(">\"\"\"") => Value::String(self.string()?),
             Some(b'"') => Value::String(self.string()?),
             Some(b'-' | b'0'..=b'9') => {
                 let end = self
@@ -830,24 +874,42 @@ enum Fields {
 }
 
 impl Fields {
+    // Validation and completion must agree about keys supplied by syntax.
+    fn reserved(self, s: &Schema) -> impl Iterator<Item = &'static str> {
+        let mut aliases = [].as_slice();
+        let mut variants = [].as_slice();
+        let names = match self {
+            Self::Data => [None; 3],
+            Self::Node => {
+                if s.action.is_none() {
+                    variants = s.kinds;
+                }
+                [Some(s.id), s.requires, s.action]
+            }
+            Self::Edge { named } => [Some(s.from), Some(s.to), s.port.filter(|_| named)],
+            Self::Declaration(fields) => {
+                aliases = fields.aliases;
+                [Some(fields.ty), Some(fields.required), Some(fields.default)]
+            }
+        };
+        names
+            .into_iter()
+            .flatten()
+            .chain(aliases.iter().copied())
+            .chain(variants.iter().map(|k| k.field))
+    }
+
     fn check(self, s: &Schema, key: &str, span: Range<usize>) -> Result<(), Error> {
+        if matches!(self, Self::Data) || !self.reserved(s).any(|k| k == key) {
+            return Ok(());
+        }
         let message = match self {
             Self::Node if Some(key) == s.requires => "use requires node.port before with".into(),
-            Self::Node if key == s.id || Some(key) == s.action => {
-                format!("duplicate field '{key}'")
-            }
-            Self::Node if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) => {
+            Self::Node if s.action.is_none() && key != s.id => {
                 "node metadata cannot change its kind".into()
             }
-            Self::Edge { named }
-                if key == s.from || key == s.to || (named && Some(key) == s.port) =>
-            {
-                format!("duplicate field '{key}'")
-            }
-            Self::Declaration(fields) if fields.is_reserved(key) => {
-                format!("'{key}' belongs in the field declaration")
-            }
-            _ => return Ok(()),
+            Self::Declaration(_) => format!("'{key}' belongs in the field declaration"),
+            _ => format!("duplicate field '{key}'"),
         };
         Err(Error::new(span, message))
     }
@@ -858,29 +920,4 @@ fn insert(map: &mut Object, key: &str, value: Value, span: Range<usize>) -> Resu
         return Err(Error::new(span, format!("duplicate field '{key}'")));
     }
     Ok(())
-}
-
-fn block(text: &str) -> String {
-    let Some(body) = text
-        .strip_prefix("\r\n")
-        .or_else(|| text.strip_prefix('\n'))
-    else {
-        return text.into();
-    };
-    let Some((lines, indent)) = body.rsplit_once('\n') else {
-        return body.into();
-    };
-    if !indent.trim().is_empty() {
-        return body.into();
-    }
-    let mut result = String::with_capacity(lines.len());
-    for (index, line) in lines.split('\n').enumerate() {
-        if index != 0 {
-            result.push('\n');
-        }
-        // Every line, including the last, was followed by the block's line break.
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        result.push_str(line.strip_prefix(indent).unwrap_or(line));
-    }
-    result
 }

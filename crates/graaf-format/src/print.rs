@@ -381,19 +381,7 @@ fn ordered(map: &Object) -> Vec<(&String, &Value)> {
 
 fn data(text: &mut String, value: &Value, depth: usize) {
     match value {
-        Value::String(s) if s.contains('\n') && !s.contains("\"\"\"") && !s.contains('\r') => {
-            let pad = "    ".repeat(depth + 1);
-            text.push_str("\"\"\"\n");
-            for line in s.split('\n') {
-                if !line.is_empty() {
-                    text.push_str(&pad);
-                }
-                text.push_str(line);
-                text.push('\n');
-            }
-            text.push_str(&pad);
-            text.push_str("\"\"\"");
-        }
+        Value::String(s) if crate::block::write(text, s, depth) => {}
         Value::Object(map) if !map.is_empty() => {
             let compact = map.len() <= 2
                 && map.values().all(|v| {

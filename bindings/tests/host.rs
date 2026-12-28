@@ -92,6 +92,17 @@ fn the_rust_map_value_drives_field_syntax_and_completion() {
         &json!({"op":"expected","schema":"Calibration","source":"Calibration { limits { burst: Fr"}),
     );
     assert_eq!(hint["ok"], json!({"kind":"fieldType","field":"limits"}));
+    let hint = call(
+        &json!({"op":"expected","schema":"Calibration","source":"Calibration { limits { burst: Frames with { "}),
+    );
+    assert_eq!(hint["ok"]["kind"], "key");
+    assert_eq!(hint["ok"]["path"], "limits.burst");
+    assert!(
+        hint["ok"]["excluded"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("unit"))
+    );
     let graph = call(&json!({"op":"parse","schema":"Calibration","source":source}));
     assert_eq!(
         graph["ok"]["limits"]["burst"],

@@ -32,6 +32,6 @@ value   = _{ record | list | block | quoted | number | literal }
 // Atomic runs let Pest skip to the next quote or escape in one scan.
 plain   = @{ (!("\"" | "\\") ~ ANY)* }
 quoted  = @{ "\"" ~ plain ~ ("\\" ~ ANY ~ plain)* ~ "\"" }
-block   = @{ "\"\"\"" ~ (!"\"\"\"" ~ ANY)* ~ "\"\"\"" }
+block   = @{ ">"? ~ "\"\"\"" ~ (!"\"\"\"" ~ ANY)* ~ "\"\"\"" }
 number  = @{ ("-" | ASCII_DIGIT) ~ (ASCII_DIGIT | "-" | "+" | "." | "e" | "E")* }
 literal = @{ ("true" | "false" | "null") ~ !(ASCII_ALPHANUMERIC | "_" | "-") }

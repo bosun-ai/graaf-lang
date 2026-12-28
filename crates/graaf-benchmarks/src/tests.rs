@@ -66,7 +66,10 @@ fn both_readers_preserve_block_indentation_escaped_data_and_explicit_names() {
     let source = r#"Release {
         // Reserved words can also be node names.
         entry: entry
-        node entry: Check
+        node entry: Check with { label: >"""
+            Ready
+            to ship
+            """ }
         requires: Run("""
             ship
               🚢
@@ -75,6 +78,10 @@ fn both_readers_preserve_block_indentation_escaped_data_and_explicit_names() {
     }"#;
     for reader in Reader::ALL {
         let checked = reader.checked::<Release>(source).unwrap();
+        assert_eq!(
+            checked.graph().steps[0].label.as_deref(),
+            Some("Ready to ship")
+        );
         let node = &checked.graph().steps[1];
         assert_eq!(node.id, "requires");
         assert!(matches!(&node.kind, Action::Run(command) if command == "ship\n  🚢"));

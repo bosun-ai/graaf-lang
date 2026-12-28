@@ -36,6 +36,12 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(graaf.schema("Dag")["fields"], {})
         self.assertFalse(graaf.schema()["rules"]["acyclic"])
         self.assertEqual(graaf.expected("Dag { entry: a a: Node b: Node requires a.", schema="Dag"), {"kind": "outcome"})
+        self.assertEqual(graaf.expected("Graph { a: Data { first: 1 sec"), {
+            "kind": "key", "path": "nodes[0].kind.Data", "excluded": ["first"],
+        })
+        self.assertEqual(graaf.expected("Graph { a: Data { first: "), {
+            "kind": "value", "path": "nodes[0].kind.Data.first",
+        })
         self.assertIsNone(graaf.expected('Graph { a: Data("'))
 
     def test_edge_vocabulary_comes_from_the_host(self):

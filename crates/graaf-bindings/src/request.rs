@@ -94,6 +94,10 @@ impl<'a> Request<'a> {
                     Some(Expected::Outcomes(names)) => json!({"kind":"outcome","names":names}),
                     Some(Expected::Port) => json!({"kind":"port"}),
                     Some(Expected::FieldType(field)) => json!({"kind":"fieldType","field":field}),
+                    Some(Expected::Key { path, excluded }) => {
+                        json!({"kind":"key","path":path,"excluded":excluded})
+                    }
+                    Some(Expected::Value(path)) => json!({"kind":"value","path":path}),
                     None => serde_json::Value::Null,
                 };
                 self.reply(&hint)

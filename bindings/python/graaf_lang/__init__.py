@@ -127,13 +127,15 @@ class Schema(_Schema):
 
 
 class _HintData(TypedDict, total=False):
+    path: str
+    excluded: list[str]
     field: str
     nodes: list[str]
     names: list[str]
 
 
 class Hint(_HintData):
-    kind: Literal["nodeKind", "edgeKind", "outcome", "port", "fieldType", "requirement"]
+    kind: Literal["nodeKind", "edgeKind", "outcome", "port", "fieldType", "requirement", "key", "value"]
 
 
 class GraafError(ValueError):
