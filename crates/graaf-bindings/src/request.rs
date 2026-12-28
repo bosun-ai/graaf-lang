@@ -87,7 +87,10 @@ impl<'a> Request<'a> {
             }
             "expected" => {
                 let hint = match graaf::expected::<G>(self.source()?) {
-                    Some(Expected::NodeKind) => json!({"kind":"nodeKind"}),
+                    Some(Expected::NodeKind { field: Some(name) }) => {
+                        json!({"kind":"nodeKind","field":name})
+                    }
+                    Some(Expected::NodeKind { field: None }) => json!({"kind":"nodeKind"}),
                     Some(Expected::Requirement(ids)) => json!({"kind":"requirement","nodes":ids}),
                     Some(Expected::Outcome) => json!({"kind":"outcome"}),
                     Some(Expected::EdgeKind(names)) => json!({"kind":"edgeKind","names":names}),

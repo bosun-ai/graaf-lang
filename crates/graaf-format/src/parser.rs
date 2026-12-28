@@ -9,8 +9,9 @@ use std::ops::Range;
 /// The vocabulary an editor can offer at an unfinished identifier.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Expected<'s> {
-    /// A node variant from the graph schema.
-    NodeKind,
+    /// A node variant, unless the host recognizes an ordinary root field.
+    /// Explicit `node` declarations never have an alternative field.
+    NodeKind { field: Option<&'s str> },
     /// A producer ID after the requires keyword.
     Requirement(Vec<&'s str>),
     /// A named result from the producer. Routing-only labels are excluded.
@@ -276,6 +277,27 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         self.expect("{")
     }
 
+    fn root_keys(&self, graph: &Document<'_>) -> Expected<'s> {
+        let s = self.schema;
+        let mut excluded = vec![s.nodes.to_owned(), s.edges.to_owned()];
+        if let Some(key) = s.entry.filter(|&key| key != "entry") {
+            excluded.push(key.to_owned());
+        }
+        if graph.entry.is_some() {
+            excluded.push("entry".to_owned());
+        }
+        excluded.extend(graph.fields.keys().map(|name| {
+            s.fields
+                .resolve(name)
+                .map_or(name.as_str(), |m| m.output)
+                .to_owned()
+        }));
+        Expected::Key {
+            path: String::new(),
+            excluded,
+        }
+    }
+
     fn document(&mut self) -> Result<Document<'s>, Error> {
         self.header()?;
         let s = self.schema;
@@ -285,20 +307,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         }
         while !self.take("}") {
             if self.at_cursor() {
-                let mut excluded = vec![s.nodes.to_owned(), s.edges.to_owned()];
-                if graph.entry.is_some() {
-                    excluded.push("entry".to_owned());
-                }
-                excluded.extend(graph.fields.keys().map(|name| {
-                    s.fields
-                        .resolve(name)
-                        .map_or(name.as_str(), |m| m.output)
-                        .to_owned()
-                }));
-                self.expected = Some(Expected::Key {
-                    path: String::new(),
-                    excluded,
-                });
+                self.expected = Some(self.root_keys(&graph));
             }
             let start = self.at;
             let name = self.identifier()?;
@@ -337,13 +346,17 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                     return Err(Error::new(name_span, "duplicate entry").at(&key));
                 }
             } else {
-                if self.cursor_after_trivia()
-                    && (explicit
-                        || !(s.header.contains(&name)
-                            || s.footer.contains(&name)
-                            || s.fields.resolve(name).is_some()))
-                {
-                    self.expected = Some(Expected::NodeKind);
+                if self.cursor_after_trivia() {
+                    let group = s.fields.resolve(name);
+                    let known =
+                        s.header.contains(&name) || s.footer.contains(&name) || group.is_some();
+                    self.expected = Some(if known && !explicit {
+                        Expected::Value(Self::member("", group.map_or(name, |map| map.output)))
+                    } else {
+                        Expected::NodeKind {
+                            field: (!explicit).then_some(name),
+                        }
+                    });
                 }
                 self.require_value(name_span.clone())
                     .map_err(|e| e.at(name))?;
@@ -642,7 +655,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                         Error::new(marker, "a default already makes a field optional").at(&default),
                     );
                 }
-                self.trivia();
+                if self.cursor_after_trivia() {
+                    self.expected = Some(Expected::Value(default.clone()));
+                }
                 if self.value_missing() {
                     return Err(Error::new(marker, "expected a value after '='").at(&default));
                 }

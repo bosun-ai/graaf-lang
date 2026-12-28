@@ -387,8 +387,16 @@ fn mapped_and_regular_reads_agree_on_exact_locations_in_utf8_text() {
 fn editor_requests_follow_the_grammar_even_in_an_unfinished_document() {
     use graaf::{Expected, expected};
     for (prefix, role) in [
-        ("Pipeline { check: ", Expected::NodeKind),
-        ("Pipeline { node entry: Sh", Expected::NodeKind),
+        (
+            "Pipeline { check: ",
+            Expected::NodeKind {
+                field: Some("check"),
+            },
+        ),
+        (
+            "Pipeline { node entry: Sh",
+            Expected::NodeKind { field: None },
+        ),
         (
             "Pipeline { params { language: Pa",
             Expected::FieldType("params"),
@@ -405,7 +413,8 @@ fn editor_requests_follow_the_grammar_even_in_an_unfinished_document() {
     for prefix in [
         "Other { check: ",
         "Pipeline { entry: ce",
-        "Pipeline { title: ",
+        "Pipeline { title: // unfinished",
+        "Pipeline { params { language: Path = // unfinished",
         "Pipeline { retries: 12",
         "Pipeline { visible: true",
         "Pipeline { retries: 1.5",
@@ -582,8 +591,9 @@ fn editor_offers_only_the_keys_available_in_the_current_record() {
         (
             "Pipeline { title: \"ready\" en",
             "",
-            &["title", "jobs", "links"][..],
+            &["title", "jobs", "links", "first"][..],
         ),
+        ("Pipeline { entry: check ", "", &["first", "entry"]),
         (
             "Pipeline { check: Review { needed: 2 rev",
             "jobs[0].approval",
@@ -625,6 +635,12 @@ fn editor_offers_only_the_keys_available_in_the_current_record() {
         assert!(!excluded.iter().any(|k| k == "label"));
     }
     for (prefix, path) in [
+        ("Pipeline { title: ", "title"),
+        ("Pipeline { layout: t", "layout"),
+        (
+            "Pipeline { params { language: Path = ",
+            "params.language.default",
+        ),
         (
             "Pipeline { task: Review { reviewers: ",
             "jobs[0].approval.reviewers",
@@ -725,14 +741,14 @@ fn template_tags_only_protect_their_own_lines() {
 
 #[test]
 fn a_script_with_its_own_triple_quotes_remains_readable() {
-    for size in [3, 4, 7] {
+    for size in [3, 4, 5, 6, 7] {
         let quotes = "\"".repeat(size);
         let script =
             format!("python - <<'PY'\nprint({quotes}A literal\nwith two lines{quotes})\nPY\n");
         let source = PIPELINE.replace("\"ship\"", &serde_json::to_string(&script).unwrap());
         let build = graaf::from_str::<Build>(&source).unwrap();
         let text = graaf::to_string(build.graph()).unwrap();
-        let fence = "\"".repeat(size + 1);
+        let fence = "\"".repeat(if size == 5 { 7 } else { size + 1 });
         assert!(text.contains(&format!("ShellCommand({fence}\n")), "{text}");
         assert!(text.contains(&format!("print({quotes}A literal\n")));
         for encoded in [text.clone(), text.replace('\n', "\r\n")] {
@@ -741,8 +757,21 @@ fn a_script_with_its_own_triple_quotes_remains_readable() {
             assert_eq!(graaf::to_string(reopened.graph()).unwrap(), text);
         }
     }
-    let empty = PIPELINE.replace("\"ship\"", &"\"".repeat(6));
-    assert!(graaf::from_str::<Build>(&empty).is_ok());
+}
+
+#[test]
+fn adjacent_triple_quotes_mean_empty_even_at_the_end_of_a_line() {
+    let empty = "\"".repeat(6);
+    let source = PIPELINE
+        .replace("\"Ship 🚀\"", &empty)
+        .replace("\"ship\"", &empty);
+    for text in [source.clone(), source.replace('\n', "\r\n")] {
+        let checked = graaf::from_str::<Build>(&text).unwrap();
+        assert_eq!(checked.graph().title, "");
+        assert!(
+            matches!(&checked.graph().jobs[2].action, Action::ShellCommand(cmd) if cmd.is_empty())
+        );
+    }
 }
 
 #[test]

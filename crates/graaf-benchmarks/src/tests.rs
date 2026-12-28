@@ -62,6 +62,15 @@ fn either_reader_rejects_bad_syntax_and_unknown_vocabulary() {
 }
 
 #[test]
+fn both_readers_accept_an_empty_block_before_a_line_break() {
+    let source = RELEASE.replace("\"Publish\" }", "\"\"\"\"\"\"\n    }");
+    for reader in Reader::ALL {
+        let checked = reader.checked::<Release>(&source).unwrap();
+        assert_eq!(checked.graph().steps[1].label.as_deref(), Some(""));
+    }
+}
+
+#[test]
 fn both_readers_keep_the_script_delimiters_inside_the_value() {
     let script = "print(\"\"\"message\"\"\")";
     let source = RELEASE.replace("\"ship\"", &format!("\"\"\"\"\n    {script}\n    \"\"\"\""));

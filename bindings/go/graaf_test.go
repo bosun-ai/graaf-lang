@@ -80,6 +80,10 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 	if schema.Ports[0].Role != "outcome" || schema.Ports[2].Role != "route" || schema.Ports[0].Payload != "unit" {
 		t.Fatal(schema.Ports)
 	}
+	hint, err = engine.Expected(ctx, "Dag { check: ", options)
+	if err != nil || hint == nil || hint.Kind != "nodeKind" || hint.Field != "check" {
+		t.Fatal(hint, err)
+	}
 	hint, err = engine.Expected(ctx, "Dag { a: Node a -fa", options)
 	if err != nil || hint == nil || hint.Kind != "edgeKind" || strings.Join(hint.Names, ",") != "pass,fail,fallback" {
 		t.Fatal(hint, err)

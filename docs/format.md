@@ -79,11 +79,11 @@ check: ShellCommand("""
     """)
 ```
 
-For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return or three consecutive quotes.
+For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return.
 
 ### Folding long prose
 
-If the text contains three consecutive double quotes, open and close the block with a longer run of quotes. Put the opening quotes on their own line after the field name. The formatter chooses the shortest delimiter that works.
+If the text contains three consecutive double quotes, open and close the block with a longer run of quotes. Put the opening quotes on their own line after the field name. The formatter chooses the shortest delimiter that works. Six consecutive quotes (`""""""`) always mean an empty string, so use seven to enclose a run of five or six.
 
 ```graaf
 script: """"
@@ -186,7 +186,9 @@ Pass the text before the cursor, including any partial word, to `graaf::expected
 | --- | --- |
 | `check: Review { need` | `Key { path, excluded }` names the record in the Serde schema and the fields already used or reserved by Graaf |
 | `check: Review { reviewers: [` | `Value(path)` identifies the value under the cursor, including its list index |
-| `check: Sh` | `NodeKind` uses `schema.kinds` |
+| `check: Sh` | `NodeKind { field: Some("check") }` lets the host look up a root field named `check` before offering `schema.kinds` |
+| `node check: Sh` | `NodeKind { field: None }` always offers node kinds |
+| `title: ` or `params { lang: Path = ` | `Value(path)` looks up a header field or a declaration default in the host schema |
 | `check -fa` | `EdgeKind(names)` includes the allowed names for this source, even mid-chain |
 | `limits { burst: Fr` | `FieldType("limits")` identifies the map whose type names the editor can suggest |
 | `requires ` or a new element of `requires […]` | `Requirement(ids)` contains the IDs declared so far |

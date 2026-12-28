@@ -3,10 +3,10 @@
 const WIDTH: usize = 100;
 
 /// A wider delimiter is recognized only before a line break. Six quotes
-/// on one line still denote an empty triple-quoted string.
+/// always denote an empty triple-quoted string, even at the end of a line.
 pub(super) fn delimiter(quoted: &str) -> &str {
     let count = quoted.bytes().take_while(|&b| b == b'"').count();
-    let width = if quoted[count..].starts_with(['\n', '\r']) {
+    let width = if count != 6 && quoted[count..].starts_with(['\n', '\r']) {
         count
     } else {
         3
@@ -86,7 +86,8 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
             .map(<[u8]>::len)
             .max()
             .unwrap_or(0);
-        wider = "\"".repeat(longest + 1);
+        let width = longest + 1;
+        wider = "\"".repeat(if width == 6 { 7 } else { width });
         wider.as_str()
     } else {
         "\"\"\""

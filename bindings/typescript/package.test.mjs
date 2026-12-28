@@ -16,6 +16,8 @@ test("the npm package checks and round-trips the shared fixture", () => {
     assert.deepEqual(schema("Dag").fields, {});
     assert.equal(schema().rules.acyclic, false);
     assert.deepEqual(expected("Dag { entry: a a: Node b: Node requires a.", options), {kind:"outcome"});
+    assert.deepEqual(expected("Dag { check: ", options), {kind:"nodeKind", field:"check"});
+    assert.deepEqual(expected("Dag { node check: ", options), {kind:"nodeKind"});
     assert.deepEqual(expected("Graph { a: Data { first: 1 sec"), {kind:"key",path:"nodes[0].kind.Data",excluded:["first"]});
     assert.deepEqual(expected("Graph { a: Data { first: "), {kind:"value",path:"nodes[0].kind.Data.first"});
     assert.equal(expected('Graph { a: Data("'), null);

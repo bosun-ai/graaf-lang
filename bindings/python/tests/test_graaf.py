@@ -36,6 +36,8 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(graaf.schema("Dag")["fields"], {})
         self.assertFalse(graaf.schema()["rules"]["acyclic"])
         self.assertEqual(graaf.expected("Dag { entry: a a: Node b: Node requires a.", schema="Dag"), {"kind": "outcome"})
+        self.assertEqual(graaf.expected("Graph { check: "), {"kind": "nodeKind", "field": "check"})
+        self.assertEqual(graaf.expected("Graph { node check: "), {"kind": "nodeKind"})
         self.assertEqual(graaf.expected("Graph { a: Data { first: 1 sec"), {
             "kind": "key", "path": "nodes[0].kind.Data", "excluded": ["first"],
         })
