@@ -51,4 +51,4 @@ proofs/check
 
 Keep all foreign runtimes behind independent, opt-in features in `bindings/`. Run the shared fixture and failure cases through the installed packages when an adapter or its wire contract changes. Use [the release guide](docs/releases.md) to check artifacts locally. Do not publish from a development checkout.
 
-Update the user guide and runnable examples with any public syntax or API change. Use Conventional Commits. Keep the repository private.
+Update the user guide and runnable examples with any public syntax or API change. Use Conventional Commits. Keep package publication and GitHub releases disabled until the owner explicitly approves a release.

@@ -200,7 +200,7 @@ The [complete test](../tests/borrowing.rs) also wraps a borrowed ID in a newtype
 ## Schema interop
 
 ```sh
-cargo add graaf-schemars --git ssh://git@github.com/bosun-ai/graaf-lang.git
+cargo add graaf-schemars --git https://github.com/bosun-ai/graaf-lang
 cargo add schemars@1
 cargo run --example metro -- --schema
 ```
@@ -240,7 +240,7 @@ Ordinary JSON Schema tools consume the data schema. A Graaf-aware editor uses `x
 
 ## Graph libraries and revisions
 
-Enable the optional adapter with `cargo add graaf-lang --git ssh://git@github.com/bosun-ai/graaf-lang.git --features petgraph`. `checked.to_petgraph()` builds a directed graph borrowing node and edge payloads. Its node indices match declaration positions. It retains parallel edges, self-loops and isolated nodes. Use `checked.outgoing(i)` when the sequence of transitions matters. It returns an empty iterator for an unknown index.
+Enable the optional adapter with `cargo add graaf-lang --git https://github.com/bosun-ai/graaf-lang --features petgraph`. `checked.to_petgraph()` builds a directed graph borrowing node and edge payloads. Its node indices match declaration positions. It retains parallel edges, self-loops and isolated nodes. Use `checked.outgoing(i)` when the sequence of transitions matters. It returns an empty iterator for an unknown index.
 
 Treat only external IDs as stable across edits. A proof and all positions refer to a particular document order. Recheck a changed document and regenerate its witnesses. For a breaking schema change, select a new header or schema version in the application and keep the old reader while migrating existing files.
 

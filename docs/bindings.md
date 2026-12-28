@@ -143,7 +143,7 @@ go test -race ./...
 
 Point another local Go project at this directory with `go mod edit -replace github.com/bosun-ai/graaf-lang/bindings/go=/absolute/path/to/graaf-lang/bindings/go` and run `go mod tidy` after adding the import.
 
-Released module tags include the tested binary. Consumers of a tag need neither Rust nor cgo. For a private repository, configure authenticated Git access and include `github.com/bosun-ai/graaf-lang` in `GOPRIVATE` before using `go get github.com/bosun-ai/graaf-lang/bindings/go@v0.1.0`. Use a version that has been tagged. The main branch intentionally contains only the sources.
+Until the first Go release, use the local build above. The main branch contains only the sources. A future module tag will include the tested WASI binary so consumers can use `go get` without Rust or cgo.
 
 ## Diagnostics and completion
 

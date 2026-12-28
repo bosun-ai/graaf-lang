@@ -63,10 +63,10 @@ The example gives `review` a default `pass` result, so `review -> build` means `
 
 ### Use the Rust crate
 
-The Cargo package is `graaf-lang`. The library and derive path stay `graaf`. While the repository is private, use SSH access and commit your application's lockfile to pin the revision.
+Graaf is available from its public Git repository. The first registry release is pending. Add the `graaf-lang` package, import it as `graaf`, and commit your application’s lockfile to pin the revision.
 
 ```sh
-cargo add graaf-lang --git ssh://git@github.com/bosun-ai/graaf-lang.git
+cargo add graaf-lang --git https://github.com/bosun-ai/graaf-lang
 cargo add serde --features derive
 ```
 
