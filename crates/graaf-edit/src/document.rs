@@ -67,6 +67,17 @@ impl<G: GraphSchema> Document<G> {
         &self.fields
     }
 
+    /// Whether a full rewrite could remove authored comments.
+    pub fn has_comments(&self) -> bool {
+        !self.syntax.comments.is_empty()
+    }
+
+    /// Hand a checked revision to the host without cloning or parsing it again.
+    /// The returned locations refer to the returned text. Edit handles expire here.
+    pub fn into_parts(self) -> (String, Checked<G>, SourceMap) {
+        (self.source, self.checked, self.fields)
+    }
+
     /// Select a connection by its original position.
     ///
     /// # Errors

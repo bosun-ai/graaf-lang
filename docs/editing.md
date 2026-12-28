@@ -24,6 +24,8 @@ A document owns its typed graph and UTF-8 source. Its graph type must support ow
 
 Call `document.preview(&graph)`. It compares the serialized fields, attempts a source patch and checks the result against the request. The parser records comment ranges, so the editor can check that each comment survives in order. A `//` inside a quoted URL is ordinary text. This convenience API allocates representations of both graphs. Direct edits avoid those two full projections.
 
+Use `document.has_comments()` to decide whether to ask the author to review a rewrite. Both `Preview::Patch(next)` and `Preview::Rewrite(next)` carry the checked candidate. Once editing is complete, `let (text, checked, locations) = next.into_parts();` moves the matching source, graph and field ranges to the host in one operation. Use those ranges for domain diagnostics, including errors in a proposed rewrite.
+
 When a host renames a node, update any host-owned references in the graph passed to `preview`. The editor can replace one record key while retaining its value, original quoting and surrounding comments. It can also change an edge payload or a custom route in place. Two adjacent edges that still agree on their shared endpoint keep one token. If they disagree, the editor splits the chain.
 
 Use the source in `Preview::Patch` for a local change. Present `Preview::Rewrite` for review before accepting a complete rewrite. Reordering declarations, ambiguous key substitutions and edits that would discard a comment may require a rewrite. A graph that fails to round-trip returns an error. Recheck any application-specific policies before saving either result.

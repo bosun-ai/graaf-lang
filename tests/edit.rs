@@ -238,6 +238,7 @@ fn reconciling_a_host_graph_distinguishes_local_edits_and_rewrites() {
     changed.steps.swap(0, 1);
     let rewrite = doc.preview(&changed).unwrap();
     assert!(rewrite.is_rewrite());
+    assert!(doc.has_comments());
     assert_eq!(
         graaf::from_str::<Release>(rewrite.source())
             .unwrap()
@@ -324,4 +325,20 @@ fn every_assignment_of_two_connections_in_a_chain_round_trips() {
             }
         }
     }
+}
+
+#[test]
+fn the_host_can_keep_a_checked_revision_without_losing_its_source_locations() {
+    let source = r#"Release { entry: a a: Run("https://example.org") }"#;
+    let doc = Document::<Release>::parse("release.graaf", source).unwrap();
+    assert!(!doc.has_comments());
+    let mut changed = graaf::from_str::<Release>(source).unwrap().into_inner();
+    changed.steps[0].kind = Action::Run("https://example.org/a".into());
+    let graaf::Preview::Patch(next) = doc.preview(&changed).unwrap() else {
+        panic!("a command edit should preserve the document");
+    };
+    let (text, checked, locations) = next.into_parts();
+    assert_eq!(checked.graph(), &changed);
+    assert_eq!(&text[locations["steps[0].id"].clone()], "a");
+    assert!(text.contains("https://example.org/a"));
 }
