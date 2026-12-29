@@ -37,13 +37,15 @@ The [Rust schema](examples/release/schema.rs) uses Serde and Graaf derives to de
 
 | Language | Install a release | Get started |
 | --- | --- | --- |
-| Rust | `cargo add graaf-lang --features proofs` and `cargo add serde --features derive` | [Define a schema](#rust) |
-| Python 3.10+ | `python -m pip install graaf-lang` | [Python example](#python) |
-| TypeScript · Node 22+ or browser | `npm install @bosun-ai/graaf-lang` | [TypeScript example](#typescript) |
-| Go 1.25+ | `go get github.com/bosun-ai/graaf-lang/bindings/go@latest` | [Go example](#go) |
-| Ruby 3.3+ | `gem install graaf-lang` | [Ruby example](#ruby) |
+| [Rust](https://crates.io/crates/graaf-lang) | `cargo add graaf-lang --features proofs` and `cargo add serde --features derive` | [Define a schema](#rust) |
+| [Python](https://pypi.org/project/graaf-lang/) 3.10+ | `python -m pip install graaf-lang` | [Python example](#python) |
+| [TypeScript](https://www.npmjs.com/package/@bosun-ai/graaf-lang) · Node 22+ or browser | `npm install @bosun-ai/graaf-lang` | [TypeScript example](#typescript) |
+| [Go](https://pkg.go.dev/github.com/bosun-ai/graaf-lang/bindings/go) 1.25+ | `go get github.com/bosun-ai/graaf-lang/bindings/go@latest` | [Go example](#go) |
+| [Ruby](https://rubygems.org/gems/graaf-lang) 3.3+ | `gem install graaf-lang` | [Ruby example](#ruby) |
 
-Check [GitHub Releases](https://github.com/bosun-ai/graaf-lang/releases) for published versions. Before the first release, or to try the latest changes, use the [local package builds](docs/bindings.md) or install Rust’s `graaf-lang` package from Git. Import it as `graaf`.
+All five packages share a [release version](https://github.com/bosun-ai/graaf-lang/releases). In Rust, install `graaf-lang` and import it as `graaf`.
+
+To try unreleased changes, [build a package locally](docs/bindings.md) or install the Rust crate from Git.
 
 ```sh
 cargo add graaf-lang --git https://github.com/bosun-ai/graaf-lang --features proofs

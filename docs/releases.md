@@ -1,10 +1,10 @@
 # Releasing Graaf
 
-**Publication is off until the owner approves the first release.** Keep [Check and release Graaf](../.github/workflows/release.yml) disabled in Actions and `GRAAF_RELEASES=false` in repository variables. Pull requests run [CI](../.github/workflows/ci.yml) and test the packages locally.
+[Check and release Graaf](../.github/workflows/release.yml) distributes the five [packages](../README.md#install) from a GitHub release. To pause publication, set `GRAAF_RELEASES=false` in repository variables. Pull requests still run [CI](../.github/workflows/ci.yml).
 
 ## What starts a release?
 
-| Event after activation | Result |
+| Event | Result |
 | --- | --- |
 | Ordinary push to `main` | [release-plz](https://release-plz.dev/docs/config) prepares or updates a release PR. |
 | Merge of a `release-plz-*` PR from this repository into `main` | Create one GitHub release and tag, then start a separate distribution run on the tag. |
@@ -58,7 +58,7 @@ zizmor --offline .github/workflows
 
 Use the workspace dry run for an unpublished version. Cargo can verify local dependencies together before their first registry upload. A single-crate dry run may fail because another crate has yet to ship.
 
-CI runs the [README programs](../README.md#find-the-shortcut) with and without a shortcut, checks authorship, links and licenses inside the archives, and tests the installed packages. The [release tests](../scripts/test-release.sh) use local Git history and sample GitHub responses. Only distribution runs upload the Python, npm, Go and Ruby artifacts for the publishing jobs.
+CI runs the [README programs](../README.md#find-the-shortcut) with and without a shortcut, checks authorship, links and licenses inside the archives, and tests the installed packages. The [release tests](../scripts/test-release.sh) use local Git history and sample GitHub responses. Every build installs and tests the npm tarball. Only release PRs run `npm publish --dry-run` because npm rejects an existing version even in a dry run. This lets ordinary PRs and channel retries test an already published version. Only distribution runs upload artifacts for the publishing jobs.
 
 The wheel targets are Linux x86-64 and Arm64, macOS universal2, and Windows x86-64. The minimum stable ABI is CPython 3.10. Other compatible platforms can build from the Python source distribution with Rust installed. Free-threaded Python wheels are outside this matrix.
 

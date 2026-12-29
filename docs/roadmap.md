@@ -4,7 +4,7 @@ A change to a graph should be easy to read, to check and to explain. A transit m
 
 Graaf describes finite, typed, directed multigraphs. The host chooses the schema. Each arrow contributes exactly one connection, ordered as written. Structural relationships participate in topology. Only routes and outcomes describe possible execution. Applications own execution and mandatory policy.
 
-The following milestones track work towards the first open-source release. A milestone includes runnable examples, public API tests, failure diagnostics and documentation. Performance claims require reproducible before and after measurements. Mathematical claims include a Lean 4 model and Rust tests against independent cases. A model proof does not verify the Rust implementation.
+These milestones describe the first [public release](https://github.com/bosun-ai/graaf-lang/releases/tag/v0.1.0). A milestone includes runnable examples, public API tests, failure diagnostics and documentation. Performance claims require reproducible before and after measurements. Mathematical claims include a Lean 4 model and Rust tests against independent cases. A model proof does not verify the Rust implementation.
 
 ## Task 1 — Lossless editing
 
@@ -56,4 +56,4 @@ Python, TypeScript, Go and Ruby follow Rust’s public modules, method owners an
 
 ## Release boundary
 
-The [release guide](releases.md) describes the version, package checks and publication controls. CI runs all five README programs before and after the shortcut is removed. It checks attribution and the MIT license inside each distribution. The [release tests](../scripts/test-release.sh) exercise the first registration tag, later releases and individual retries. Distribution uses short-lived credentials for all five channels. Public distribution still requires owner approval and registry setup.
+The [release guide](releases.md) describes the version, package checks and publication controls. CI runs all five README programs before and after the shortcut is removed. It checks attribution and the MIT license inside each distribution. The [release tests](../scripts/test-release.sh) exercise the first registration tag, later releases and individual retries. Distribution uses short-lived credentials for all five channels. The [install guide](../README.md#install) links to the published packages.
