@@ -1,11 +1,12 @@
 import * as api from "./codegen/api.js";
-import type { EdgeFor, GraphFor, Options, SchemaName } from "./codegen/api.js";
+import type { EdgeFor, GraphFor, Options, ReadArgs, SchemaName } from "./codegen/api.js";
 import type { Document } from "./document.js";
 import { call, failure } from "./runtime.js";
 
 export type Context<S extends SchemaName> = { readonly schema: S; readonly document: string };
-export function context<S extends SchemaName>(options: Options<S>): Context<S> {
-    return {schema: options.schema ?? "Graph" as S, document: options.document ?? "<memory>"};
+export function context<S extends SchemaName>(...args: ReadArgs<S>): Context<S>;
+export function context(options: Options<SchemaName> = {}): Context<SchemaName> {
+    return {schema: options.schema ?? "Graph", document: options.document ?? "<memory>"};
 }
 
 // Neither key is re-exported. Callers only get independent copies of graph data.
@@ -77,14 +78,14 @@ export class Checked<S extends SchemaName = SchemaName> {
 }
 
 /** Read a graph with a schema chosen independently of its text. */
-export function fromStr<S extends SchemaName = "Graph">(source: string, options: Options<S> = {}): Checked<S> {
-    const scope = context(options);
+export function fromStr<S extends SchemaName = "Graph">(source: string, ...args: ReadArgs<S>): Checked<S> {
+    const scope = context<S>(...args);
     return Checked[read](api.parse(source, scope), scope);
 }
 
 /** Identify the document in diagnostics without opening a file. */
-export function fromStrAt<S extends SchemaName = "Graph">(document: string, source: string, options: Options<S> = {}): Checked<S> {
-    return fromStr(source, {...options, document});
+export function fromStrAt<S extends SchemaName = "Graph">(document: string, source: string, ...args: ReadArgs<S>): Checked<S> {
+    return fromStr<S>(source, {...context<S>(...args), document});
 }
 
 /** A discovery tree that can be stored and verified against another revision. */

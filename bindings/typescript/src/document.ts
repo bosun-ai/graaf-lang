@@ -1,5 +1,5 @@
 import * as api from "./codegen/api.js";
-import type { GraphFor, Options, SchemaName, Span } from "./codegen/api.js";
+import type { GraphFor, ReadArgs, SchemaName, Span } from "./codegen/api.js";
 import { Checked, context, read, type Context } from "./graph.js";
 import { call, failure } from "./runtime.js";
 
@@ -43,8 +43,8 @@ export class Document<S extends SchemaName = SchemaName> {
     }
 
     /** Read a document. Keep the path on every error from this revision. */
-    static parse<S extends SchemaName = "Graph">(document: string, source: string, options: Options<S> = {}): Document<S> {
-        return new Document(source, context({...options, document}));
+    static parse<S extends SchemaName = "Graph">(document: string, source: string, ...args: ReadArgs<S>): Document<S> {
+        return new Document(source, {...context<S>(...args), document});
     }
 
     [scope]() { return this.#options; }
@@ -97,13 +97,13 @@ export class Batch<S extends SchemaName> {
     apply(): Document<S> {
         const options = this.#doc[scope]();
         const text = call<string>("edit", options, {source: this.#doc.source(), args: {edits: this.#changes}});
-        return Document.parse(options.document, text, options);
+        return Document.parse<S>(options.document, text, options);
     }
 }
 
 /** Read the graph and its UTF-8 byte ranges together. */
-export function fromStrWithSpans<S extends SchemaName = "Graph">(source: string, options: Options<S> = {}): [Checked<S>, SourceMap] {
-    const doc = Document.parse(options.document ?? "<memory>", source, options);
+export function fromStrWithSpans<S extends SchemaName = "Graph">(source: string, ...args: ReadArgs<S>): [Checked<S>, SourceMap] {
+    const doc = Document.parse<S>(args[0]?.document ?? "<memory>", source, ...args);
     return [doc.checked(), doc.locations()];
 }
 

@@ -1,4 +1,4 @@
-import type { Graph, GraphFor, Options, SchemaName } from "./codegen/api.js";
+import type { Graph, GraphFor, Options, ReadArgs, SchemaName } from "./codegen/api.js";
 import { format } from "./codegen/api.js";
 import { type Checked, context, fromStrAt } from "./graph.js";
 import { GraafError, failure } from "./runtime.js";
@@ -10,7 +10,7 @@ export interface SourceFile {
 }
 
 /** Read a UTF-8 file without replacing invalid bytes or dropping its byte order mark. */
-export async function fromFile<S extends SchemaName = "Graph">(file: SourceFile, options: Options<S> = {}): Promise<Checked<S>> {
+export async function fromFile<S extends SchemaName = "Graph">(file: SourceFile, ...args: ReadArgs<S>): Promise<Checked<S>> {
     let source: string;
     try {
         const bytes = await file.arrayBuffer();
@@ -18,7 +18,7 @@ export async function fromFile<S extends SchemaName = "Graph">(file: SourceFile,
     } catch (error) {
         throw failure(file.name, "$", String(error));
     }
-    return fromStrAt(file.name, source, options);
+    return fromStrAt<S>(file.name, source, ...args);
 }
 
 /** A text sink. Its write method may return a promise. */

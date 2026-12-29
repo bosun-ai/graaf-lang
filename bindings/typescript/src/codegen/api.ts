@@ -3,12 +3,13 @@ import { call } from "../runtime.js";
 import { query, segments, View, type Segments, type Requirement as Fact } from "../graph.js";
 import { Batch, enqueue, position, type Occurrence } from "../document.js";
 
-export interface Options<S extends SchemaName = "Graph" | "Dag"> {
-    /** Select a registered schema independently of the graph text. */
-    schema?: S;
-    /** Name the document in diagnostics. No file is opened. */
-    document?: string;
-}
+/** Name the document in diagnostics and select a schema independently of the text. */
+export type Options<S extends SchemaName = "Graph" | "Dag"> = { document?: string } &
+    ("Graph" extends S ? { schema?: S } : { schema: S });
+
+/** Readers may omit options only when their result allows the default schema. */
+export type ReadArgs<S extends SchemaName> =
+    {} extends Options<S> ? [options?: Options<S>] : [options: Options<S>];
 
 /**
  * A schema registered in this package.

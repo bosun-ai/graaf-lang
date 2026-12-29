@@ -85,12 +85,12 @@ def generate(api):
     yield 'import { call } from "../runtime.js";'
     yield 'import { query, segments, View, type Segments, type Requirement as Fact } from "../graph.js";'
     yield 'import { Batch, enqueue, position, type Occurrence } from "../document.js";\n'
-    yield f"export interface Options<S extends SchemaName = {route}> {{"
-    yield "    /** Select a registered schema independently of the graph text. */"
-    yield "    schema?: S;"
-    yield "    /** Name the document in diagnostics. No file is opened. */"
-    yield "    document?: string;"
-    yield "}\n"
+    yield "/** Name the document in diagnostics and select a schema independently of the text. */"
+    yield f"export type Options<S extends SchemaName = {route}> = {{ document?: string }} &"
+    yield f'    ("{api.default}" extends S ? {{ schema?: S }} : {{ schema: S }});\n'
+    yield "/** Readers may omit options only when their result allows the default schema. */"
+    yield "export type ReadArgs<S extends SchemaName> ="
+    yield "    {} extends Options<S> ? [options?: Options<S>] : [options: Options<S>];\n"
     generator = Path(__file__).resolve().parents[2] / "bindings/typescript/declarations.mjs"
     data = json.dumps(schema(api))
     yield subprocess.check_output(["node", generator], input=data, text=True).rstrip() + "\n"

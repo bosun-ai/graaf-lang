@@ -41,6 +41,24 @@ toString(net, {schema: "Dag"});
 toString(graph, {schema: "Multigraph"});
 
 import * as graaf from "graaf-lang";
+// A type parameter alone cannot select a schema in the Rust reader.
+const structural: Options<"Multigraph"> = {schema: "Multigraph"};
+const network: graaf.Checked<"Multigraph"> = fromStr("Multigraph {}", structural);
+// @ts-expect-error The schema must be present at runtime.
+fromStr<"Multigraph">(formatted);
+// @ts-expect-error A document path cannot select a schema.
+graaf.Document.parse<"Multigraph">("wrong.graaf", formatted, {document: "wrong.graaf"});
+// @ts-expect-error A structural reader must receive a structural schema.
+const missing: Options<"Multigraph"> = {document: "wrong.graaf"};
+// @ts-expect-error A return annotation must not change the default schema.
+const wrong: graaf.Checked<"Multigraph"> = fromStr(formatted);
+// @ts-expect-error All source readers need the same schema option.
+graaf.fromStrWithSpans<"Multigraph">(formatted);
+// @ts-expect-error The syntax reader cannot assume a schema either.
+graaf.format.withSyntax<"Multigraph">(formatted);
+// @ts-expect-error File reads also default to Graph.
+graaf.fromFile<"Multigraph">("wrong.graaf");
+
 const [checked, locations] = graaf.fromStrWithSpans(formatted, options);
 const span: graaf.Span = locations["nodes[0].id"];
 checked.analysis().prove({kind: "arrival", at: "a", requires: graaf.Requirement.new("id", "pass")});
