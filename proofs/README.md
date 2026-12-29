@@ -1,64 +1,219 @@
-# Graph proofs
+# Reading Graaf's graph proofs
 
-Run `proofs/check` from the repository root with Lean 4 on the path. With elan, the [toolchain file](lean-toolchain) selects the tested release. The suite uses Lean's own distribution, builds in a temporary directory, treats warnings as errors and [audits theorem dependencies](Audit.lean) against Lean's [standard axioms](https://lean-lang.org/doc/reference/latest/Axioms/). Cargo builds and Graaf documents need no proof tooling.
+If a checker says every vertex is reachable, why should you believe it?
+Start with the first example in [Checks.lean](Checks.lean). It gives Lean a
+graph with three vertices and two numbers as evidence.
 
-The [release example](../docs/contracts.md) shows what the result means in a Graaf document.
+```lean
+example : AllReachable line 0 := tree_sound (tree := [1,0]) (by decide)
+```
+
+The graph is `0 → 1 → 2`, with the edges stored in reverse order.
+The numbers in `[1, 0]` are **edge positions**, starting at zero.
+Here is what [`verifyTree`](Graaf/Reachability.lean) checks.
+
+| Step | Edge at that position | Vertices reached |
+| --- | --- | --- |
+| Start at the root | | 0 |
+| Read position 1 | 0 → 1 | 0, 1 |
+| Read position 0 | 1 → 2 | 0, 1, 2 |
+
+`by decide` checks this particular tree. `tree_sound` supplies the general
+argument. The root has a path of length zero. Each discovery extends a
+path we already have by one real edge. When the checker reports that all
+vertices have been discovered, every one has a path.
+
+Try `[0, 1]` instead. The first edge leaves vertex 1 before we know how to
+reach it. The checker rejects that evidence. The graph itself is still
+fully reachable.
+
+**[Walk through a proof line by line](reading-lean.md)** to see how Lean
+proves a target unreachable, try both graphs and look up unfamiliar notation.
+You can read the entire guide without installing Lean.
+
+## Choose a question
+
+Each file opens with a small example or the question it answers. Start with
+the named theorem, read what comes before `:= by`, then follow the helpers
+used in its proof. A *witness* or *certificate* is the data we give a checker
+for one instance, like the two positions above.
+
+| Question | Where to start | What to look for |
+| --- | --- | --- |
+| What does `a -calls-> b -reads-> c` mean? | [Chain](Graaf/Chain.lean) | `neighbors` determines the sources. `recover` preserves each annotation and target. `split` keeps the same ordered edges. |
+| Can the root reach every vertex? | [Reachability](Graaf/Reachability.lean) | `tree_sound` checks a discovery tree. `cut_sound` uses a set no edge can leave to rule out a path. |
+| Must a path cross a marked edge? | [Policy](Graaf/Policy.lean) | `gate_sound` combines a real route with a cut after removing marks. `bypass_sound` uses one route that avoids them. |
+| How many steps can a walk take? | [Rank](Graaf/Rank.lean) | `path_limit` uses a rank per vertex and a budget for marked traversals. `rank_complete` explains when ranks exist. |
+| Is a checkpoint unavoidable? | [Analysis](Graaf/Analysis.lean) | `prune` removes loops. `checkpoint` transfers the answer from simple paths to all walks. |
+| Can a file reference authorize a run? | [Relations](Graaf/Relations.lean) | `all_iff` checks endpoint kinds. `projection` shows why removing structural links preserves the execution events. |
+| Does a fact hold on every arrival? | [Contracts](Graaf/Contracts.lean) | `requires_sound` checks a good trace and a closed set of states. `violation_sound` checks one bad trace. |
+| What if a later review fails? | [Outcomes](Graaf/Outcomes.lean) | `requires_iff_latest` shows that one bit can answer a question about the latest result. |
+| Can the search miss an arrival after a loop? | [Decision](Graaf/Decision.lean) | `within_exact` proves the search covers every reachable state. `holds_iff`, `violation_iff` and `unreachable_iff` explain its answers. |
+| Can we check several facts independently? | [Conjunction](Graaf/Conjunction.lean) | `requires_all_iff` keeps every fact tied to every history. `decide_all_iff` justifies running the checks separately. |
+| Which edges count as duplicates? | [Identity](Graaf/Identity.lean) | `from_empty` characterizes distinct keys. `same_key_iff` explains how ordered endpoints contribute. |
+| What happens to repeated payloads in a diff? | [Difference](Graaf/Difference.lean) | `residual_count` counts unmatched copies. `unchanged_payloads_iff` explains why order is a separate change. |
 
 ## What the tests mean
 
-| Claim | Evidence for one instance | General Lean results |
+**Soundness** goes from accepted evidence to a true claim. **Completeness**
+goes from a true claim to the existence of evidence the checker will accept,
+under the theorem's assumptions. For example, `tree_complete` assumes valid
+endpoints, a root in range and a path to every vertex. It promises a working
+discovery order. It leaves the choice of search algorithm open.
+
+A counterexample has its own check. In [Checks.lean](Checks.lean), `safe`
+has just one way to get from 1 to 2, a marked edge. `bypass` adds an
+unmarked edge beside it. The vertex sequence looks identical either way.
+The **position** of the edge in the replay tells us which one the route took.
+
+### From `requires review.pass` to a verdict
+
+In the [release example](../docs/contracts.md), `publish` requires the
+latest review to have passed on every arrival. Follow the `review` example
+in [ContractTests.lean](ContractTests.lean) with vertex 0 as review and
+vertex 3 as publish.
+
+1. The host supplies every possible move and its result. A structural
+   connection contributes no move. A route with an unknown result still
+   contributes a move.
+2. Start at `(0, false)` because no review has run. The event `0 → 1`
+   with result `pass` sets the bit to true. The event `1 → 3` with result
+   `done` leaves it true because another vertex produced that result.
+3. Add a shortcut `2 → 1` after the failed review `0 → 2`. Now the run
+   `0 → 2 → 1 → 3` reaches publish with the bit false. The original good
+   run still exists.
+
+Watch the search in [Decision.lean](Graaf/Decision.lean) with that
+shortcut in place. Each round keeps all earlier states. The table shows
+only the new ones.
+
+| Round | New states | What happened |
 | --- | --- | --- |
-| Chaining keeps each kind and payload on its own edge | A start ID and a list of annotations with their targets | [Each arrow pairs with its preceding ID. Expansion preserves the exact list of annotations and targets, its length and any split at a shared endpoint.](Graaf/Chain.lean) |
-| Every vertex is reachable | Original edge positions in discovery order | [A tree proves coverage. Every fully reachable graph admits a tree.](Graaf/Reachability.lean) |
-| The target is unreachable | A set containing the entry, excluding the target and closed under outgoing edges | [A cut rules out every path. Every missing path admits a cut.](Graaf/Reachability.lean) |
-| Every path to a live target crosses a marked edge | A path to the target and a cut after removing the marked edges | [A gate has a certificate. A bypass has a replayable route.](Graaf/Policy.lean) |
-| Every cycle uses a marked edge | A rank per vertex that falls along every unmarked edge | [Such ranks exist exactly when there is no unmarked cycle. A budget on marked traversals limits the length of one walk.](Graaf/Rank.lean) |
-| A fact holds on every arrival at a live target | One positive trace and a set of possible states closed under all transitions | [Either the requirement holds or a trace reaches the target without the fact, provided the target is live.](Graaf/Contracts.lean) |
-| Both ends of every relationship are allowed | The resolved node kinds and the rule for each edge | [The Boolean endpoint check accepts exactly the compatible links, individually and together.](Graaf/Relations.lean) |
-| Structural edges leave execution unchanged | A list of relationships and the actual alternatives for each executable edge | [Filtering out relations preserves the ordered event list, all arrivals and the decision about a required result.](Graaf/Relations.lean) |
-| The latest result matches on every arrival | A producer ID and a required result | [Tracking one Boolean agrees with tracking the latest result.](Graaf/Outcomes.lean) |
-| The decision procedure distinguishes success, a failing arrival and an unreachable target | A finite list of transitions | [The search covers every reachable state and returns exactly the right verdict.](Graaf/Decision.lean) |
+| 0 | `(0, false)` | Start before the first review. |
+| 1 | `(1, true)`, `(2, false)` | The review can pass or fail. |
+| 2 | `(3, true)`, `(1, false)` | The good run reaches publish. The shortcut carries the failure to 1. Returning to 0 adds nothing new. |
+| 3 | `(3, false)` | The failed review reaches publish too. |
+| 4 | None | Another step can only reach states we already know. |
 
-Soundness means accepted evidence implies the claim. Completeness means evidence exists when the claim holds, subject to the hypotheses in the theorem. A rejected witness can just be a bad witness. Use a separate counterexample to disprove a claim.
+Stopping at the first successful arrival in round 2 would give the wrong
+answer. The decision uses both possible states at the target.
 
-[Graph examples](Checks.lean) include parallel edges, a wrong root, malformed evidence and a retry. [Contract examples](ContractTests.lean) distinguish an edge label from a fact. The same edge may carry both successful and failed outcomes in a host that allows a step to continue after failure. The fact starts absent. An outcome can establish, preserve or clear it. A disconnected target cannot satisfy the requirement.
+| Arrivals found at publish | Verdict | Reason |
+| --- | --- | --- |
+| Only true | `.holds` | Publish is reachable and the latest review always passed. |
+| False, with or without true | `.violation` | One failing run is enough. |
+| Neither | `.unreachable` | There is no arrival on which to establish the requirement. |
+
+This explains why `violation_complete` needs a reachable target. A
+disconnected target also fails the requirement, but no failing route to
+it exists. The same issue arises in `bypass_complete`.
+
+### Conjunctions
+
+Suppose shipping requires both authorization and a passing review. One
+successful history for each fact could give two different histories.
+Graaf asks whether **every** history reaching shipping satisfies **every**
+fact. We can check one fact at a time because each check covers all those
+histories. The list has a first fact so that even the separate checks must
+establish reachability.
 
 ## Structural queries
 
-[Analysis](Graaf/Analysis.lean) gives an independent specification of simple paths. Removing loops preserves reachability, introduces no new visits and cannot increase distance. Enumeration includes exactly the vertex-simple traces within the requested edge limit. On a valid finite graph this suffices to find a shortest path and decide which checkpoints occur on every path. The live-target check is separate. The model also proves that removing arrivals at a checkpoint finds bypasses, that mutual reachability is an equivalence relation, and that a positive-length cycle contradicts a forward topological order.
+A trace records visits in reverse order, so `0 → 1 → 2` is `[2, 1, 0]`.
+Removing a loop keeps the endpoints, adds no visits and cannot increase
+length. On a valid finite graph with a valid start, simple paths therefore
+suffice for reachability, shortest distance and mandatory checkpoints.
 
-[AnalysisCases](AnalysisCases.lean) enumerates all 512 directed graphs on three vertices, including self-loops. Each of the nine ordered vertex pairs gets four digits for shortest distance (9 for unreachable), number of simple paths, membership in the same component and a mask of mandatory checkpoints. A final bit records cycles. The [Rust suite](../tests/analysis.rs) compares those answers, replays cycle witnesses and separately tests parallel links, filters and deep inputs. This checks the algorithms against a small exhaustive model. It does not certify the Rust queue, stack, traversal order or memory layout.
-
-## Checking Rust against Lean
-
-[DecisionCases.lean](DecisionCases.lean) enumerates all subsets of the eight possible labelled edges between two vertices, including self-loops and parallel results. It tries both choices of entry, producer, target and required result. That gives 256 graphs × 16 requirements. The Lean model computes 256 satisfied cases (`+`), 3,328 violations (`-`) and 512 unreachable targets (`?`).
-
-`proofs/check` regenerates the [answer table](decisions.txt) in a temporary directory and compares every cell. Each row is an edge set and each column is a requirement. The bit order is documented in the generator. `cargo test --test requirements --locked` reads that same table, constructs typed Rust graphs through the public API and replays all failing routes. The two suites run separately so Rust users do not need Lean installed.
-
-[RelationCases.lean](RelationCases.lean) generates [two more rows](relations.txt). The first checks four relationship rules against the nine endpoint pairs of `Directory`, `File` and `Symbol`. The second covers 625 two-node graphs. Each of four directed pairs can be absent, a `pass`, a `reject`, an unknown-result route or a structural link. Entry and producer are vertex 0, the target is vertex 1 and the required result is `pass`. The answers are satisfied (`+`), violated (`-`) and unreachable (`?`). Run `cargo test --test edge_kinds --test execution --locked` to compare real documents with both rows. The proof script regenerates and checks the rows independently.
-
-The chain proof starts after parsing. The annotation type can hold any payload and metadata. The [Rust chain test](../tests/execution.rs) compares 64 three-arrow chains with separate statements and checks each formatted document.
-
-The projection theorem fixes the host’s assignment of results to transitions. It allows self-loops and parallel connections. It makes no claim that a host callback will assign the same results if presented with a different input graph. Deleting a structural relationship can still change topology, including ordinary reachability.
-
-To review a deliberate change, compare the generated output with the table and review the proofs, the examples and the Rust implementation together. An agreement at these sizes does not prove equivalence for all Rust inputs.
-
-## Scope
-
-Vertices are dense indices. A graph may contain self-loops and parallel edges. A mark is chosen for one claim at a time. For a route policy it identifies an edge of interest. For a path limit it identifies transitions that spend one unit of a shared, nonrenewable budget. The path limit counts transitions in a single walk. It says nothing about total work across branches or whether an external action finishes.
-
-The Lean checkers are executable mathematical models. The Rust [proof tests](../tests/proofs.rs) exercise the production traversal and verifier. The Lean model checks all endpoints, while the Rust witness verifier checks selected edges and relies on checked construction for the rest. The parser, ID resolution, Rust implementations and the host's translation of outcomes into transitions remain outside these proofs.
-
-When adding a graph rule, give it a precise proposition, prove the checker sound in Lean, and test the Rust API on real documents. State the completeness conditions and test damaged evidence. Keep proof syntax out of Graaf documents.
-
-## Conjunctions
-
-[Conjunction.lean](Graaf/Conjunction.lean) proves that a nonempty list of requirements holds on every history arriving at a live target exactly when every single-fact decision holds. [ConjunctionCases.lean](ConjunctionCases.lean) enumerates 256 three-vertex edge sets and four pairs of required outcomes. The Rust suite reads the resulting 1,024 decisions.
+There is one catch. “Every path visits this checkpoint” is true of an
+empty collection of paths. The [structural queries](../docs/analysis.md)
+also require a reachable target for dominance. The model separately shows
+how to find a bypass by removing incoming edges to a checkpoint, provided
+the start differs from the checkpoint. It also proves that mutual
+reachability defines components and that a positive-length cycle rules
+out a forward topological order.
 
 ## Edge identity
 
-[Identity.lean](Graaf/Identity.lean) proves that a sequential seen-key check accepts exactly the lists with distinct projected keys. Host equality and hashing must agree on keys. The projection includes the ordered endpoints.
+A host can group edges by ordered endpoints alone or refine the group with
+a key, such as a call site. The duplicate check remembers keys already seen.
+An edge from `a` to `b` and one from `b` to `a` have different endpoints
+when `a` and `b` differ. The host is responsible for stable keys and for
+equality and hashing that agree.
 
 ## Multigraph comparison
 
-[Difference.lean](Graaf/Difference.lean) treats each endpoint pair and schema key independently. Removing common occurrences leaves disjoint payloads with the correct counts. Matching the rest as updates preserves multiplicity. There are no additions, updates or removals exactly when the two lists are permutations. Relative order is a separate change. The [Rust tests](../tests/diff.rs) compare all 961 pairs of binary lists of length zero through four against [DifferenceCases.lean](DifferenceCases.lean). This model assumes correct keys and does not formalize serialization or the hash table.
+Within one group, equal payloads cancel one occurrence at a time.
+Comparing `[A, A, B]` with `[A, C]` leaves `[A, B]` and `[C]`. Pair one
+update and count one removal. All change counts are zero exactly when
+the lists are permutations. The [Rust comparison](../docs/differences.md)
+reports changes in relative order separately.
+
+## Checking Rust against Lean
+
+From the repository root, run the proof suite with the version in
+[lean-toolchain](lean-toolchain) on your path. With elan, the toolchain
+file selects the version when [the script](check) enters this directory.
+The second command runs the corresponding Rust tests independently.
+
+```sh
+proofs/check
+cargo test -p graaf-lang --locked --all-features \
+  --test proofs --test requirements --test conjunctions --test edge_kinds \
+  --test execution --test analysis --test diff
+```
+
+`proofs/check` builds the modules in a temporary directory, treats warnings
+as errors and checks the examples. [Audit.lean](Audit.lean) checks public
+theorem explanations and follows theorem dependencies back to Lean's
+[standard axioms](https://lean-lang.org/doc/reference/latest/Axioms/).
+Its count includes theorems generated by Lean.
+
+The last step regenerates five answer tables and compares them with the
+checked-in files. Rust reads those same files, so building and testing Graaf
+with Cargo needs no Lean installation.
+
+| Generator and answers | Cases | Rust consumer |
+| --- | --- | --- |
+| [DecisionCases](DecisionCases.lean) · [decisions.txt](decisions.txt) | 256 two-vertex event sets × 16 requirements. The table contains 256 successes, 3,328 violations and 512 unreachable targets. | [requirements](../tests/requirements.rs) also replays each failing route. |
+| [ConjunctionCases](ConjunctionCases.lean) · [conjunctions.txt](conjunctions.txt) | 256 three-vertex event sets × 4 pairs of required outcomes. | [conjunctions](../tests/conjunctions.rs) |
+| [RelationCases](RelationCases.lean) · [relations.txt](relations.txt) | Row one checks 4 rules × 9 endpoint pairs. Row two checks 625 graphs with five choices per directed pair. | [edge_kinds](../tests/edge_kinds.rs) and [execution](../tests/execution.rs) |
+| [AnalysisCases](AnalysisCases.lean) · [analysis.txt](analysis.txt) | All 512 three-vertex graphs with at most one edge per ordered pair, including loops. Each row covers 9 pairs and a cycle flag. | [analysis](../tests/analysis.rs) also checks cycles, parallel edges, filters and deep inputs. |
+| [DifferenceCases](DifferenceCases.lean) · [differences.txt](differences.txt) | All 961 pairs of binary lists of length zero through four. | [diff](../tests/diff.rs) |
+
+To follow one cell, count from zero in `decisions.txt`. Row 4 has only bit
+2 set, a pass from 0 to 1. Column 2 asks whether producer 0 passed on every
+arrival at 1 from entry 0. Its answer is `+`. Column 3 requires a failure
+and gets `-`. The generator explains how to decode any row and column.
+
+Two tests exercise the implementation without a generated table.
+[proofs.rs](../tests/proofs.rs) compares reachability with independent
+transitive closure, corrupts evidence and checks a long chain.
+[execution.rs](../tests/execution.rs) checks 64 three-arrow chains against
+separate statements and checks their formatted output.
+
+## Scope
+
+**Lean proves the statements about these models.** The Rust comparisons
+exercise concrete inputs. Agreement on those inputs gives regression tests.
+Equivalence of the Rust algorithms and Lean models remains unproved.
+
+* The chain model starts after parsing. The topology uses dense vertex
+  indices and allows loops and parallel edges. The Lean tree checker
+  checks all endpoints. Rust relies on checked construction for edges
+  outside the supplied tree.
+* A mark has a meaning for one question at a time. For a path limit the
+  host must charge every marked traversal against a shared budget that
+  cannot be replenished. The limit covers one walk. It says nothing about
+  total work across branches or how long external actions take.
+* The execution model assumes the host supplies all possible sequential
+  results. Filtering structural edges preserves execution for a fixed
+  assignment of results to connections. A host that recomputes those
+  results from a changed graph could give different answers.
+* Parsing, ID resolution, storage layout, serialization and the host's
+  choice of keys and results remain outside the proofs.
+
+When extending a rule, state its assumptions and claim in plain language,
+then write the proposition and prove the checker sound. Document any
+conditions needed for completeness. Include good and damaged evidence and
+exercise real documents in Rust. If a table changes, review the changed
+answers alongside the proof, generator and Rust implementation.
