@@ -89,31 +89,22 @@ script: """"
     """"
 ```
 
-The formatter writes text with line breaks, and text too long for a quoted string, as a literal block. It never wraps a line, so a line break in the document is a line break in the value. Long lines can extend past the margin. Graaf leaves template expressions in braces and their contents alone. It never evaluates them. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
+### Folding one long paragraph
 
-### Folded blocks
-
-The reader also accepts blocks that open with `>"""`. Between adjacent nonempty lines it supplies one space. Each empty line contributes one newline. The opening and closing lines and indentation follow the same rules as literal blocks.
+Use `>"""` to put one long paragraph on several lines. Between adjacent nonempty lines the reader supplies one space. Each empty line contributes one newline. The opening and closing lines and indentation follow the same rules as literal blocks.
 
 ```graaf
 description: >"""
-    Read the open issues
-    and summarize the changes.
-
-    Include links.
+    Read the open issues and summarize the changes
+    for {{ audience | default(value="the maintainers") }}.
     """
 ```
 
-The result is one sentence followed by a newline and `Include links.`. Formatting the document writes the same value as a literal block:
+The result is one sentence without a line break. Graaf leaves the braces and their contents alone. It never evaluates expressions.
 
-```graaf
-description: """
-    Read the open issues and summarize the changes.
-    Include links.
-    """
-```
+The formatter folds only a paragraph that is too long for its line and has no line break of its own, apart from one at the end. It writes any other text with line breaks as a literal `"""` block and never wraps those lines. An empty line inside a block that the formatter wrote is therefore always an empty line in the text. A folded block that you wrote with several paragraphs becomes a literal block with the same value. Edits elsewhere in a document leave it as it is.
 
-Edits elsewhere in a document leave a folded block as it is.
+The formatter aims for 100 characters including indentation. It breaks a paragraph at single spaces between words. URLs, quoted spans, expressions in braces and inline code can extend past the margin. A paragraph with a `{% %}` or `{# #}` tag, a code fence, a heredoc or three double quotes stays whole. So does one that starts with a space or `#!`. A paragraph with no safe place to break stays a regular string, or becomes a literal block if it ends with a newline. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
 
 ## Short declarations
 
