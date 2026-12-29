@@ -268,6 +268,7 @@ dependencies = [
  "graaf-core",
  "graaf-lang",
  "graaf-schema",
+ "schemars",
  "serde",
  "thiserror",
 ]
@@ -293,7 +294,12 @@ dependencies = [
 name = "graaf-bindings"
 version = "0.1.0"
 dependencies = [
+ "graaf-diff",
+ "graaf-format",
  "graaf-lang",
+ "graaf-schema",
+ "graaf-schemars",
+ "schemars",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -336,6 +342,7 @@ dependencies = [
  "graaf-core",
  "graaf-lang",
  "graaf-schema",
+ "schemars",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -395,6 +402,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "syn 2.0.119",
  "thiserror",
  "wasm-bindgen",
 ]

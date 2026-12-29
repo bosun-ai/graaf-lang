@@ -8,8 +8,10 @@ tree() {
 }
 
 test -z "$(tree)"
-common=$(printf '%s\n' graaf-bindings graaf-lang serde serde_json)
+common=$(printf '%s\n' graaf-bindings graaf-lang schemars serde serde_json)
 test "$(tree --features go)" = "$(printf '%s\n' "$common" thiserror | LC_ALL=C sort)"
+test "$(tree --features ruby)" = "$(tree --features go)"
+test "$(tree --features generate)" = "$(printf '%s\n' "$common" syn thiserror | LC_ALL=C sort)"
 test "$(tree --features python)" = "$(printf '%s\n' "$common" pyo3 | LC_ALL=C sort)"
 test "$(tree --features typescript)" = "$(printf '%s\n' "$common" wasm-bindgen | LC_ALL=C sort)"
 
@@ -18,7 +20,7 @@ cargo check --locked -p graaf-lang --features analysis
 cargo check --locked -p graaf-lang --features proofs
 cargo check --locked -p graaf-lang --features diff
 production=$(cargo tree --locked --edges normal --prefix none -p graaf-lang)
-if printf '%s\n' "$production" | grep -E '^(graaf-(bindings|packages|benchmarks|edit|analysis|diff)|pyo3|wasm-bindgen|pest|criterion|dhat) '; then
+if printf '%s\n' "$production" | grep -E '^(graaf-(bindings|packages|benchmarks|edit|analysis|diff)|pyo3|schemars|wasm-bindgen|pest|criterion|dhat) '; then
     echo "Unexpected dependency in the default reader" >&2
     exit 1
 fi

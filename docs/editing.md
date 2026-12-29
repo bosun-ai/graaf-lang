@@ -11,6 +11,8 @@ let updated = edit.apply()?;
 
 A document owns its typed graph and UTF-8 source. Its graph type must support owned deserialization. Every edit addresses the original revision. The checked result belongs to a new revision. Store the result only if the underlying file or editor buffer still matches the input.
 
+Use `updated.locations()` for field ranges and `updated.syntax()` for the graph body, arrow tokens and comments. Both refer to UTF-8 bytes in `updated.source()`. For `a -> b`, the edge range covers `a -> b` and the arrow token covers only `->`.
+
 - `rename` updates the declaration, entry, connections and named requirements. It leaves ordinary strings alone. Use `set` in the same edit for any additional references your schema understands.
 - `insert` and `remove` edit declarations. Remove or redirect dangling connections in the same operation.
 - `edge(i)` selects exactly one occurrence in declaration order. Use it with `disconnect`, `replace_edge` or `insert_between`. Supply both typed relationships when splitting a connection. Use `connect` to append another connection.

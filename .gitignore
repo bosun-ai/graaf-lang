@@ -6,6 +6,12 @@
 *.pyd
 *.egg-info/
 /bindings/go/graaf.wasm
+/bindings/go/codegen.go
+/bindings/go/guides/
+/bindings/go/testdata/
+/bindings/ruby/guides/
+/bindings/ruby/lib/graaf/graaf.wasm
+/bindings/ruby/*.gem
 /bindings/typescript/node_modules/
 /bindings/typescript/dist/
 /bindings/typescript/*.tgz

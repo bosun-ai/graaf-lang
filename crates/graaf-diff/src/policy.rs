@@ -3,6 +3,7 @@ use graaf_schema::{GraphSchema, Node, Violation};
 use serde::Serialize;
 
 /// The same external claim is evaluated on both graphs, even after a rename.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Policy<'a> {
     /// The caller’s claim, using its original node IDs in both graphs.
@@ -27,6 +28,7 @@ impl Policy<'_> {
 
 /// Evidence for a lost guarantee uses the positions of that revision.
 /// Only a proven status satisfies a mandatory policy.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Status {

@@ -1,0 +1,11 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+# Exercise the installed archive. Keep the local package out of Bundler's load path.
+Gem::Specification.load(File.join(__dir__, "graaf-lang.gemspec")).runtime_dependencies.each do |dependency|
+  gem dependency.name, *dependency.requirement.as_list
+end
+
+gem "minitest", "5.26.0"
+gem "rbs", "4.2.0"

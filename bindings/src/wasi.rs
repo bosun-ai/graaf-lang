@@ -1,6 +1,6 @@
 //! Read one JSON graph request from standard input and write the response.
 //!
-//! The Go package runs this executable as a WASI module.
+//! Go and Ruby both run this executable as a WASI module.
 
 use graaf_packages::GRAPHS;
 use std::io::{self, Write};

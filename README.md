@@ -25,7 +25,7 @@ release.graaf: steps[1].needs: publish requires review.pass
 
 Graaf is a text format for typed directed graphs. The host defines the vocabulary and rules once. The reader resolves names, decodes payloads and checks the graph before returning it. A Rust caller gets `Checked<G>`, with ordered adjacency and access to the original typed data. Nothing in the document executes.
 
-[Roadmap](docs/roadmap.md) · [Editing](docs/editing.md) · [Analysis](docs/analysis.md) · [Policies](docs/queries.md) · [Comparisons](docs/differences.md) · [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
+[Roadmap](docs/roadmap.md) · [Editing](docs/editing.md) · [Analysis](docs/analysis.md) · [Policies](docs/queries.md) · [Comparisons](docs/differences.md) · [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript, Go and Ruby](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
 
 ## Relationships belong to the schema
 
@@ -77,8 +77,9 @@ cargo add serde --features derive
 | Python | `graaf-lang` • import `graaf_lang` | [`PyO3` and typed dictionaries](docs/bindings.md#python) |
 | TypeScript | `graaf-lang` | [Node and browsers](docs/bindings.md#typescript) |
 | Go | `github.com/bosun-ai/graaf-lang/bindings/go` | [Embedded WASI module](docs/bindings.md#go) |
+| Ruby | `graaf-lang` • require `graaf` | [Ruby hashes and RBS signatures](docs/bindings.md#ruby) |
 
-These packages use the Rust reader with the [`Multigraph`, `Graph` and `Dag` schemas](docs/bindings.md#the-shipped-graphs). The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
+The packages follow the [Rust API](docs/bindings.md#start-from-the-rust-api). Read a checked graph, ask its analysis view about a path, then edit the source document. Try finding a shortcut around a required review in [Rust](bindings/src/catalog/checkpoint.rs), [Python](bindings/python/README.md), [TypeScript](bindings/typescript/README.md), [Go](bindings/go/README.md) or [Ruby](bindings/ruby/README.md). Each package includes generated types, operations and the guides. The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
 
 ## A network with cycles
 
@@ -208,7 +209,7 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 - [Parser benchmarks](docs/benchmarks.md) compare the handwritten reader and Pest on the same typed graphs, including peak and retained heap.
 - [Borrowing tests](tests/borrowing.rs) show how to read a network without copying identifiers.
 - [Pipeline tests](tests/pipeline.rs) show a second domain with flattened actions, metadata, optional inputs and failure routes.
-- [Bindings](docs/bindings.md) covers the standard graph types, custom Rust hosts and diagnostics.
+- [Bindings](docs/bindings.md) covers the packaged schemas, editing, analysis, policy checks, comparisons and custom Rust hosts.
 - [Releasing](docs/releases.md) describes the version, package checks and publication controls.
 - [Compatibility](docs/compatibility.md) covers upgrades, features and format migrations.
 - [Contributing](CONTRIBUTING.md) explains the test-first workflow and CI checks.

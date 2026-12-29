@@ -55,6 +55,40 @@ fn a_rust_host_exposes_its_actual_type_and_cannot_drop_its_rules() {
 }
 
 #[test]
+fn applying_a_batch_reads_the_original_and_the_result_once_each() {
+    use serde::{Deserialize, Deserializer, Serialize};
+    use std::sync::Mutex;
+
+    static READS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    #[derive(Deserialize, Serialize, graaf::GraphSchema)]
+    struct Project {
+        #[graaf(nodes)]
+        #[serde(deserialize_with = "read_files")]
+        files: Vec<code::Entity>,
+        #[graaf(edges)]
+        imports: Vec<code::Link>,
+    }
+
+    fn read_files<'de, D: Deserializer<'de>>(input: D) -> Result<Vec<code::Entity>, D::Error> {
+        let files = Vec::<code::Entity>::deserialize(input)?;
+        READS.lock().unwrap().push(files[0].id.clone());
+        Ok(files)
+    }
+
+    let request = json!({
+        "op":"apply", "schema":"Project", "document":"project.graaf",
+        "source": r#"Project { old: File("src/lib.rs") }"#,
+        "args":{"edits":[{"op":"rename","from":"old","to":"updated"}]}
+    });
+    let reply: Value = serde_json::from_str(&graphs![Project].call(&request.to_string())).unwrap();
+    let located = &reply["ok"]["located"];
+    assert_eq!(located["graph"]["files"][0]["id"], "updated", "{reply}");
+    assert!(located["locations"]["files[0].id"].is_array());
+    assert_eq!(*READS.lock().unwrap(), ["old", "updated"]);
+}
+
+#[test]
 fn registered_relationships_keep_their_serde_shape_and_endpoint_rules() {
     let source = include_str!("../../examples/codebase/codebase.graaf");
     let schema = call(&json!({"op":"schema","schema":"Codebase"}));
@@ -117,4 +151,52 @@ fn the_rust_map_value_drives_field_syntax_and_completion() {
             .unwrap()
             .contains("burst: Frames = 5")
     );
+}
+
+#[test]
+fn the_registered_host_decides_arrow_constraints_and_field_names_for_editors() {
+    let arrow = |from| {
+        call(
+            &json!({"op":"check_endpoints","schema":"Codebase","args":{"kind":"declares","source_kind":from,"target_kind":"Symbol"}}),
+        )
+    };
+    assert_eq!(arrow("File")["ok"]["name"], "declares");
+    assert_eq!(arrow("Symbol")["error"]["path"], "relation");
+    let field =
+        call(&json!({"op":"resolve_field","schema":"Calibration","args":{"field":"limits"}}));
+    assert_eq!(field["ok"]["declaration"]["required"], "enforced");
+    let reserved = |key| {
+        call(
+            &json!({"op":"is_reserved","schema":"Calibration","args":{"field":"limits","key":key}}),
+        )
+    };
+    assert_eq!(reserved("unit")["ok"], true);
+    assert_eq!(reserved("label")["ok"], false);
+    let source = include_str!("../../examples/fields/calibration.graaf");
+    let token = |token: &str| {
+        call(
+            &json!({"op":"syntax_at","schema":"Calibration","source":source,"args":{"index":source.find(token).unwrap()}}),
+        )
+    };
+    assert_eq!(token("Frames")["ok"]["declaration"]["type"], "unit");
+    let [start, end]: [usize; 2] =
+        serde_json::from_value(token("{\n        width")["ok"]["group_key"].clone()).unwrap();
+    assert_eq!(&source[start..end], "limits");
+}
+
+#[test]
+fn each_arrow_can_explain_which_endpoint_kinds_it_accepts() {
+    let check = |op, key: &str, kind| {
+        call(&json!({
+            "op":op, "schema":"Codebase",
+            "args":{"kind":"declares", (key):kind}
+        }))
+    };
+    for (op, key, yes, no) in [
+        ("accepts_source", "source_kind", "File", "Symbol"),
+        ("accepts_target", "target_kind", "Symbol", "File"),
+    ] {
+        assert_eq!(check(op, key, yes)["ok"], true);
+        assert_eq!(check(op, key, no)["ok"], false);
+    }
 }

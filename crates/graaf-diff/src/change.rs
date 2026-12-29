@@ -5,6 +5,7 @@ use serde_json::Value;
 ///
 /// Reports list explicit renames first, then graph fields, nodes and edges.
 /// All positions are zero-based. A field can be absent or explicitly null.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "change", rename_all = "snake_case")]
 pub enum Change {
@@ -59,6 +60,7 @@ pub enum Change {
 ///
 /// [`Change`] names the subject. Positions refer to the collection in
 /// the indicated revision, even if other records were reordered.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 pub enum Edit {

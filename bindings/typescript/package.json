@@ -14,16 +14,23 @@
   },
   "exports": {
     ".": {
+      "node": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.js"
+      },
       "types": "./dist/index.d.ts",
-      "node": "./dist/node.js",
       "default": "./dist/browser.js"
     }
   },
   "types": "./dist/index.d.ts",
   "files": [
     "dist/*.js",
-    "dist/index.d.ts",
-    "dist/native_bg.wasm",
+    "dist/*.d.ts",
+    "dist/codegen/*.js",
+    "dist/codegen/*.d.ts",
+    "!dist/codegen/native*.d.ts",
+    "dist/codegen/native_bg.wasm",
+    "dist/guides/*.md",
     "LICENSE"
   ],
   "scripts": {
@@ -33,6 +40,7 @@
   },
   "devDependencies": {
     "@types/node": "22.20.8",
+    "json-schema-to-typescript": "17.0.2",
     "typescript": "7.1.2"
   }
 }

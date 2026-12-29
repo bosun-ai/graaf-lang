@@ -16,6 +16,7 @@ pub trait Fields {
 }
 
 /// The serialized members represented by the three parts of a declaration.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub struct Declaration {
     /// Serialized field for the type name, such as `Pixels`.

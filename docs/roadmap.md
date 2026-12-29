@@ -26,7 +26,7 @@ Enable `proofs` for independent reachability, checkpoint, acyclicity and arrival
 
 ## Task 4 — Schema interoperability
 
-**Implemented.** [Schema guide](schema.md) · [Transit tests](../tests/edge_identity.rs) · [Bindings](bindings.md). All three runtimes read the shared structural and conjunction fixtures. Rust tests, Go race checks and the 225-theorem audit passed.
+**Implemented.** [Schema guide](schema.md) · [Transit tests](../tests/edge_identity.rs) · [Bindings](bindings.md). All four runtimes read the shared structural and conjunction fixtures. Rust tests, Go race checks and the 225-theorem audit passed.
 
 Schemas select edge identity and expose both conflicting locations. The public metadata covers descriptions, endpoint rules, payloads, defaults and examples. The packaged runtimes support an entry-free structural multigraph, including parallel links.
 
@@ -47,6 +47,12 @@ The writer streams declarations in order, preserves chain formatting and reports
 **Implemented.** [Field guide](schema.md#ordinary-rust-fields) · [Calibration example](../examples/fields/) · [Field tests](../tests/fields.rs).
 
 The value type of a map can define how to read and write a short declaration. The parser, writer, schema export and editor share the same Serde names. A flattened record can expose several maps with different meanings.
+
+## Task 8 — Typed language packages
+
+**Implemented.** [Package guide](bindings.md) · [Rust host tests](../bindings/tests/tools.rs) · [Generator](../scripts/bindings/generate.py).
+
+Python, TypeScript, Go and Ruby follow Rust’s public modules, method owners and record definitions. CI checks the Rust inventory, generated calls and types, README examples and documented method paths. The package checks exercise a policy counterexample and verify that the shipped guides match this revision.
 
 ## Release boundary
 
