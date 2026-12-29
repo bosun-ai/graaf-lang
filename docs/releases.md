@@ -19,7 +19,7 @@ Both paths run the full suite on the tag. The [release check](../scripts/release
 
 ## One version
 
-The [workspace configuration](../release-plz.toml) uses Git tags to track changes, including changes to just one language package. Only `graaf-packages` creates the shared tag, release and changelog. Git-only mode skips crate uploads. The [registry configuration](../.github/crates.toml) publishes only the public Rust crates in dependency order. It cannot create tags or releases. The adapters and benchmarks stay off crates.io.
+The [workspace configuration](../release-plz.toml) uses Git tags to track changes, including changes to just one language package. Only `graaf-packages` creates the shared tag, release and changelog. Git-only mode skips crate uploads. The [registry configuration](../.github/crates.toml) publishes only the public Rust crates in dependency order. It cannot create tags or releases. The adapters and benchmarks stay off crates.io. The workspace lists `graaf-schemars` first because the published `graaf-lang` examples depend on it. Cargo resolves that versioned development dependency during packaging, while release-plz orders only build and regular dependencies.
 
 The release PR updates `workspace.package.version`, Rust dependencies and `Cargo.lock`. Python and Ruby read the Cargo version. CI sets the npm version in its build checkout before packing. Go tags include the module directory.
 

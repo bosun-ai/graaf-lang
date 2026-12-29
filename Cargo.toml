@@ -1,5 +1,7 @@
 [workspace]
-members = ["crates/*", "bindings"]
+# release-plz skips dev-dependencies when ordering crates. The published examples
+# in graaf-lang need graaf-schemars to be available when Cargo packages them.
+members = ["crates/graaf-schemars", "crates/*", "bindings"]
 resolver = "3"
 
 [workspace.package]

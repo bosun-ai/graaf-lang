@@ -2,6 +2,11 @@
 # Exercise the release gate in a local repository. No GitHub or registry writes.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
+# release-plz orders normal dependencies, but Cargo also resolves versioned dev-dependencies.
+cargo metadata --locked --no-deps --format-version 1 | jq -e '
+    [.packages[].name] | index("graaf-schemars") as $schema | $schema != null and $schema < index("graaf-lang")
+' >/dev/null || { echo "Ship graaf-schemars before the examples that import it" >&2; exit 1; }
+
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
