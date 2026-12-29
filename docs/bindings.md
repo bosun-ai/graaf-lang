@@ -321,7 +321,9 @@ python scripts/bindings/generate.py --check
 4. [The generator](../scripts/bindings/generate.py) also writes dispatch calls, analysis and edit methods, and reference tables. [The inventory check](../scripts/bindings/reference.py) requires a place for each Rust method. It accounts for local methods, simple fields and Rust-specific hooks. The adapters handle loading, files, checked values, revision identity and language-specific encodings.
 5. To change the opening of all five READMEs, edit [the shared introduction](../src/intro.md) and regenerate. Rustdoc includes it directly. RubyGems uses it as plain text. To change a README example, edit its runnable file and regenerate.
 
-The [workspace manifest](../Cargo.toml) sets the package summary and search keywords. Python reads both from Cargo. Ruby uses the summary. Keep the npm description and keywords in sync in `bindings/typescript/package.json`. CI checks the metadata, READMEs and guides in the built packages and runs the examples.
+The [workspace manifest](../Cargo.toml) sets the package summary and search keywords. Python reads both from Cargo. Ruby uses the summary. Keep both fields in sync in `bindings/typescript/package.json`.
+
+Choose keywords for the format and what the package does. Each published Rust crate includes `graaf` and `graph` alongside terms for its own features. Specify runtime requirements in fields such as `requires-python` and `engines`. CI checks the metadata, READMEs and guides in the built packages and runs the examples.
 
 ## Cargo features
 

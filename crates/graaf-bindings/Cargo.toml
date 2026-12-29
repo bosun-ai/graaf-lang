@@ -1,7 +1,7 @@
 [package]
 name = "graaf-bindings"
 description = "Expose Rust graph schemas and checked Graaf documents through a JSON API"
-keywords = ["graph", "bindings", "serde", "json"]
+keywords = ["graaf", "graph", "bindings", "serde", "json"]
 categories = ["encoding", "development-tools"]
 edition.workspace = true
 version.workspace = true

@@ -11,9 +11,9 @@ license = "MIT"
 license-files = ["LICENSE"]
 classifiers = [
     "Intended Audience :: Developers",
+    "Topic :: File Formats",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Typing :: Typed",
-    "Programming Language :: Rust",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: Implementation :: CPython",
 ]

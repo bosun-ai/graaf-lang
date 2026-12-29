@@ -3,13 +3,11 @@
   "version": "0.1.1",
   "description": "A typed language for writing and checking graphs in plain text",
   "keywords": [
+    "graaf",
     "graph",
-    "workflow",
-    "dag",
-    "schema",
-    "dependencies",
-    "typescript",
-    "webassembly"
+    "parser",
+    "serialization",
+    "validation"
   ],
   "homepage": "https://github.com/bosun-ai/graaf-lang#readme",
   "bugs": {

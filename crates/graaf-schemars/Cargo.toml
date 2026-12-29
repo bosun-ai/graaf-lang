@@ -1,7 +1,7 @@
 [package]
 name = "graaf-schemars"
 description = "Export Graaf graph types as JSON Schema with Schemars"
-keywords = ["graph", "schema", "json-schema", "schemars"]
+keywords = ["graaf", "graph", "schema", "json-schema", "schemars"]
 categories = ["encoding"]
 version.workspace = true
 authors.workspace = true
