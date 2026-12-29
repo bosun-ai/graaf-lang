@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from ._native import request as _request
 
 if TYPE_CHECKING:
-    from ._api import Conflict, Span
+    from .codegen.api import Conflict, Span
 
 
 class GraafError(ValueError):

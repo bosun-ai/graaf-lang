@@ -1,8 +1,8 @@
-import * as api from "./api.js";
+import * as api from "./codegen/api.js";
 import { type Checked, snapshot } from "./graph.js";
 import { failure } from "./runtime.js";
 
-export type { Change, Rename, Status } from "./api.js";
+export type { Change, Rename, Status } from "./codegen/api.js";
 
 /** The same claim evaluated on both checked revisions. */
 export class Policy {

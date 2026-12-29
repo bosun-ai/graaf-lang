@@ -6,6 +6,7 @@
 *.pyd
 *.egg-info/
 /bindings/go/graaf.wasm
+/bindings/go/codegen.go
 /bindings/go/guides/
 /bindings/go/testdata/
 /bindings/ruby/guides/

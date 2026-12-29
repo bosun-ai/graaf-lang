@@ -168,11 +168,11 @@ def generate(api):
     yield "from collections.abc import Sequence"
     yield "from pathlib import Path as _File"
     yield "from typing import Literal, TypeAlias, cast, overload"
-    yield "from ._runtime import _call, _read"
-    yield "from ._graph import Checked, Segment as _Segment, _G, _View"
-    yield "from ._document import Occurrence, Syntax, _Batch, _Revision\n"
-    yield "from ._models import *"
-    yield "from ._values import Json as Json, Path as Path, Span as Span\n"
+    yield "from .._runtime import _call, _read"
+    yield "from .._graph import Checked, Segment as _Segment, _G, _View"
+    yield "from .._document import Occurrence, Syntax, _Batch, _Revision\n"
+    yield "from .models import *"
+    yield "from .._values import Json as Json, Path as Path, Span as Span\n"
     yield "SourceMap: TypeAlias = dict[str, Span]\n"
     yield from records(api)
     for op in api.operations:

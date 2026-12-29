@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from copy import deepcopy
 from typing import Any, Generic, TypeVar, cast
 
-from . import _api as api
+from .codegen import api
 from ._runtime import GraafError, _call
 
 _G = TypeVar("_G", bound="api.Graph | api.Dag | api.Multigraph", covariant=True)

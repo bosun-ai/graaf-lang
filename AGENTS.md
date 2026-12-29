@@ -53,7 +53,7 @@ RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --workspace --no-deps --all
 proofs/check
 ```
 
-Use the public Rust API as the source for vocabulary, module paths and method ownership in every package. Keep graph queries on the analysis view, edits on the document and comparisons under `diff`. Generate types and repeatable calls from Rust. Account for each public Rust method in the package reference, as a data field or as a Rust host hook. Test the same use case in Rust and each installed language package.
+Use the public Rust API as the source for vocabulary, module paths and method ownership in every package. Keep graph queries on the analysis view, edits on the document and comparisons under `diff`. Generate types and repeatable calls from Rust. Keep generated source and signatures in `codegen/` directories and handwritten code outside them. Account for each public Rust method in the package reference, as a data field or as a Rust host hook. Test the same use case in Rust and each installed language package.
 
 Keep all foreign runtimes behind independent, opt-in features in `bindings/`. Run the shared fixture and failure cases through the installed packages when an adapter or its wire contract changes. Use [the release guide](docs/releases.md) to check artifacts locally. Do not publish from a development checkout.
 

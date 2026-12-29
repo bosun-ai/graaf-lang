@@ -8,7 +8,7 @@ const types = schema.$defs;
 types.Json.tsType = "null | boolean | number | string | Json[] | { [key: string]: Json }";
 types.Span.tsType = "readonly [number, number]";
 types.Requirement.tsType = "string | Fact";
-types.Path.tsType = 'import("./graph.js").Path';
+types.Path.tsType = 'import("../graph.js").Path';
 
 process.stdout.write(await compile(schema, "Schema", {
     additionalProperties: false,

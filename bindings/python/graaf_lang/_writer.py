@@ -2,7 +2,7 @@
 
 from typing import TextIO
 
-from . import _api as api
+from .codegen import api
 from ._runtime import GraafError
 
 

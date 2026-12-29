@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from . import _api as api
-from ._api import Change as Change, Rename as Rename, Status as Status
+from .codegen import api
+from .codegen.api import Change as Change, Rename as Rename, Status as Status
 from ._graph import Checked, _G
 from ._runtime import GraafError
 

@@ -3,12 +3,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path as _File
 from typing import Literal, TypeAlias, cast, overload
-from ._runtime import _call, _read
-from ._graph import Checked, Segment as _Segment, _G, _View
-from ._document import Occurrence, Syntax, _Batch, _Revision
+from .._runtime import _call, _read
+from .._graph import Checked, Segment as _Segment, _G, _View
+from .._document import Occurrence, Syntax, _Batch, _Revision
 
-from ._models import *
-from ._values import Json as Json, Path as Path, Span as Span
+from .models import *
+from .._values import Json as Json, Path as Path, Span as Span
 
 SourceMap: TypeAlias = dict[str, Span]
 

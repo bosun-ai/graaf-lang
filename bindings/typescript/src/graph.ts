@@ -1,5 +1,5 @@
-import * as api from "./api.js";
-import type { EdgeFor, GraphFor, Options, SchemaName } from "./api.js";
+import * as api from "./codegen/api.js";
+import type { EdgeFor, GraphFor, Options, SchemaName } from "./codegen/api.js";
 import type { Document } from "./document.js";
 import { call, failure } from "./runtime.js";
 

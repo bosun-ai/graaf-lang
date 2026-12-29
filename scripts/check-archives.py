@@ -31,8 +31,11 @@ def check(path: Path) -> None:
         with zipfile.ZipFile(path) as wheel:
             files = wheel.namelist()
             assert "graaf_lang/py.typed" in files
-            for module in (ROOT / "bindings/python/graaf_lang").glob("*.py"):
-                assert f"graaf_lang/{module.name}" in files, module.name
+            python = ROOT / "bindings/python"
+            for module in (python / "graaf_lang").rglob("*.py"):
+                assert module.relative_to(python).as_posix() in files, module
+            assert "graaf_lang/codegen/api.py" in files
+            assert "graaf_lang/codegen/models.py" in files
             guides(wheel.read, "graaf_lang")
             metadata = wheel.read(f"graaf_lang-{VERSION}.dist-info/METADATA").decode("utf-8")
             readme("python", message_from_string(metadata).get_payload())
@@ -43,11 +46,12 @@ def check(path: Path) -> None:
             data = gem.extractfile("data.tar.gz").read()
         with tarfile.open(fileobj=BytesIO(data), mode="r:gz") as archive:
             files = archive.getnames()
-            for module in (ROOT / "bindings/ruby/lib/graaf").glob("*.rb"):
-                assert f"lib/graaf/{module.name}" in files, module.name
-            for item in ("lib/graaf/graaf.wasm", "lib/graaf.rb",
-                         "sig/api.rbs", "sig/graaf.rbs", "README.md"):
-                assert item in files
+            ruby = ROOT / "bindings/ruby"
+            for module in (ruby / "lib").rglob("*.rb"):
+                assert module.relative_to(ruby).as_posix() in files, module
+            for item in ("lib/graaf/graaf.wasm", "lib/graaf/codegen/api.rb",
+                         "sig/codegen/api.rbs", "sig/graaf.rbs", "README.md"):
+                assert item in files, item
             readme("ruby", archive.extractfile("README.md").read().decode("utf-8"))
             guides(lambda name: archive.extractfile(name.lstrip("/")).read(), "")
             license_text = archive.extractfile("LICENSE").read()
@@ -59,12 +63,18 @@ def check(path: Path) -> None:
             if path.suffix == ".tgz":
                 package = json.load(archive.extractfile("package/package.json"))
                 assert package["name"] == "graaf-lang" and package["version"] == VERSION
-                assert "package/dist/native_bg.wasm" in files
-                for module in (ROOT / "bindings/typescript/src").glob("*.ts"):
+                dist = "package/dist"
+                assert f"{dist}/codegen/native_bg.wasm" in files
+                assert f"{dist}/codegen/native.js" in files
+                source = ROOT / "bindings/typescript/src"
+                for module in source.rglob("*.ts"):
                     if not module.name.endswith(".d.ts"):
-                        assert f"package/dist/{module.stem}.js" in files, module.name
-                        assert f"package/dist/{module.stem}.d.ts" in files, module.name
-                assert "package/dist/native.d.ts" not in files
+                        stem = module.relative_to(source).with_suffix("").as_posix()
+                        assert f"{dist}/{stem}.js" in files, stem
+                        assert f"{dist}/{stem}.d.ts" in files, stem
+                assert f"{dist}/codegen/native.d.ts" not in files
+                assert f"{dist}/native.js" not in files
+                assert f"{dist}/api.js" not in files
                 readme("typescript", archive.extractfile("package/README.md").read().decode("utf-8"))
                 guides(lambda name: archive.extractfile(name).read(), "package/dist")
             elif path.suffix == ".crate":
@@ -77,6 +87,8 @@ def check(path: Path) -> None:
                 assert not any(name.endswith((".ts", ".go", ".wasm", ".py")) for name in files)
             else:
                 assert root == f"graaf_lang-{VERSION}"
+                for name in ("api.py", "models.py"):
+                    assert f"{root}/bindings/python/graaf_lang/codegen/{name}" in files, name
                 readme("python", archive.extractfile(f"{root}/bindings/python/README.md").read().decode("utf-8"))
                 for guide in (ROOT / "docs").glob("*.md"):
                     actual = archive.extractfile(f"{root}/docs/{guide.name}").read().decode("utf-8")

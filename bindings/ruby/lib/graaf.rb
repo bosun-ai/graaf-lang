@@ -2,7 +2,7 @@
 
 require_relative "graaf/host"
 require_relative "graaf/error"
-require_relative "graaf/api"
+require_relative "graaf/codegen/api"
 require_relative "graaf/graph"
 require_relative "graaf/document"
 require_relative "graaf/schema"

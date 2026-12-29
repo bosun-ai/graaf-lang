@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeAlias
 
 if TYPE_CHECKING:
-    from ._api import Document
+    from .codegen.api import Document
     from ._graph import _G
 
 

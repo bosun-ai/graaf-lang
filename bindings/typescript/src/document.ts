@@ -1,5 +1,5 @@
-import * as api from "./api.js";
-import type { GraphFor, Options, SchemaName, Span } from "./api.js";
+import * as api from "./codegen/api.js";
+import type { GraphFor, Options, SchemaName, Span } from "./codegen/api.js";
 import { Checked, context, read, type Context } from "./graph.js";
 import { call, failure } from "./runtime.js";
 

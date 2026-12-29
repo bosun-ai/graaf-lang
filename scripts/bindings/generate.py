@@ -71,13 +71,13 @@ def main():
     args = parser.parse_args()
     api = Contract()
     files = {
-        "python/graaf_lang/_models.py": python_api.models(api),
-        "python/graaf_lang/_api.py": python_api.generate(api),
-        "typescript/src/api.ts": typescript.generate(api),
-        "typescript/src/index.ts": typescript.exports(api),
-        "go/api_generated.go": golang.generate(api),
-        "ruby/lib/graaf/api.rb": ruby.generate(api),
-        "ruby/sig/api.rbs": ruby.signatures(api),
+        "python/graaf_lang/codegen/models.py": python_api.models(api),
+        "python/graaf_lang/codegen/api.py": python_api.generate(api),
+        "typescript/src/codegen/api.ts": typescript.generate(api),
+        "typescript/src/codegen/index.ts": typescript.exports(api),
+        "go/codegen/_api.go": golang.generate(api),
+        "ruby/lib/graaf/codegen/api.rb": ruby.generate(api),
+        "ruby/sig/codegen/api.rbs": ruby.signatures(api),
     }
     for language in ("python", "typescript", "go", "ruby"):
         files[f"{language}/README.md"] = readme(api, language)

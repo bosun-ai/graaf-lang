@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 case "$1" in
     go)
         destination=bindings/go
+        # Go compiles methods beside their receivers. Link the source for local builds.
+        (cd "$destination" && ln -sf codegen/_api.go codegen.go)
         mkdir -p "$destination/testdata"
         cp bindings/fixtures/* "$destination/testdata/"
         ;;

@@ -1,8 +1,8 @@
-import type { Options, SchemaName } from "./api.js";
+import type { Options, SchemaName } from "./codegen/api.js";
 import { Document, type SourceMap, type Syntax } from "./document.js";
 import type { Checked } from "./graph.js";
 
-export { dataText, edgeText, nodeText } from "./api.js";
+export { dataText, edgeText, nodeText } from "./codegen/api.js";
 export { Syntax } from "./document.js";
 
 /** Read syntax tokens, field ranges and the graph together. */

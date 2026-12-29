@@ -82,9 +82,9 @@ def generate(api):
     defaults = [name for name in api.schemas if api.types[name] == api.types[api.default]]
     route = types.render({"enum": defaults})
     yield f"// {GENERATED}"
-    yield 'import { call } from "./runtime.js";'
-    yield 'import { query, segments, View, type Segments, type Requirement as Fact } from "./graph.js";'
-    yield 'import { Batch, enqueue, position, type Occurrence } from "./document.js";\n'
+    yield 'import { call } from "../runtime.js";'
+    yield 'import { query, segments, View, type Segments, type Requirement as Fact } from "../graph.js";'
+    yield 'import { Batch, enqueue, position, type Occurrence } from "../document.js";\n'
     yield f"export interface Options<S extends SchemaName = {route}> {{"
     yield "    /** Select a registered schema independently of the graph text. */"
     yield "    schema?: S;"
@@ -158,10 +158,3 @@ def exports(api):
     for name in sorted([*names, "Json", "Options", *(f"{name}For" for name in api.families if name in names)]):
         yield f"    {name},"
     yield '} from "./api.js";'
-    yield 'export { fromFile, toWriter, type Writer, type SourceFile } from "./io.js";'
-    yield 'export { GraafError } from "./runtime.js";'
-    yield 'export { Checked, Path, Reachability, Requirement, Segment, fromStr, fromStrAt } from "./graph.js";'
-    yield 'export { Document, Occurrence, Preview, fromStrWithSpans, type SourceMap } from "./document.js";'
-    yield 'export { schemaFor, type Declaration, EdgeVariant, FieldSet, type Schema } from "./schema.js";'
-    for name in ("diff", "format", "schema", "schemars"):
-        yield f'export * as {name} from "./{name}.js";'

@@ -1,5 +1,5 @@
-import { request } from "./native.js";
-import type { Conflict, Diagnostic, GraphFor, Options, SchemaName, Span } from "./api.js";
+import { request } from "./codegen/native.js";
+import type { Conflict, Diagnostic, GraphFor, Options, SchemaName, Span } from "./codegen/api.js";
 
 /** Exclusive end offsets. Offsets index the UTF-8 bytes of the source. */
 export class GraafError extends Error {

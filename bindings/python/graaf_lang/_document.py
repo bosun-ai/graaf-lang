@@ -6,7 +6,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Generic, cast
 
-from . import _api as api
+from .codegen import api
 from ._graph import Checked, _G
 from ._runtime import GraafError, _call
 

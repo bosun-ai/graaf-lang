@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type { Options, SchemaName } from "./api.js";
+import type { Options, SchemaName } from "./codegen/api.js";
 import { fromFile as readSource, type SourceFile } from "./io.js";
-import { initSync } from "./native.js";
+import { initSync } from "./codegen/native.js";
 
-initSync({module: readFileSync(new URL("./native_bg.wasm", import.meta.url))});
+initSync({module: readFileSync(new URL("./codegen/native_bg.wasm", import.meta.url))});
 export * from "./index.js";
 
 /** Read either a local path, a file URL or a File in Node. */

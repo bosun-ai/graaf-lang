@@ -1,7 +1,7 @@
-import * as api from "./api.js";
-import type { SchemaName } from "./api.js";
+import * as api from "./codegen/api.js";
+import type { SchemaName } from "./codegen/api.js";
 
-export { isIdentifier } from "./api.js";
+export { isIdentifier } from "./codegen/api.js";
 
 /** A declaration knows which field names it reserves. */
 export interface Declaration extends api.Declaration {

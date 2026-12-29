@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import _api as api
-from ._api import is_identifier as is_identifier
+from .codegen import api
+from .codegen.api import is_identifier as is_identifier
 
 
 class Declaration(api._DeclarationRecord):

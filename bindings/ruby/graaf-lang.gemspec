@@ -19,7 +19,7 @@ Gem::Specification.new do |spec|
     "documentation_uri" => "#{spec.homepage}/blob/main/docs/bindings.md#ruby",
     "allowed_push_host" => "https://rubygems.org"
   }
-  spec.files = %w[LICENSE README.md lib/graaf/graaf.wasm] + Dir["lib/**/*.rb", "sig/*.rbs", "guides/*.md"]
+  spec.files = %w[LICENSE README.md lib/graaf/graaf.wasm] + Dir["lib/**/*.rb", "sig/**/*.rbs", "guides/*.md"]
   spec.extra_rdoc_files = ["README.md"]
   spec.add_dependency "wasmtime", "~> 50.0"
 end

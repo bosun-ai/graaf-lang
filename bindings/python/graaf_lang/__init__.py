@@ -1,8 +1,8 @@
 """Read, edit and query checked Graaf graphs. Spans use UTF-8 byte offsets."""
 
 from . import diff as diff, format as format, schema as schema, schemars as schemars
-from ._api import *
-from ._api import __all__ as _public, format as to_string
+from .codegen.api import *
+from .codegen.api import __all__ as _public, format as to_string
 from ._document import Occurrence as Occurrence, Preview as Preview
 from ._graph import Checked as Checked, Reachability as Reachability, Requirement as Requirement, Requirements as Requirements, Segment as Segment
 from ._runtime import GraafError as GraafError

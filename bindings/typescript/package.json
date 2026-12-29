@@ -26,8 +26,10 @@
   "files": [
     "dist/*.js",
     "dist/*.d.ts",
-    "!dist/native*.d.ts",
-    "dist/native_bg.wasm",
+    "dist/codegen/*.js",
+    "dist/codegen/*.d.ts",
+    "!dist/codegen/native*.d.ts",
+    "dist/codegen/native_bg.wasm",
     "dist/guides/*.md",
     "LICENSE"
   ],

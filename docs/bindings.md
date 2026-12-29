@@ -205,7 +205,7 @@ func main() {
 
 `engine.ToString(ctx, graph, opts)` returns checked text. Use `errors.As` with `*graaf.Error` for graph failures. For policy checks, use the generated `graaf.ClaimKindCheckpoint` and `graaf.VerdictStatusProven` constants. A zero `graaf.NodeKind` means `Node`. Set `Kind.Data` to a `json.RawMessage` for `Data(value)`. Metadata values also preserve their JSON bytes.
 
-Use Go 1.25 or later. From a source checkout, generate the embedded reader once before working in the module. Rerun generation when Rust changes.
+Use Go 1.25 or later. From a source checkout, `go generate` builds the embedded reader and links `codegen/_api.go` into the package so Go can compile methods alongside their receivers. Rerun it when Rust changes.
 
 ```sh
 rustup target add wasm32-wasip1
@@ -295,6 +295,8 @@ The low-level `graaf_contracts` calls take Rust ID and adjacency callbacks. Read
 Rust owns the derives, custom rule and identity callbacks, diagnostic constructors, host registration and the `petgraph` adapter. Application code can still call the rules compiled into its reader. A caller cannot send executable code in a graph.
 
 ## Regenerate the packages
+
+Each `codegen/` directory contains generated source or signatures. Change the Rust definitions or [generators](../scripts/bindings/) and commit the new output alongside them. Keep handwritten code outside these directories. The generated examples and API tables stay in each package’s README so readers see them on the package page.
 
 Run these commands at the repository root. Generation uses stable Rust, Python 3.11+ with pip 25.1+, Node 22+, npm and `gofmt`. Use a virtual environment. The packages ship their generated files, so installing a package never runs the type generators.
 

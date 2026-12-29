@@ -1,5 +1,5 @@
-import type { Graph, GraphFor, Options, SchemaName } from "./api.js";
-import { format } from "./api.js";
+import type { Graph, GraphFor, Options, SchemaName } from "./codegen/api.js";
+import { format } from "./codegen/api.js";
 import { type Checked, context, fromStrAt } from "./graph.js";
 import { GraafError, failure } from "./runtime.js";
 

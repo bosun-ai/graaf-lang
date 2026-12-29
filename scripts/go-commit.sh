@@ -8,6 +8,10 @@ export GIT_INDEX_FILE="$work/index"
 git read-tree HEAD
 git add -f bindings/go/graaf.wasm
 test "$(git diff --cached --name-only)" = "bindings/go/graaf.wasm"
+# Go module archives omit symlinks. Place the same source blob next to its receivers.
+api=$(git rev-parse HEAD:bindings/go/codegen/_api.go)
+git update-index --add --cacheinfo "100644,$api,bindings/go/codegen.go"
+git update-index --force-remove -- bindings/go/codegen/_api.go
 # Use the same tracked guides and test inputs as the rest of the packages.
 git read-tree --prefix=bindings/go/guides/ HEAD:docs
 git read-tree --prefix=bindings/go/testdata/ HEAD:bindings/fixtures
