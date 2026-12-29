@@ -6,6 +6,7 @@
 pub struct NodeIndex(pub(crate) u32);
 
 impl NodeIndex {
+    /// Return the zero-based position in the graph’s node slice.
     #[must_use]
     pub const fn index(self) -> usize {
         self.0 as usize
@@ -17,6 +18,7 @@ impl NodeIndex {
 pub struct EdgeIndex(pub(crate) u32);
 
 impl EdgeIndex {
+    /// Return the zero-based position in the original edge slice.
     #[must_use]
     pub const fn index(self) -> usize {
         self.0 as usize
@@ -26,6 +28,8 @@ impl EdgeIndex {
 /// The neighbor and original edge reached in a traversal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Link {
+    /// The neighboring node. For an incoming link this is the source.
     pub node: NodeIndex,
+    /// The connecting edge in declaration order, even during reverse traversal.
     pub edge: EdgeIndex,
 }

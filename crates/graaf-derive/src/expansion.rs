@@ -4,7 +4,8 @@ use serde_derive_internals::{Ctxt, Derive, ast::Container};
 use syn::{DeriveInput, Error, Result};
 
 macro_rules! derive {
-    ($name:ident, $function:ident, $builder:expr) => {
+    ($(#[$doc:meta])* $name:ident, $function:ident, $builder:expr) => {
+        $(#[$doc])*
         #[proc_macro_derive($name, attributes(graaf, serde))]
         pub fn $function(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
             let item = syn::parse_macro_input!(input as syn::DeriveInput);

@@ -7,7 +7,9 @@ use graaf_core::Checked;
 use graaf_schema::{Edge, GraphSchema, Node};
 use serde::Serialize;
 
-/// A stable machine-readable report. The human summary is available via Display.
+/// Data changes and policy results for two checked graphs.
+///
+/// Print with `Display` for a summary or use Serde to export the report.
 #[must_use]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Comparison<'a> {
@@ -16,28 +18,83 @@ pub struct Comparison<'a> {
 }
 
 impl<'a> Comparison<'a> {
+    /// Borrow the changes in report order. See [`Change`] for the ordering.
     #[must_use]
     pub fn changes(&self) -> &[Change] {
         &self.changes
     }
-    /// Includes unchanged claims so callers can require positive evidence.
+    /// Borrow the results in claim order, including unchanged verdicts.
     #[must_use]
     pub fn policies(&self) -> &[Policy<'a>] {
         &self.policies
     }
-    /// No graph change and no change of verdict. This is not a policy check.
+    /// Return whether the data and all policy statuses are unchanged.
+    ///
+    /// An unchanged policy may fail in both revisions. Check the [`Policy`]
+    /// results before accepting a change.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.changes.is_empty() && !self.policies.iter().any(Policy::changed)
     }
 }
 
-/// Compare checked revisions. Only explicit node mappings carry identity across
-/// names. Claims keep their original names, independently of document edits.
+/// Compare two checked graphs by node ID and check the same claims on each.
+///
+/// Supply [`Rename`] pairs for known ID changes. Renames are simultaneous
+/// and affect matching only. Claims use the IDs you give them in both
+/// graphs. The schema's edge key distinguishes parallel connections.
+///
+/// # Examples
+///
+/// Adding a shortcut keeps the destination reachable but removes a
+/// guarantee that every path visits the lake.
+///
+/// ```
+/// use graaf::{Edge, GraphSchema, Node, NodeKind};
+/// use graaf_analysis::Claim;
+/// use graaf_diff::{Status, compare};
+/// use serde::{Deserialize, Serialize};
+///
+/// #[derive(GraphSchema, Deserialize, Serialize)]
+/// struct Map {
+///     #[graaf(nodes)] stops: Vec<Stop>,
+///     #[graaf(edges)] routes: Vec<Route>,
+/// }
+/// #[derive(Node, Deserialize, Serialize)]
+/// struct Stop {
+///     #[graaf(id)] id: String,
+///     #[graaf(kind)] kind: Place,
+/// }
+/// #[derive(NodeKind, Deserialize, Serialize)]
+/// enum Place { Park }
+/// #[derive(Edge, Deserialize, Serialize)]
+/// struct Route {
+///     #[graaf(from)] from: String,
+///     #[graaf(to)] to: String,
+/// }
+///
+/// let before = graaf::from_str::<Map>(
+///     "Map { a: Park lake: Park b: Park a -> lake -> b }",
+/// )?;
+/// let after = graaf::from_str::<Map>(
+///     "Map { a: Park lake: Park b: Park a -> lake -> b a -> b }",
+/// )?;
+/// let via_lake = Claim::Checkpoint { from: "a", through: "lake", to: "b" };
+/// let report = compare(&before, &after, &[], &[via_lake])?;
+/// assert_eq!(report.changes().len(), 1);
+/// let policy = &report.policies()[0];
+/// assert!(policy.changed());
+/// assert_eq!(policy.before, Status::Proven);
+/// assert!(matches!(policy.after, Status::Counterexample { .. }));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 ///
 /// # Errors
-/// A rename must identify exactly one original and one new node. The serialized
-/// collections and references must agree with the host's checked schema.
+///
+/// Return an error for an ambiguous or missing rename, a serialization
+/// failure or data inconsistent with the checked graph. A claim that
+/// cannot run appears in the report as [`Status::Invalid`] or
+/// [`Status::Unsupported`].
 pub fn compare<'a, G: GraphSchema + Serialize>(
     before: &Checked<G>,
     after: &Checked<G>,
@@ -66,13 +123,31 @@ pub fn compare<'a, G: GraphSchema + Serialize>(
     Ok(Comparison { changes, policies })
 }
 
-/// Compare two exports by an explicit, stable host identity. Display aliases
-/// may be reused between exports. Returned subjects use the supplied keys.
-/// Evaluate policies separately in each document's local vocabulary.
+/// Compare two exports using a stable key supplied by the host.
+///
+/// Use this when local node IDs change on each export. The report uses
+/// the returned keys to identify nodes and edge endpoints. It contains
+/// no policies. Use [`compare`] to evaluate claims with stable node IDs.
+///
+/// # Examples
+///
+/// ```
+/// use graaf::{Checked, GraphSchema, Node};
+/// use graaf_diff::{Comparison, Error, compare_by};
+/// use serde::Serialize;
+///
+/// fn compare_names<G: GraphSchema + Serialize>(
+///     before: &Checked<G>,
+///     after: &Checked<G>,
+/// ) -> Result<Comparison<'static>, Error> {
+///     compare_by(before, after, |node| node.id().to_ascii_lowercase())
+/// }
+/// ```
 ///
 /// # Errors
-/// Keys must be nonempty and unique on each side. Serialized references and
-/// collections must agree with the checked graph.
+///
+/// Return an error for an empty key, a duplicate key on either side,
+/// a serialization failure or data inconsistent with the checked graph.
 pub fn compare_by<G: GraphSchema + Serialize>(
     before: &Checked<G>,
     after: &Checked<G>,

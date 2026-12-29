@@ -3,10 +3,15 @@ use thiserror::Error;
 /// Resolution failures a host may translate into domain-specific diagnostics.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NodeIssue {
+    /// Two nodes declare the same ID.
     Duplicate,
+    /// The entry names a node that does not exist.
     MissingEntry,
+    /// The tail of an arrow names an unknown node.
     MissingSource,
+    /// The head of an arrow names an unknown node.
     MissingTarget,
+    /// No path leads from the entry to this node.
     Unreachable,
 }
 
@@ -14,7 +19,9 @@ pub enum NodeIssue {
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("{path}: {message}")]
 pub struct Violation {
+    /// Serialized field path, or `$` for the graph root.
     pub path: String,
+    /// Explanation to show next to the affected field.
     pub message: String,
     route: Vec<u32>,
     conflict: Option<Box<str>>,
@@ -23,6 +30,17 @@ pub struct Violation {
 
 impl Violation {
     /// Describe a rule failure at a field or at the graph root.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::Violation;
+    ///
+    /// let issue = Violation::at("minutes", "travel time must be positive")
+    ///     .under("routes[2]".into());
+    /// assert_eq!(issue.path, "routes[2].minutes");
+    /// assert_eq!(Violation::at("", "empty graph").path, "$");
+    /// ```
     pub fn at(path: impl Into<String>, message: impl Into<String>) -> Self {
         let path = path.into();
         Self {
@@ -35,6 +53,17 @@ impl Violation {
     }
 
     /// Construct a typed resolution diagnostic for a named node.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::{NodeIssue, Violation};
+    ///
+    /// let issue = Violation::node("nodes[2].id", NodeIssue::Duplicate, "park")
+    ///     .with_conflict("nodes[0].id");
+    /// assert_eq!(issue.node_issue(), Some((NodeIssue::Duplicate, "park")));
+    /// assert_eq!(issue.conflict(), Some("nodes[0].id"));
+    /// ```
     pub fn node(path: impl Into<String>, issue: NodeIssue, id: &str) -> Self {
         let problem = match issue {
             NodeIssue::MissingEntry => "unknown entry",
@@ -88,6 +117,15 @@ impl Violation {
     }
 
     /// Attach original edge indices for a counterexample in traversal order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::Violation;
+    ///
+    /// let issue = Violation::at("nodes[3].requires", "missing review").with_route(vec![2, 0]);
+    /// assert_eq!(issue.route(), &[2, 0]);
+    /// ```
     #[must_use]
     pub fn with_route(mut self, route: Vec<u32>) -> Self {
         self.route = route;

@@ -9,6 +9,7 @@ pub(super) struct EdgeOptions {
 }
 
 impl EdgeOptions {
+    /// Read one variant’s role, default and endpoint restrictions using the selected vocabulary.
     pub fn parse(variant: &Variant, legacy: bool) -> Result<Self> {
         let mut role = None;
         let mut default = false;

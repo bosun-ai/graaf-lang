@@ -7,7 +7,9 @@ use std::collections::{HashMap, HashSet};
 /// Identify a node across two revisions. Mappings apply simultaneously.
 #[derive(Clone, Copy, Debug)]
 pub struct Rename<'a> {
+    /// ID of the existing node in the earlier graph.
     pub from: &'a str,
+    /// ID of the same node in the later graph.
     pub to: &'a str,
 }
 
@@ -15,6 +17,7 @@ pub struct Rename<'a> {
 pub(crate) struct Names<'a>(HashMap<&'a str, Cow<'a, str>>);
 
 impl<'a> Names<'a> {
+    /// Resolve simultaneous renames and reject missing or ambiguous endpoints.
     pub fn new<G: GraphSchema>(
         old: &Analysis<'_, G>,
         new: &Analysis<'_, G>,
@@ -53,6 +56,7 @@ impl<'a> Names<'a> {
         Ok(names)
     }
 
+    /// Compute a unique, nonempty comparison key for every node on one side.
     pub fn by<G: GraphSchema>(
         side: &str,
         graph: &'a G,
@@ -77,6 +81,7 @@ impl<'a> Names<'a> {
         Ok(names)
     }
 
+    /// Return the comparison key for this ID, falling back to the original ID.
     pub fn resolve<'b>(&'b self, id: &'b str) -> &'b str {
         self.0.get(id).map_or(id, AsRef::as_ref)
     }

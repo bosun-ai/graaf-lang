@@ -1,4 +1,14 @@
-//! The graph portion of a document's schema. No parser or graph storage is required.
+//! Describe a graph using the types that already hold your data.
+//!
+//! [`GraphSchema`] identifies the node and edge collections. [`Node`] and
+//! [`Edge`] identify the fields used for ID lookup, while [`NodeKind`] and
+//! [`EdgeKind`] list the allowed variants. Use the derives from `graaf` to
+//! implement these traits on your own types.
+//!
+//! Use [`schema_for!`] to inspect the contract without a document. The
+//! schema describes graph roles, names and constraints. Serde handles the
+//! remaining fields.
+
 #[doc(hidden)]
 pub mod discovery;
 mod edge;

@@ -7,6 +7,37 @@ use std::collections::HashSet;
 /// Payload references point into the Serde schema, so field types, defaults,
 /// descriptions and examples stay in one place. A custom schema that hides a
 /// variant simply has no pointer to it.
+///
+/// # Examples
+///
+/// ```
+/// use graaf::{Edge, GraphSchema, Node, NodeKind};
+/// use schemars::JsonSchema;
+///
+/// #[derive(GraphSchema, JsonSchema)]
+/// #[graaf(require(acyclic))]
+/// struct Plan {
+///     #[graaf(nodes)] steps: Vec<Step>,
+///     #[graaf(edges)] links: Vec<Link>,
+/// }
+/// #[derive(Node, JsonSchema)]
+/// struct Step {
+///     #[graaf(id)] id: String,
+///     #[graaf(kind)] kind: Action,
+/// }
+/// #[derive(NodeKind, JsonSchema)]
+/// enum Action { Build, Test }
+/// #[derive(Edge, JsonSchema)]
+/// struct Link {
+///     #[graaf(from)] from: String,
+///     #[graaf(to)] to: String,
+/// }
+///
+/// let schema = graaf_schemars::schema_for::<Plan>();
+/// let graph = &schema.as_value()["x-graaf"];
+/// assert_eq!(graph["nodes"], "steps");
+/// assert_eq!(graph["rules"]["acyclic"], true);
+/// ```
 #[must_use]
 pub fn schema_for<G: GraphSchema + JsonSchema>() -> Schema {
     let mut schema = schemars::schema_for!(G);

@@ -5,7 +5,9 @@ use std::hash::Hash;
 /// Structural requirements selected by the host type.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct Rules {
+    /// Require a directed path from the entry to every node.
     pub reachable: bool,
+    /// Reject directed cycles, including self-loops.
     pub acyclic: bool,
     /// At most one connection per ordered pair, regardless of payload.
     pub unique_edges: bool,
@@ -19,32 +21,50 @@ pub struct Rules {
     pub outcome_rule: Option<&'static str>,
 }
 
-/// The graph mapping, independent of the format used for ordinary data.
+/// The field names, allowed variants and rules of one graph type.
+///
+/// Use [`schema_for!`](crate::schema_for) to read this value without loading a graph. Field
+/// names follow the serialized form, so they also work in diagnostic paths.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Schema {
+    /// Name before the opening brace, such as `Metro` in `Metro { ... }`.
     pub name: &'static str,
+    /// Serialized field that stores the starting node ID, if declared.
     pub entry: Option<&'static str>,
+    /// Serialized name of the node collection.
     pub nodes: &'static str,
+    /// Serialized name of the edge collection.
     pub edges: &'static str,
+    /// Field that holds the ID of each node.
     pub id: &'static str,
+    /// Field containing the node kind, or `None` for a flattened enum.
     pub action: Option<&'static str>,
+    /// Node variants available after the colon in a declaration.
     pub kinds: &'static [Kind],
+    /// Edge field that stores the source ID.
     pub from: &'static str,
+    /// Edge field that stores the target ID.
     pub to: &'static str,
+    /// Edge field that stores the relationship kind or outcome, if any.
     pub port: Option<&'static str>,
+    /// Named arrows available in this graph, in enum order.
     pub ports: &'static [EdgeVariant],
     /// Every arrow needs an explicit kind when this is true.
     pub kind_required: bool,
     /// The host accepts an untagged string condition in the edge record.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub allows_custom: bool,
-    /// A non-optional field needs the default value supplied to Serde.
+    /// Default variant to insert into a required kind field for a plain arrow.
+    /// Optional fields can stay absent even when [`Self::default_port`] is set.
     #[serde(skip)]
     pub implicit: Option<&'static EdgeVariant>,
+    /// Node field that receives `requires` clauses, if supported.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires: Option<&'static str>,
+    /// Effective kind name for a plain arrow, if a default is declared.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_port: Option<&'static str>,
+    /// Structural checks and host callbacks selected for this graph.
     pub rules: Rules,
     /// Graph fields to print first, in the requested order.
     pub header: &'static [&'static str],
@@ -57,6 +77,16 @@ pub struct Schema {
 impl Schema {
     /// Named kinds compatible with the endpoint kinds known to an editor.
     /// An absent endpoint leaves that side unrestricted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::Schema;
+    ///
+    /// fn outgoing_kinds(schema: &Schema) -> Vec<&'static str> {
+    ///     schema.suggest_edges(Some("File"), None).map(|k| k.name).collect()
+    /// }
+    /// ```
     pub fn suggest_edges<'a>(
         &self,
         from: Option<&'a str>,
@@ -84,25 +114,55 @@ impl Schema {
     }
 }
 
-/// The typed view used for checking. Implementations must preserve order and
-/// identity while borrowed. The derive reads directly from the annotated fields.
+/// Expose the records and rules that make a Rust value a graph.
+///
+/// Derive this trait on the struct that owns the two collections. A manual
+/// implementation must keep their order and the IDs stable while borrowed.
+/// Positions in a checked graph refer to these slices.
+///
+/// # Examples
+///
+/// ```
+/// use graaf::{Edge, GraphSchema, Node};
+///
+/// fn has_loop<G: GraphSchema>(graph: &G) -> bool {
+///     graph.edges().iter().any(|e| e.source_id() == e.target_id())
+/// }
+///
+/// fn ids<G: GraphSchema>(graph: &G) -> impl Iterator<Item = &str> {
+///     graph.nodes().iter().map(Node::id)
+/// }
+/// ```
 pub trait GraphSchema {
+    /// Record returned by [`nodes`](Self::nodes).
     type Node: Node;
+    /// Record returned by [`edges`](Self::edges).
     type Edge: Edge;
+    /// Names, kinds and rules shared by all documents of this type.
     const SCHEMA: Schema;
+    /// Borrow all nodes in declaration order. Node positions index this slice.
     fn nodes(&self) -> &[Self::Node];
+    /// Borrow all edges in declaration order, including parallel edges.
     fn edges(&self) -> &[Self::Edge];
-    /// A schema key augments the ordered endpoints. Return a small value or
-    /// borrow immutable fields. Without a key rule, parallel edges are legal
-    /// and the effective kind only helps comparisons match occurrences.
+    /// Return the part of an edge's identity beyond its ordered endpoints.
+    ///
+    /// A graph with `#[graaf(edge_key = key)]` rejects two edges with the
+    /// same endpoints and key. Without a key rule, the default kind helps
+    /// match edges during comparison and parallel edges remain legal.
+    /// Prefer a small value or a reference to immutable data.
     fn edge_key(edge: &Self::Edge) -> impl Eq + Hash {
         edge.port()
     }
 
-    /// Optional domain constraint on two resolved node types and their edge.
+    /// Check a domain rule on an edge after resolving both of its nodes.
+    ///
+    /// The first argument is the position in [`Self::edges`]. A derived
+    /// `#[graaf(check_edge = rule)]` callback gets the source, edge and target.
+    /// Graaf adds the edge position to the callback's relative error path.
     ///
     /// # Errors
-    /// Return a user-facing explanation of why the edge is illegal.
+    ///
+    /// Return a [`Violation`] explaining which field broke the rule and why.
     fn check_edge(
         _index: usize,
         _from: &Self::Node,
@@ -111,11 +171,17 @@ pub trait GraphSchema {
     ) -> Result<(), Violation> {
         Ok(())
     }
-    /// One set of possible results per edge in storage order. Requested for
-    /// inline obligations and independent arrival queries. Include every possible fallback.
+    /// Describe which results can take each edge, in [`Self::edges`] order.
+    ///
+    /// By default, structural edges never run, routes have an unknown result
+    /// and outcomes carry their name. Supply `#[graaf(outcomes = model)]`
+    /// when the host can take a route for several results. Include fallbacks
+    /// so a requirement covers every possible arrival.
     ///
     /// # Errors
-    /// Reject host behavior that cannot be described as sequential transitions.
+    ///
+    /// Return a [`Violation`] if the host cannot describe its behavior as
+    /// a sequence of transitions.
     fn outcomes(&self) -> Result<Vec<Outcomes>, Violation> {
         Ok(self
             .edges()
@@ -127,6 +193,7 @@ pub trait GraphSchema {
             .collect())
     }
 
+    /// Return the starting node ID, or `None` if the graph has no entry.
     fn entry(&self) -> Option<&str> {
         None
     }
@@ -162,7 +229,36 @@ impl<G: GraphSchema> GraphSchema for &G {
     }
 }
 
-/// Get the graph contract without instantiating the document.
+/// Read the static [`Schema`] for a graph type without creating an instance.
+///
+/// # Examples
+///
+/// ```
+/// use graaf::{Edge, GraphSchema, Node, NodeKind, schema_for};
+///
+/// #[derive(GraphSchema)]
+/// struct Index {
+///     #[graaf(nodes)] files: Vec<File>,
+///     #[graaf(edges)] links: Vec<Link>,
+/// }
+/// #[derive(Node)]
+/// struct File {
+///     #[graaf(id)] path: String,
+///     #[graaf(kind)] kind: Kind,
+/// }
+/// #[derive(NodeKind)]
+/// enum Kind { Source, Test }
+/// #[derive(Edge)]
+/// struct Link {
+///     #[graaf(from)] from: String,
+///     #[graaf(to)] to: String,
+/// }
+///
+/// let schema = schema_for!(Index);
+/// assert_eq!(schema.nodes, "files");
+/// assert_eq!(schema.id, "path");
+/// assert_eq!(schema.kinds[0].name, "Source");
+/// ```
 #[macro_export]
 macro_rules! schema_for {
     ($ty:ty) => {

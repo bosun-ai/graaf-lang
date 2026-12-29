@@ -30,6 +30,9 @@ include = ["/src/", "/examples/", "/tests/", "/docs/", "/proofs/", "/README.md",
 [lib]
 name = "graaf"
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 

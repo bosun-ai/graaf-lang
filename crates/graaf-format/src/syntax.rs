@@ -6,8 +6,11 @@ use std::ops::Range;
 /// Endpoint and value ranges are in the field map.
 #[derive(Debug, Default)]
 pub struct Syntax {
+    /// Byte range inside the graph braces, excluding the braces themselves.
     pub body: Range<usize>,
+    /// One byte range per arrow, including any kind and payload on the arrow.
     pub arrows: Vec<Range<usize>>,
+    /// Comment ranges in source order, including their opening markers.
     pub comments: Vec<Range<usize>>,
     pub(crate) groups: Vec<(usize, Range<usize>)>,
     pub(crate) declarations: Vec<(usize, &'static Declaration)>,

@@ -4,10 +4,34 @@ use graaf_schema::GraphSchema;
 use serde::{Deserialize, de::DeserializeOwned};
 use std::path::Path;
 
-/// Load an owned graph and retain the file name on every error.
+/// Read a UTF-8 file and check it against the graph schema.
+///
+/// The result owns its data because the file buffer is dropped after
+/// reading. Use [`from_str_at`] if you already have the text.
+///
+/// # Examples
+///
+/// This uses the `Map` type from [`from_str`](crate::from_str).
+///
+/// ```no_run
+/// # #[derive(graaf::GraphSchema, serde::Deserialize)]
+/// # struct Map { #[graaf(nodes)] stops: Vec<Stop>, #[graaf(edges)] routes: Vec<Route> }
+/// # #[derive(graaf::Node, serde::Deserialize)]
+/// # struct Stop { #[graaf(id)] id: String, #[graaf(kind)] kind: Place }
+/// # #[derive(graaf::NodeKind, serde::Deserialize)]
+/// # enum Place { Park, Pier }
+/// # #[derive(graaf::Edge, serde::Deserialize)]
+/// # struct Route { #[graaf(from)] from: String, #[graaf(to)] to: String }
+///
+/// let map = graaf::from_file::<Map>("city.graaf")?;
+/// println!("{} stops", map.graph().stops.len());
+/// # Ok::<(), graaf::Error>(())
+/// ```
 ///
 /// # Errors
-/// Returns an error if reading or parsing the file fails.
+///
+/// Return an [`Error`] with the file path if opening, reading, decoding
+/// or checking the document fails.
 pub fn from_file<G: GraphSchema + DeserializeOwned>(
     path: impl AsRef<Path>,
 ) -> Result<Checked<G>, Error> {
@@ -17,10 +41,37 @@ pub fn from_file<G: GraphSchema + DeserializeOwned>(
     from_str_at(path, &source)
 }
 
-/// Borrow graph IDs from a named buffer, such as a file open in an editor.
+/// Read a named string and keep its path in diagnostics.
+///
+/// `path` labels the input. This function performs no file I/O. Like
+/// [`from_str`], it can borrow identifiers from `source`.
+///
+/// # Examples
+///
+/// This uses the `Map` type from [`from_str`](crate::from_str).
+///
+/// ```
+/// # #[derive(graaf::GraphSchema, serde::Deserialize)]
+/// # struct Map { #[graaf(nodes)] stops: Vec<Stop>, #[graaf(edges)] routes: Vec<Route> }
+/// # #[derive(graaf::Node, serde::Deserialize)]
+/// # struct Stop { #[graaf(id)] id: String, #[graaf(kind)] kind: Place }
+/// # #[derive(graaf::NodeKind, serde::Deserialize)]
+/// # enum Place { Park, Pier }
+/// # #[derive(graaf::Edge, serde::Deserialize)]
+/// # struct Route { #[graaf(from)] from: String, #[graaf(to)] to: String }
+///
+/// let source = "Map { lake: Park lake -> missing }";
+/// let Err(error) = graaf::from_str_at::<Map>("city.graaf", source) else {
+///     panic!("expected a missing target");
+/// };
+/// assert_eq!(error.document(), std::path::Path::new("city.graaf"));
+/// assert_eq!(error.path(), "routes[0].to");
+/// assert_eq!(&source[error.span()], "missing");
+/// ```
 ///
 /// # Errors
-/// As for [`from_str`], with the supplied document name.
+///
+/// Return the same errors as [`from_str`], with the supplied path.
 pub fn from_str_at<'s, G: GraphSchema + Deserialize<'s>>(
     path: impl AsRef<Path>,
     source: &'s str,
@@ -28,32 +79,120 @@ pub fn from_str_at<'s, G: GraphSchema + Deserialize<'s>>(
     from_str(source).map_err(|e| e.in_document(path.as_ref()))
 }
 
-/// Load a typed graph, verifying its declared topology before returning.
-/// Entry IDs, node IDs and endpoints can borrow their text from `source`.
-/// Use owned fields for payloads and metadata.
+/// Read a Graaf document and check its graph rules.
+///
+/// Derive `GraphSchema` and `Deserialize` on the document type. Use owned
+/// fields for payloads and metadata. Entry IDs, node IDs and endpoints
+/// can borrow from `source`. Use [`from_str_at`] to give the input a name.
+///
+/// # Examples
+///
+/// ```
+/// use graaf::{Edge, GraphSchema, Node, NodeKind};
+/// use serde::Deserialize;
+///
+/// #[derive(GraphSchema, Deserialize)]
+/// struct Map {
+///     #[graaf(nodes)] stops: Vec<Stop>,
+///     #[graaf(edges)] routes: Vec<Route>,
+/// }
+///
+/// #[derive(Node, Deserialize)]
+/// struct Stop {
+///     #[graaf(id)] id: String,
+///     #[graaf(kind)] kind: Place,
+/// }
+///
+/// #[derive(NodeKind, Deserialize)]
+/// enum Place { Park, Pier }
+///
+/// #[derive(Edge, Deserialize)]
+/// struct Route {
+///     #[graaf(from)] from: String,
+///     #[graaf(to)] to: String,
+/// }
+///
+/// let source = "Map { lake: Park dock: Pier lake -> dock }";
+/// let map = graaf::from_str::<Map>(source)?;
+/// let (target, _) = map.outgoing(0).next().unwrap();
+/// assert_eq!(map.graph().stops[target].id, "dock");
+/// # Ok::<(), graaf::Error>(())
+/// ```
 ///
 /// # Errors
-/// Returns a diagnostic on malformed syntax, incompatible data or violated graph rules.
+///
+/// Return an [`Error`] for malformed syntax, incompatible data, unresolved
+/// IDs or a failed graph rule. The document name is `<memory>`.
 pub fn from_str<'s, G: GraphSchema + Deserialize<'s>>(
     source: &'s str,
 ) -> Result<Checked<G>, Error> {
     decode::<G, false, false>(source).map(|(graph, _, _)| graph)
 }
 
-/// Load a typed graph with paths in the Serde representation for host diagnostics.
+/// Read a document and map its serialized field paths to source ranges.
+///
+/// Use [`from_str`] if you only need locations when reading fails.
+/// Each range refers to UTF-8 bytes in the original `source`. Rebuild the
+/// map after an edit. Build paths with [`crate::Segment`] for dynamic keys.
+///
+/// # Examples
+///
+/// This uses the `Map` type from [`from_str`](crate::from_str).
+///
+/// ```
+/// # #[derive(graaf::GraphSchema, serde::Deserialize)]
+/// # struct Map { #[graaf(nodes)] stops: Vec<Stop>, #[graaf(edges)] routes: Vec<Route> }
+/// # #[derive(graaf::Node, serde::Deserialize)]
+/// # struct Stop { #[graaf(id)] id: String, #[graaf(kind)] kind: Place }
+/// # #[derive(graaf::NodeKind, serde::Deserialize)]
+/// # enum Place { Park, Pier }
+/// # #[derive(graaf::Edge, serde::Deserialize)]
+/// # struct Route { #[graaf(from)] from: String, #[graaf(to)] to: String }
+///
+/// let source = "Map { lake: Park dock: Pier lake -> dock }";
+/// let (_, spans) = graaf::from_str_with_spans::<Map>(source)?;
+/// assert_eq!(&source[spans["stops[1].id"].clone()], "dock");
+/// assert_eq!(&source[spans["routes[0].from"].clone()], "lake");
+/// # Ok::<(), graaf::Error>(())
+/// ```
 ///
 /// # Errors
-/// As for [`from_str`].
+///
+/// Return the same errors as [`from_str`].
 pub fn from_str_with_spans<'s, G: GraphSchema + Deserialize<'s>>(
     source: &'s str,
 ) -> Result<(Checked<G>, SourceMap), Error> {
     decode::<G, true, false>(source).map(|(graph, fields, _)| (graph, fields))
 }
 
-/// Read the source boundaries needed to edit one document.
+/// Read a checked graph and keep field ranges and syntax for editing.
+///
+/// The `syntax` feature exposes this function. Use the [`SourceMap`] to
+/// locate values and [`crate::Syntax`] for keys, comments and arrows.
+///
+/// # Examples
+///
+/// This uses the `Map` type from [`from_str`](crate::from_str).
+///
+/// ```
+/// # #[derive(graaf::GraphSchema, serde::Deserialize)]
+/// # struct Map { #[graaf(nodes)] stops: Vec<Stop>, #[graaf(edges)] routes: Vec<Route> }
+/// # #[derive(graaf::Node, serde::Deserialize)]
+/// # struct Stop { #[graaf(id)] id: String, #[graaf(kind)] kind: Place }
+/// # #[derive(graaf::NodeKind, serde::Deserialize)]
+/// # enum Place { Park, Pier }
+/// # #[derive(graaf::Edge, serde::Deserialize)]
+/// # struct Route { #[graaf(from)] from: String, #[graaf(to)] to: String }
+///
+/// let source = "Map { lake: Park dock: Pier lake -> dock }";
+/// let (_, _, syntax) = graaf_format::with_syntax::<Map>(source)?;
+/// assert_eq!(&source[syntax.arrows[0].clone()], "->");
+/// # Ok::<(), graaf::Error>(())
+/// ```
 ///
 /// # Errors
-/// Returns the same diagnostics as [`from_str_with_spans`].
+///
+/// Return the same errors as [`from_str_with_spans`].
 #[cfg(feature = "syntax")]
 pub fn with_syntax<'s, G: GraphSchema + Deserialize<'s>>(
     source: &'s str,

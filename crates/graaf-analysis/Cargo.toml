@@ -15,8 +15,14 @@ graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
 serde = { version = "1", features = ["derive"], optional = true }
 thiserror = "2"
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 
 [features]
 proofs = ["dep:graaf-contracts", "dep:serde"]
+
+[dev-dependencies]
+graaf = { path = "../..", package = "graaf-lang" }

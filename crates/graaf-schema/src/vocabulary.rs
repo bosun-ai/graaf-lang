@@ -3,15 +3,21 @@ use serde::Serialize;
 /// A variant in the language and its Serde field on the wire.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Kind {
+    /// Name that follows the colon in a node declaration.
     pub name: &'static str,
+    /// Serde tag used to encode the variant.
     pub field: &'static str,
+    /// Whether this variant takes no payload.
     pub unit: bool,
+    /// Shape of the data after the name.
     pub payload: crate::Payload,
+    /// Help text taken from the Rust variant’s documentation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<&'static str>,
+    /// Alternative tags accepted by Serde when reading this variant.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub aliases: &'static [&'static str],
-    /// This label controls routing but is not a result a node can require.
+    /// Compatibility flag. A derived node kind always sets this to `false`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub route_only: bool,
 }

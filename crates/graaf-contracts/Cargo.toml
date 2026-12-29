@@ -14,5 +14,8 @@ proofs = []
 [dependencies]
 graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true

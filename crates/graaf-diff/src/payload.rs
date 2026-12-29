@@ -15,6 +15,7 @@ pub(crate) struct Payload {
 }
 
 impl Payload {
+    /// Serialize one revision, checking its graph references and mapping them to comparison keys.
     pub fn read<G: GraphSchema + Serialize>(
         side: &str,
         graph: &G,
@@ -90,6 +91,7 @@ impl Payload {
         })
     }
 
+    /// Consume graph fields on both sides and append differences in field name order.
     pub fn compare_fields(&mut self, next: &mut Self, changes: &mut Vec<Change>) {
         let fields: BTreeSet<_> = self
             .fields

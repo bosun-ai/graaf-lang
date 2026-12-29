@@ -10,15 +10,19 @@ use std::ops::Range;
 /// A checked candidate. A rewrite needs explicit review because formatting may change.
 #[derive(Debug)]
 pub enum Preview<G> {
+    /// The requested data fits a checked edit that retains the original comments.
     Patch(Document<G>),
+    /// A full format and reparse was needed. Review the text before saving it.
     Rewrite(Document<G>),
 }
 
 impl<G: GraphSchema> Preview<G> {
+    /// Return `true` if applying this preview can replace layout and drop comments.
     #[must_use]
     pub const fn is_rewrite(&self) -> bool {
         matches!(self, Self::Rewrite(_))
     }
+    /// Borrow the candidate text for display or comparison with the original.
     pub fn source(&self) -> &str {
         match self {
             Self::Patch(doc) | Self::Rewrite(doc) => doc.source(),
@@ -38,11 +42,36 @@ where
             .map(|r| &self.source()[r.clone()])
     }
 
-    /// Reconcile an external typed graph with this source. Accept a patch only
-    /// after comparing every serialized field of the checked result.
+    /// Try to express a replacement graph as edits to this document.
+    ///
+    /// A [`Preview::Patch`] preserves the comments and reproduces the requested
+    /// data. When that fails, inspect the [`Preview::Rewrite`] before saving.
+    /// Both variants contain a checked revision. The original is unchanged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf_edit::{Document, EditError, Preview};
+    /// use graaf::GraphSchema;
+    /// use serde::{Serialize, de::DeserializeOwned};
+    ///
+    /// fn patch<G>(doc: &Document<G>, target: &G) -> Result<Option<Document<G>>, EditError>
+    /// where
+    ///     G: GraphSchema + Serialize + DeserializeOwned,
+    ///     G::Node: Serialize,
+    ///     G::Edge: Serialize,
+    /// {
+    ///     match doc.preview(target)? {
+    ///         Preview::Patch(next) => Ok(Some(next)),
+    ///         Preview::Rewrite(_) => Ok(None), // Ask the author to review the rewrite.
+    ///     }
+    /// }
+    /// ```
     ///
     /// # Errors
-    /// Returns an error when the requested graph cannot be printed and checked.
+    ///
+    /// Return an error if serialization fails or the candidate cannot be
+    /// read back as the requested graph.
     pub fn preview(&self, target: &G) -> Result<Preview<G>, EditError> {
         let before = self.data("$", self.checked().graph())?;
         let after = self.data("$", target)?;

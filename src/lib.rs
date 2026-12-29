@@ -1,5 +1,8 @@
-#![doc = include_str!("../README.md")]
+#![doc = include_str!("guide.md")]
 #![doc = include_str!("schema_errors.md")]
+#![cfg_attr(doctest, doc = include_str!("../README.md"))]
+
+/// Compare checked revisions and their policy results with [`diff::compare`].
 #[cfg(feature = "diff")]
 pub use graaf_diff as diff;
 

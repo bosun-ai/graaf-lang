@@ -1,5 +1,8 @@
 # Schema mistakes caught during compilation
 
+<details>
+<summary>Show examples of invalid derives and why they fail</summary>
+
 Reachability needs a declared entry field.
 
 ```compile_fail
@@ -182,3 +185,5 @@ struct TwoTypes {
     #[graaf(default)] ceiling: Option<u16>,
 }
 ```
+
+</details>

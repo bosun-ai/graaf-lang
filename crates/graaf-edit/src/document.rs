@@ -11,14 +11,20 @@ use std::{
     sync::Arc,
 };
 
-/// An edge position belongs to exactly one parsed revision, even for equal parallel links.
+/// One edge in one parsed revision, including an individual parallel edge.
+///
+/// Select it with [`Document::edge`]. A handle from a different parse or a
+/// previous edit is stale, even if the two documents have identical text.
 #[derive(Debug, Clone)]
 pub struct Occurrence {
     revision: Arc<()>,
     pub(crate) index: usize,
 }
 
-/// An immutable checked revision. Edits produce a new document.
+/// Source text, a checked graph and its locations for one immutable revision.
+///
+/// Read with [`Self::parse`]. Use [`Self::edit`] to change individual fields
+/// or connections, or [`Self::preview`] to reconcile a complete graph.
 #[derive(Debug)]
 pub struct Document<G> {
     pub(crate) file: PathBuf,
@@ -30,10 +36,53 @@ pub struct Document<G> {
 }
 
 impl<G: GraphSchema> Document<G> {
-    /// Keep a source buffer and its checked, owned graph together.
+    /// Read a document into an editable revision.
+    ///
+    /// `path` labels diagnostics. The text comes from `source` and the decoded
+    /// graph must own its data. A successful edit returns a new document.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::{Edge, GraphSchema, Node, NodeKind};
+    /// use graaf_edit::Document;
+    /// use serde::{Deserialize, Serialize};
+    ///
+    /// #[derive(GraphSchema, Deserialize, Serialize)]
+    /// struct Map {
+    ///     #[graaf(nodes)] stops: Vec<Stop>,
+    ///     #[graaf(edges)] routes: Vec<Route>,
+    /// }
+    /// #[derive(Node, Deserialize, Serialize)]
+    /// struct Stop {
+    ///     #[graaf(id)] id: String,
+    ///     #[graaf(kind)] kind: Place,
+    /// }
+    /// #[derive(NodeKind, Deserialize, Serialize)]
+    /// enum Place { Park, Pier }
+    /// #[derive(Edge, Deserialize, Serialize)]
+    /// struct Route {
+    ///     #[graaf(from)] from: String,
+    ///     #[graaf(to)] to: String,
+    /// }
+    ///
+    /// let source = "Map { lake: Park dock: Pier lake -> dock } // keep";
+    /// let doc = Document::<Map>::parse("city.graaf", source)?;
+    /// let mut edit = doc.edit();
+    /// edit.rename("dock", "pier")?;
+    /// let next = edit.apply()?;
+    ///
+    /// assert_eq!(doc.source(), source);
+    /// assert_eq!(next.source(), "Map { lake: Park pier: Pier lake -> pier } // keep");
+    /// let range = next.locations()["routes[0].to"].clone();
+    /// assert_eq!(&next.source()[range], "pier");
+    /// # Ok::<(), graaf_edit::EditError>(())
+    /// ```
     ///
     /// # Errors
-    /// Invalid syntax, incompatible payloads and rule violations include the document path.
+    ///
+    /// Return [`EditError`] with the document path for malformed syntax,
+    /// incompatible data or a failed graph rule.
     pub fn parse(path: impl AsRef<Path>, source: impl Into<String>) -> Result<Self, EditError>
     where
         G: DeserializeOwned,
@@ -57,12 +106,15 @@ impl<G: GraphSchema> Document<G> {
         })
     }
 
+    /// Borrow the exact text of this revision, including comments and line endings.
     pub fn source(&self) -> &str {
         &self.source
     }
+    /// Borrow the graph checked against this revision’s text.
     pub fn checked(&self) -> &Checked<G> {
         &self.checked
     }
+    /// Map serialized paths to UTF-8 byte ranges in [`Self::source`].
     pub fn locations(&self) -> &SourceMap {
         &self.fields
     }
@@ -78,10 +130,15 @@ impl<G: GraphSchema> Document<G> {
         (self.source, self.checked, self.fields)
     }
 
-    /// Select a connection by its original position.
+    /// Select the edge at a zero-based position in declaration order.
+    ///
+    /// Use this handle to [disconnect](Edit::disconnect), replace or split
+    /// one edge. For `a -> b -> c`, positions `0` and `1` select different
+    /// arrows if these are the first edges in the document.
     ///
     /// # Errors
-    /// Fails for a missing connection.
+    ///
+    /// Return [`EditError::Conflict`] if the position is outside this revision.
     pub fn edge(&self, index: usize) -> Result<Occurrence, EditError> {
         if index >= self.checked.graph().edges().len() {
             return Err(self.conflict(
@@ -95,6 +152,10 @@ impl<G: GraphSchema> Document<G> {
         })
     }
 
+    /// Start a group of changes against this revision.
+    ///
+    /// All paths and selections refer to this document. Call [`Edit::apply`]
+    /// to check the changes together and obtain a new document.
     pub fn edit(&self) -> Edit<'_, G> {
         Edit::new(self)
     }

@@ -4,10 +4,18 @@ use graaf_schema::Violation;
 use serde::de::{Expected, Unexpected};
 use std::{collections::HashMap, fmt, ops::Range, path::Path};
 
-/// Source locations for diagnostics emitted by the host after parsing.
+/// Serialized field paths mapped to half-open UTF-8 byte ranges.
+///
+/// A key like `routes[0].to` refers to the first edge's target. A field
+/// may span several tokens. Keep the original text to slice these ranges.
 pub type SourceMap = HashMap<String, Range<usize>>;
 
-/// A source document, field, byte range and explanation of a failed operation.
+/// A failure to read, check or write a Graaf document.
+///
+/// Display the error to show the document name, field path and explanation.
+/// For an editor, highlight [`Self::span`] in the original input. Use
+/// [`Self::conflict`] for the first occurrence of a duplicate and
+/// [`Self::route`] for the arrows that led to a failed requirement.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub struct Error {
@@ -59,7 +67,10 @@ impl Error {
         self
     }
 
-    /// Attach the name of a document read by a host application.
+    /// Set the document name on an error from a host-owned buffer.
+    ///
+    /// An empty path keeps the previous name. This changes neither the
+    /// serialized field path nor the source range.
     #[must_use]
     pub fn in_document(mut self, path: &Path) -> Self {
         if !path.as_os_str().is_empty() {

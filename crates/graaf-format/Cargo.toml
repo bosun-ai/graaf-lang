@@ -8,6 +8,9 @@ repository.workspace = true
 license.workspace = true
 readme.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 
@@ -21,3 +24,6 @@ serde = "1"
 serde_json = "1"
 serde_path_to_error = "0.1"
 thiserror = "2"
+
+[dev-dependencies]
+graaf = { path = "../..", package = "graaf-lang" }

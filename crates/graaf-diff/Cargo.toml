@@ -19,3 +19,6 @@ thiserror = "2"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+graaf = { path = "../..", package = "graaf-lang" }

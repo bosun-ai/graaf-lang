@@ -1,4 +1,20 @@
-//! Parser comparison only. No Graaf library depends on this crate.
+//! Compare the Graaf parser and a Pest grammar on identical inputs.
+//!
+//! Use [`Reader::parse`] to time parsing alone or [`Reader::checked`] to
+//! include typed decoding and graph checks. This crate is for measurements.
+//! Use `graaf::from_str` in applications.
+//!
+//! ```
+//! use graaf_benchmarks::{Reader, workloads};
+//!
+//! let cases = workloads();
+//! for reader in Reader::ALL {
+//!     for (name, source) in &cases {
+//!         println!("{} {name} ({} bytes)", reader.name(), source.len());
+//!     }
+//! }
+//! ```
+
 // Compile the format's private document machinery directly. Benchmarks can
 // measure that boundary without adding it to Graaf's public interface.
 #[expect(dead_code, reason = "The comparison only reads block strings")]
