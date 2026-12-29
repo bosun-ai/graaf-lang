@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from contract import GENERATED, Types, camel
+from contract import GENERATED, Types, camel, edit_name
 from records import schema
 
 
@@ -131,7 +131,7 @@ def methods(api):
     for op in api.edits:
         params, data = [], []
         for key, node in op.args:
-            name = {"from": "old", "to": "replacement", "index": "occurrence"}.get(key, key)
+            name = edit_name(key, "typescript")
             kind = types.render(node)
             if kind in api.families:
                 kind += "For<S>"
@@ -151,10 +151,7 @@ def exports(api):
     yield f"// {GENERATED}"
     yield 'export { Analysis, Edit, Requirements, schemas, expected, format as toString } from "./api.js";'
     yield "export type {"
-    private = {"Requirements", "Path", "Diagnostic", "DeclaredMap", "Schema", "EdgeVariant", "Declaration", "Segment",
-               "Preview", "Requirement", "RequirementParts", "Reachability", "Token",
-               "Comparison", "Change", "Rename", "Policy", "Status"}
-    names = [name for name in api.types if name not in private and not name.startswith(("Located", "Edit", "StructuralEdit"))]
+    names = [name for name in api.exported if name != "Path"]
     for name in sorted([*names, "Json", "Options", *(f"{name}For" for name in api.families if name in names)]):
         yield f"    {name},"
     yield '} from "./api.js";'

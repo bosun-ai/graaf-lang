@@ -4,7 +4,7 @@ import json
 import subprocess
 import sys
 
-from contract import GENERATED, Types, alternatives, fields, summary, variant_name
+from contract import GENERATED, Types, alternatives, edit_name, fields, summary, variant_name
 from records import schema
 
 
@@ -108,7 +108,7 @@ def methods(api):
     for op in api.edits:
         params, data = ["self"], []
         for key, node in op.args:
-            name = {"from": "old", "to": "new", "index": "occurrence"}.get(key, key)
+            name = edit_name(key, "python")
             kind = types.render(node)
             if kind in api.families:
                 kind = types.union(list(api.families[kind].values()))
@@ -181,14 +181,9 @@ def generate(api):
             yield "\n"
     yield from methods(api)
 
-    private = {"Requirements", "Diagnostic", "DeclaredMap", "Schema", "EdgeVariant", "Declaration", "Segment",
-               "Preview", "Requirement", "RequirementParts", "Reachability", "Token",
-               "Comparison", "Change", "Rename", "Policy", "Status"}
     exports = ["Json", "Analysis", "Document", "Edit", "SourceMap", "schemas", "expected",
                "from_str", "from_str_at", "from_file", "from_str_with_spans"]
-    for name, node in api.types.items():
-        if name in private or name.startswith(("Located", "Edit", "StructuralEdit")):
-            continue
+    for name, node in api.exported.items():
         exports.append(name)
         if "oneOf" in node or "anyOf" in node:
             exports.extend(variant_name(name, record) for record in alternatives(node) if "properties" in record)

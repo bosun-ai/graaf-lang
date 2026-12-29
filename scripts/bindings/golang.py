@@ -1,7 +1,7 @@
 """Go engine methods and records. JSON payloads keep their original bytes."""
 
 import subprocess
-from contract import Types, alternatives, camel, fields, nullable, pascal, rename_refs, summary
+from contract import Types, alternatives, camel, edit_name, fields, nullable, pascal, rename_refs, summary
 
 
 def exported(name):
@@ -182,7 +182,7 @@ class Go(Types):
     def edit(self, op):
         params, data = [], []
         for key, node in op.args:
-            name = {"from": "old", "to": "replacement", "index": "occurrence"}.get(key, key)
+            name = edit_name(key, "go")
             kind = "Occurrence" if key == "index" else self.render(node)
             params.append(f"{name} {kind}")
             value = "occurrence.index" if key == "index" else name

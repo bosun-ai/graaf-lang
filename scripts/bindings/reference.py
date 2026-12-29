@@ -1,6 +1,6 @@
 """Show each portable Rust call under its actual owner in the package."""
 
-from contract import camel, pascal, summary
+from contract import camel, edit_name, pascal, summary
 
 # These operations use existing checked data or local I/O. All remaining
 # callable methods come from Rust's operation list and Edit enum.
@@ -96,13 +96,13 @@ def inventory(api):
     return methods
 
 
-def arguments(api, rust, op):
+def arguments(api, language, rust, op):
     if rust in ARGS:
         return ARGS[rust]
     if not op:
         return api.rust[rust]["params"]
     if op.owner == "Edit":
-        return [{"from": "old", "to": "new", "index": "occurrence"}.get(k, k) for k, _ in op.args]
+        return [edit_name(k, language) for k, _ in op.args]
     return [k for k, _ in op.required if k != "graph" or op.owner in ("graaf", "Checked") and op.method in ("to_string", "new")]
 
 
@@ -138,9 +138,7 @@ def receiver(language, owner, method):
 def call(api, language, rust, op):
     owner, method = rust.rsplit("::", 1)
     target, member = receiver(language, owner, method)
-    args = list(arguments(api, rust, op))
-    if language != "python" and rust == "Edit::rename":
-        args[1] = "replacement"
+    args = list(arguments(api, language, rust, op))
     optional = [k for k, _ in op.optional if k != "selection"] if op else []
     entry = (owner == "graaf" and method != "schema_for" or owner in ("graaf_format", "graaf_schema")
              or rust in ("Checked::new", "Document::parse"))

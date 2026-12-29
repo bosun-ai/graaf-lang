@@ -14,6 +14,12 @@ NAMES = {
 }
 
 
+def edit_name(key, language):
+    """Match the Rust arguments while keeping arrow handles distinct from raw positions."""
+    return {"from": "old", "to": "new" if language == "python" else "replacement",
+            "index": "occurrence"}.get(key, key)
+
+
 def pascal(name):
     return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
 
@@ -213,6 +219,15 @@ class Contract:
                         yield [key, *path]
 
         return [list(keys) for keys in dict.fromkeys(tuple(path) for path in visit(node))]
+
+    @property
+    def exported(self):
+        """Models exported directly by Python and TypeScript, excluding wrappers and request types."""
+        private = {"Requirements", "Diagnostic", "DeclaredMap", "Schema", "EdgeVariant", "Declaration", "Segment",
+                   "Preview", "Requirement", "RequirementParts", "Reachability", "Token",
+                   "Comparison", "Change", "Rename", "Policy", "Status"}
+        return {name: node for name, node in self.types.items()
+                if name not in private and not name.startswith(("Located", "Edit", "StructuralEdit"))}
 
     def methods(self, owner):
         return [op for op in self.operations if op.owner == owner]

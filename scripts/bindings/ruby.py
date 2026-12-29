@@ -1,6 +1,6 @@
 """Ruby module methods and RBS signatures from the same argument lists."""
 
-from contract import GENERATED, Types, alternatives, fields, snake, summary
+from contract import GENERATED, Types, alternatives, edit_name, fields, snake, summary
 
 
 class Ruby(Types):
@@ -33,7 +33,7 @@ def params(api, op, *, editing=False):
             continue
         name, kind = key, types.render(node)
         if editing:
-            name = {"from": "old", "to": "replacement", "index": "occurrence"}.get(key, key)
+            name = edit_name(key, "ruby")
             if key == "index":
                 kind = "Occurrence"
             elif key == "path":
