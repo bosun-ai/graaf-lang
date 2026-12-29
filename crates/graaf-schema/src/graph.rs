@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::hash::Hash;
 
 /// Structural requirements selected by the host type.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct Rules {
     /// Require a directed path from the entry to every node.
@@ -25,6 +26,7 @@ pub struct Rules {
 ///
 /// Use [`schema_for!`](crate::schema_for) to read this value without loading a graph. Field
 /// names follow the serialized form, so they also work in diagnostic paths.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Schema {
     /// Name before the opening brace, such as `Metro` in `Metro { ... }`.
@@ -71,6 +73,10 @@ pub struct Schema {
     /// Graph fields to print after the connections.
     pub footer: &'static [&'static str],
     /// Type-directed syntax for data in ordinary graph fields.
+    #[cfg_attr(
+        feature = "schemars",
+        schemars(with = "std::collections::BTreeMap<String, crate::Declaration>")
+    )]
     pub fields: FieldSet,
 }
 

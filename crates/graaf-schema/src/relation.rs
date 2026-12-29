@@ -2,6 +2,7 @@ use crate::{Kind, Outcomes, Violation};
 use serde::Serialize;
 
 /// What a named connection contributes to a graph.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EdgeRole {
@@ -14,6 +15,7 @@ pub enum EdgeRole {
 }
 
 /// Shape of the value supplied with a node or edge kind.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Payload {
@@ -26,6 +28,7 @@ pub enum Payload {
 }
 
 /// One enum variant. Empty endpoint lists allow any kind on that side.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct EdgeVariant {
     /// Name written on the arrow, for example `declares`.

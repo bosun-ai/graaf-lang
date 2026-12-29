@@ -1,5 +1,7 @@
 """Check the license, version and package boundaries on built archives."""
 
+from email import message_from_string
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
@@ -13,12 +15,39 @@ VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package
 LICENSE = (ROOT / "LICENSE").read_text().strip()
 
 
+def readme(language: str, content: str) -> None:
+    expected = (ROOT / "bindings" / language / "README.md").read_text(encoding="utf-8")
+    assert expected.strip() == content.replace("\r\n", "\n").strip(), f"stale {language} README"
+
+
+def guides(read, prefix: str) -> None:
+    for guide in (ROOT / "docs").glob("*.md"):
+        text = read(f"{prefix}/guides/{guide.name}").decode("utf-8").replace("\r\n", "\n")
+        assert text == guide.read_text(encoding="utf-8"), f"stale {guide.name}"
+
+
 def check(path: Path) -> None:
     if path.suffix == ".whl":
         with zipfile.ZipFile(path) as wheel:
             files = wheel.namelist()
             assert "graaf_lang/py.typed" in files
+            assert "graaf_lang/_api.py" in files
+            guides(wheel.read, "graaf_lang")
+            metadata = wheel.read(f"graaf_lang-{VERSION}.dist-info/METADATA").decode("utf-8")
+            readme("python", message_from_string(metadata).get_payload())
             license_text = wheel.read(f"graaf_lang-{VERSION}.dist-info/licenses/LICENSE")
+    elif path.suffix == ".gem":
+        assert path.name == f"graaf-lang-{VERSION}.gem"
+        with tarfile.open(path) as gem:
+            data = gem.extractfile("data.tar.gz").read()
+        with tarfile.open(fileobj=BytesIO(data), mode="r:gz") as archive:
+            files = archive.getnames()
+            for item in ("lib/graaf/graaf.wasm", "lib/graaf/api.rb", "lib/graaf.rb",
+                         "sig/api.rbs", "sig/graaf.rbs", "README.md"):
+                assert item in files
+            readme("ruby", archive.extractfile("README.md").read().decode("utf-8"))
+            guides(lambda name: archive.extractfile(name.lstrip("/")).read(), "")
+            license_text = archive.extractfile("LICENSE").read()
     else:
         with tarfile.open(path) as archive:
             files = archive.getnames()
@@ -28,7 +57,10 @@ def check(path: Path) -> None:
                 package = json.load(archive.extractfile("package/package.json"))
                 assert package["name"] == "graaf-lang" and package["version"] == VERSION
                 assert "package/dist/native_bg.wasm" in files
-                assert "package/dist/index.d.ts" in files
+                for item in ("index", "api", "runtime"):
+                    assert f"package/dist/{item}.d.ts" in files
+                readme("typescript", archive.extractfile("package/README.md").read().decode("utf-8"))
+                guides(lambda name: archive.extractfile(name).read(), "package/dist")
             elif path.suffix == ".crate":
                 assert root.endswith(f"-{VERSION}")
                 if root == f"graaf-lang-{VERSION}":
@@ -39,7 +71,12 @@ def check(path: Path) -> None:
                 assert not any(name.endswith((".ts", ".go", ".wasm", ".py")) for name in files)
             else:
                 assert root == f"graaf_lang-{VERSION}"
-                assert not any("/bindings/go/" in name or "/bindings/typescript/" in name for name in files)
+                readme("python", archive.extractfile(f"{root}/bindings/python/README.md").read().decode("utf-8"))
+                for guide in (ROOT / "docs").glob("*.md"):
+                    actual = archive.extractfile(f"{root}/docs/{guide.name}").read().decode("utf-8")
+                    assert actual.replace("\r\n", "\n") == guide.read_text(encoding="utf-8")
+                for other in ("go", "ruby", "typescript"):
+                    assert not any(f"/bindings/{other}/" in name for name in files)
     assert license_text.decode("utf-8").replace("\r\n", "\n").strip() == LICENSE
     assert not any("/node_modules/" in name or "/__pycache__/" in name for name in files)
     print(f"Checked {path} ({len(files)} entries)")

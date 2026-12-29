@@ -11,6 +11,7 @@ use serde::Serialize;
 ///
 /// Print with `Display` for a summary or use Serde to export the report.
 #[must_use]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Comparison<'a> {
     changes: Vec<Change>,

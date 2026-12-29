@@ -1,0 +1,11 @@
+module Graaf
+  class Error < StandardError
+    attr_reader document: String
+    attr_reader path: String
+    attr_reader span: span?
+    attr_reader route: Array[span]
+    attr_reader conflict: conflict?
+  end
+
+  def self.load_file: (String path, ?schema: schema_name) -> (graph | dag | multigraph)
+end

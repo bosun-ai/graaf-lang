@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { cpSync } from "node:fs";
 import { join } from "node:path";
 
 function cargo(...args) {
@@ -12,3 +13,4 @@ execFileSync("wasm-bindgen", [
     join(target_directory, target, "release", "graaf_packages.wasm"),
     "--target", "web", "--out-name", "native", "--out-dir", "dist",
 ], {stdio:"inherit"});
+cpSync("../../docs", "dist/guides", {recursive: true});

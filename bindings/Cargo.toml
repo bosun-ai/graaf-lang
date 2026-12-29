@@ -1,6 +1,6 @@
 [package]
 name = "graaf-packages"
-description = "Opt-in Python, TypeScript and Go packages for Graaf"
+description = "Opt-in Python, TypeScript, Go and Ruby packages for Graaf"
 edition.workspace = true
 version.workspace = true
 publish = false
@@ -12,6 +12,7 @@ readme.workspace = true
 graaf = { package = "graaf-lang", version = "0.1.0", path = "..", optional = true }
 graaf-bindings = { version = "0.1.0", path = "../crates/graaf-bindings", optional = true }
 pyo3 = { version = "0.30.1", features = ["abi3-py310"], optional = true }
+schemars = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 thiserror = { version = "2", optional = true }
@@ -25,15 +26,20 @@ crate-type = ["rlib", "cdylib"]
 
 [features]
 default = []
-catalog = ["dep:graaf", "dep:graaf-bindings", "dep:serde", "dep:serde_json"]
+catalog = ["dep:graaf", "dep:graaf-bindings", "graaf-bindings/schema", "dep:schemars", "dep:serde", "dep:serde_json"]
 python = ["catalog", "dep:pyo3"]
 typescript = ["catalog", "dep:wasm-bindgen"]
-go = ["catalog", "dep:thiserror"]
+go = ["wasi"]
+ruby = ["wasi"]
+wasi = ["catalog", "dep:thiserror"]
+generate = ["catalog", "graaf-bindings/generate"]
 
 [[bin]]
-name = "graaf-go"
-path = "src/go.rs"
-required-features = ["go"]
+name = "graaf-wasi"
+path = "src/wasi.rs"
+required-features = ["wasi"]
 
-[dev-dependencies]
-schemars = "1"
+[[bin]]
+name = "graaf-api"
+path = "src/api.rs"
+required-features = ["generate"]

@@ -1,13 +1,16 @@
 use serde::Serialize;
 use std::{error::Error, ops::Range};
 
+/// The first occurrence of a duplicate, with its path and byte range when known.
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize)]
 struct Conflict {
     path: Box<str>,
     span: Option<[usize; 2]>,
 }
 
-/// Only diagnostics leave the host. A source location is a pair of UTF-8 byte offsets.
+/// A graph error with a document, field path and any known UTF-8 byte ranges.
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, thiserror::Error)]
 #[error("{document}: {path}: {message}")]
 pub(crate) struct Diagnostic {
@@ -23,6 +26,30 @@ pub(crate) struct Diagnostic {
 }
 
 impl Diagnostic {
+    pub fn edit(error: graaf::EditError) -> Self {
+        match error {
+            graaf::EditError::Graph(error) => {
+                let file = error.document().to_string_lossy().into_owned();
+                Self::syntax(&file, error)
+            }
+            graaf::EditError::Conflict {
+                document,
+                path,
+                reason,
+            } => Self::new(&document.to_string_lossy(), &path, reason),
+            graaf::EditError::Data {
+                document,
+                path,
+                source,
+            } => Self::caused_by(&document.to_string_lossy(), &path, source),
+        }
+    }
+
+    pub fn comparison(file: &str, error: graaf::diff::Error) -> Self {
+        let path = error.path().to_owned();
+        Self::caused_by(file, &path, error)
+    }
+
     /// Describe a failure at the given field or the document root.
     pub fn new(document: &str, path: &str, message: impl Into<Box<str>>) -> Self {
         Self {
@@ -68,6 +95,7 @@ impl Diagnostic {
     /// Preserve the field, byte ranges and counterexample from a document error.
     pub fn syntax(document: &str, error: graaf::Error) -> Self {
         let span = |range: Range<usize>| [range.start, range.end];
+        let error = error.in_document(document.as_ref());
         let description = error.to_string();
         let prefix = format!("{document}: {}: ", error.path());
         let message = description.strip_prefix(&prefix).unwrap_or(&description);

@@ -39,3 +39,22 @@ format(net);
 format(net, {schema: "Dag"});
 // @ts-expect-error A route graph cannot be printed as a structural graph.
 format(graph, {schema: "Multigraph"});
+
+import * as graaf from "graaf-lang";
+const located = graaf.parseWithSpans(formatted, options);
+const span: graaf.Span = located.locations["nodes[0].id"];
+const proof = graaf.prove(graph, {kind: "reachable", from: "a", to: "a"}, options);
+if (proof.status === "proven" && proof.evidence.kind === "path") {
+    proof.evidence.path.nodes.map(node => node.toUpperCase());
+}
+if (proof.status === "counterexample") proof.trace.path.edges.map(index => index + 1);
+const result = graaf.compare(graph, graph, {claims: [{kind: "acyclic"}]});
+for (const change of result.changes) {
+    if (change.change === "edge" && change.operation === "added") change.index.toFixed();
+}
+// @ts-expect-error Arrival claims always identify the required result.
+graaf.prove(graph, {kind: "arrival", at: "a"}, options);
+// @ts-expect-error An edge occurrence is a zero-based position.
+graaf.edit(formatted, [{op: "disconnect", index: "a"}], options);
+// @ts-expect-error A structural edit cannot introduce an outcome.
+graaf.edit(formatted, [{op: "connect", edge: {from: "a", to: "b", on: "fail"}}], {schema: "Multigraph"});

@@ -1,7 +1,9 @@
 use serde::Serialize;
 
 /// A variant in the language and its Serde field on the wire.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Serialize)]
+#[cfg_attr(feature = "schemars", schemars(rename = "Variant"))]
 pub struct Kind {
     /// Name that follows the colon in a node declaration.
     pub name: &'static str,

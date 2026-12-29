@@ -17,7 +17,7 @@ Graaf uses the Rust type that already owns a document's data. Add the graph attr
 | `graaf-derive` | Procedural macros that read field roles and Serde names. |
 | `graaf-schemars` | JSON Schema export with the graph contract. This is a separate dependency. |
 
-The [binding guide](bindings.md) explains the optional `graaf-bindings` host registry and the three features in the unpublished `graaf-packages` crate. [Benchmarks](benchmarks.md) live in the independent `graaf-benchmarks` package.
+The [binding guide](bindings.md) explains the optional `graaf-bindings` host registry and the four language features in the unpublished `graaf-packages` crate. [Benchmarks](benchmarks.md) live in the independent `graaf-benchmarks` package.
 
 Use the [metro example](../examples/metro.rs) as a small standalone consumer. The [pipeline example](../tests/pipeline.rs) covers typed inputs and a flattened enum. The [relations tests](../tests/relations.rs) show a custom edge rule and the petgraph adapter.
 

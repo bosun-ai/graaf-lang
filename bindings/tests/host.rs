@@ -118,3 +118,34 @@ fn the_rust_map_value_drives_field_syntax_and_completion() {
             .contains("burst: Frames = 5")
     );
 }
+
+#[test]
+fn the_registered_host_decides_arrow_constraints_and_field_names_for_editors() {
+    let arrow = |from| {
+        call(
+            &json!({"op":"check_endpoints","schema":"Codebase","args":{"kind":"declares","source_kind":from,"target_kind":"Symbol"}}),
+        )
+    };
+    assert_eq!(arrow("File")["ok"]["name"], "declares");
+    assert_eq!(arrow("Symbol")["error"]["path"], "relation");
+    let field =
+        call(&json!({"op":"resolve_field","schema":"Calibration","args":{"field":"limits"}}));
+    assert_eq!(field["ok"]["declaration"]["required"], "enforced");
+    let reserved = |key| {
+        call(
+            &json!({"op":"is_reserved","schema":"Calibration","args":{"field":"limits","key":key}}),
+        )
+    };
+    assert_eq!(reserved("unit")["ok"], true);
+    assert_eq!(reserved("label")["ok"], false);
+    let source = include_str!("../../examples/fields/calibration.graaf");
+    let token = |token: &str| {
+        call(
+            &json!({"op":"syntax_at","schema":"Calibration","source":source,"args":{"index":source.find(token).unwrap()}}),
+        )
+    };
+    assert_eq!(token("Frames")["ok"]["declaration"]["type"], "unit");
+    let [start, end]: [usize; 2] =
+        serde_json::from_value(token("{\n        width")["ok"]["group_key"].clone()).unwrap();
+    assert_eq!(&source[start..end], "limits");
+}

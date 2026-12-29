@@ -6,6 +6,9 @@ use serde_json::json;
 /// Register one or more graph types by their schema names.
 ///
 /// Each type must implement `GraphSchema`, `Serialize` and `DeserializeOwned`.
+/// Its nodes and edges need `Serialize` and `DeserializeOwned` for individual
+/// edits. With the `schema` feature, use `graphs![described; Map, Metro]`
+/// to offer JSON Schema for types that also derive `schemars::JsonSchema`.
 /// The registry can be a constant shared by several language bindings.
 ///
 /// # Examples
@@ -42,6 +45,9 @@ use serde_json::json;
 /// ```
 #[macro_export]
 macro_rules! graphs {
+    (described; $($graph:ty),+ $(,)?) => {
+        $crate::Registry::new([$($crate::GraphType::described::<$graph>()),+])
+    };
     ($($graph:ty),+ $(,)?) => {
         $crate::Registry::new([$($crate::GraphType::of::<$graph>()),+])
     };
@@ -50,6 +56,8 @@ macro_rules! graphs {
 /// A host-supplied decoder, selected by its Graaf schema name.
 pub struct GraphType {
     name: &'static str,
+    #[cfg(feature = "generate")]
+    describe: Option<fn(&mut schemars::SchemaGenerator) -> serde_json::Value>,
     run: fn(Request<'_>) -> Result<String, Diagnostic>,
 }
 
@@ -59,10 +67,37 @@ impl GraphType {
     /// The type must own its decoded values. Use [`crate::graphs!`] to
     /// register several types together.
     #[must_use]
-    pub const fn of<G: GraphSchema + Serialize + DeserializeOwned>() -> Self {
+    pub const fn of<G>() -> Self
+    where
+        G: GraphSchema + Serialize + DeserializeOwned,
+        G::Node: Serialize + DeserializeOwned,
+        G::Edge: Serialize + DeserializeOwned,
+    {
         Self {
             name: G::SCHEMA.name,
-            run: |request| request.execute::<G>(),
+            run: |request| request.execute::<G>(None),
+            #[cfg(feature = "generate")]
+            describe: None,
+        }
+    }
+
+    /// Register a type that can describe its data as JSON Schema.
+    ///
+    /// The `json_schema` operation returns the Serde shape and `x-graaf`
+    /// rules. The reader still checks references and graph policies.
+    #[cfg(feature = "schema")]
+    #[must_use]
+    pub const fn described<G>() -> Self
+    where
+        G: GraphSchema + Serialize + DeserializeOwned + schemars::JsonSchema,
+        G::Node: Serialize + DeserializeOwned + schemars::JsonSchema,
+        G::Edge: Serialize + DeserializeOwned + schemars::JsonSchema,
+    {
+        Self {
+            name: G::SCHEMA.name,
+            run: |request| request.execute::<G>(Some(|| graaf_schemars::schema_for::<G>().into())),
+            #[cfg(feature = "generate")]
+            describe: Some(crate::api::describe::<G>),
         }
     }
 }
@@ -80,11 +115,40 @@ impl<const N: usize> Registry<N> {
         Self(types)
     }
 
+    /// Describe the functions, arguments, results and diagnostics of this registry.
+    ///
+    /// Package generators use this contract. Each schema registered with
+    /// [`GraphType::described`] contributes its concrete graph, node and edge
+    /// types. A type registered with [`GraphType::of`] has no generated interface.
+    #[cfg(feature = "generate")]
+    #[must_use]
+    pub fn contract(&self) -> serde_json::Value {
+        let mut types = schemars::generate::SchemaSettings::draft2020_12()
+            .for_serialize()
+            .into_generator();
+        let graphs: Vec<_> = self
+            .0
+            .iter()
+            .filter_map(|graph| {
+                let describe = graph.describe?;
+                Some(json!({"name": graph.name, "operations": describe(&mut types)}))
+            })
+            .collect();
+        let diagnostic = types.subschema_for::<Diagnostic>();
+        json!({
+            "graphs": graphs,
+            "diagnostic": diagnostic,
+            "$defs": types.take_definitions(true),
+        })
+    }
+
     /// Handle one JSON request and return `{"ok": ...}` or `{"error": ...}`.
     ///
     /// Use `schemas` to list names. For a particular `schema`, use `schema`
     /// to inspect it, `parse` or `expected` with a `source` string, or `format`
-    /// with a `graph` value. Supplying `document` names the input for diagnostics.
+    /// with a `graph` value. Pass additional named arguments in `args`,
+    /// for example `{"op":"successors","schema":"Map","graph":...,"args":{"node":"lake"}}`.
+    /// Supplying `document` names the input for diagnostics.
     /// No operation opens a file.
     ///
     /// # Examples
@@ -110,8 +174,12 @@ impl<const N: usize> Registry<N> {
 
     fn dispatch(&self, input: &str) -> Result<String, Diagnostic> {
         let request = Request::read(input)?;
-        if request.op == "schemas" {
-            return Ok(json!({"ok": self.0.each_ref().map(|g| g.name).as_slice()}).to_string());
+        if request.op == crate::api::CATALOG {
+            request.finish()?;
+            return Request::reply(
+                request.document(),
+                &self.0.each_ref().map(|g| g.name).as_slice(),
+            );
         }
         let mut matches = self
             .0

@@ -22,4 +22,6 @@ State which edges and which starting vertices are included, how retries change f
 
 Use the [benchmark guide](docs/benchmarks.md) to compare the same workloads on the same machine. Record the input size and distinguish elapsed time, total allocation, peak heap and retained bytes. Check the [installed runtime packages](docs/bindings.md) when a shared schema or diagnostic changes. Run [local package checks](docs/releases.md#check-without-publishing) without publishing.
 
+Change the [Rust operation list](crates/graaf-bindings/src/api.rs) or the relevant Rust data type first. [Regenerate the language packages](docs/bindings.md#regenerate-the-packages) with `python3 scripts/bindings/generate.py`. Commit the generated files. For an example change, edit the runnable file in the language's directory and regenerate its README.
+
 See [compatibility](docs/compatibility.md) and [security reporting](SECURITY.md).

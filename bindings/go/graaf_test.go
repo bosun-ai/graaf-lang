@@ -204,13 +204,16 @@ func TestStructuralGraphsAndConjunctions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var expected graaf.Graph
+	var expected graaf.Multigraph
 	// Kind.Data preserves raw bytes. Compare the same compact encoding.
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, read("network.json")); err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(compact.Bytes(), &expected); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Format(ctx, expected, shape); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(network, expected) {
@@ -237,5 +240,184 @@ func TestStructuralGraphsAndConjunctions(t *testing.T) {
 	var failure *graaf.Error
 	if !errors.As(err, &failure) || failure.Conflict == nil || failure.Conflict.Path != "edges[0].to" || *failure.Conflict.Span == *failure.Span {
 		t.Fatal(err)
+	}
+}
+
+func TestQueriesKeepOriginalNodeIDsArrowPositionsAndEvidence(t *testing.T) {
+	e, ctx := engineFor(t), t.Context()
+	text := "// 🚀\r\n" + string(fixture(t, "graaf"))
+	doc, err := e.ParseWithSpans(ctx, text, options)
+	if err != nil || !doc.HasComments {
+		t.Fatal(err, doc)
+	}
+	g, err := e.Check(ctx, doc.Graph, options)
+	if err != nil || !reflect.DeepEqual(g, doc.Graph) {
+		t.Fatal(err, g)
+	}
+	if shape, err := e.JSONSchema(ctx, "Dag"); err != nil || shape["x-graaf"] == nil {
+		t.Fatal(err, shape)
+	}
+	if ports, err := e.SuggestEdges(ctx, nil, nil, options); err != nil || ports[1].Name != "fail" {
+		t.Fatal(err, ports)
+	}
+	if size, err := e.IndexBytes(ctx, g, options); err != nil || size == 0 {
+		t.Fatal(err, size)
+	}
+	if node, err := e.NodeAt(ctx, g, 1, options); err != nil || node == nil || *node != "publish" {
+		t.Fatal(err, node)
+	}
+	if pos, err := e.NodeIndex(ctx, g, "publish", options); err != nil || pos != 1 {
+		t.Fatal(err, pos)
+	}
+	if values, err := e.Outcomes(ctx, g, options); err != nil || values[1][0] != "fail" {
+		t.Fatal(err, values)
+	}
+	if ids, err := e.ReachableFrom(ctx, g, "review", options); err != nil || strings.Join(ids, ",") != "review,publish,explain" {
+		t.Fatal(err, ids)
+	}
+	if next, err := e.Successors(ctx, g, "review", options); err != nil || next[1] != (graaf.Neighbor{Node: "explain", Edge: 1}) {
+		t.Fatal(err, next)
+	}
+	if prev, err := e.Predecessors(ctx, g, "publish", options); err != nil || prev[0].Node != "review" {
+		t.Fatal(err, prev)
+	}
+	path, err := e.ShortestPath(ctx, g, "review", "publish", options)
+	if err != nil || path == nil || path.Edges[0] != 0 {
+		t.Fatal(err, path)
+	}
+	paths, err := e.SimplePaths(ctx, g, "review", "publish", 1, 1, options)
+	if err != nil || !reflect.DeepEqual(paths, []graaf.Path{*path}) {
+		t.Fatal(err, paths)
+	}
+	selection := options
+	selection.Selection = []int{}
+	if p, err := e.ShortestPath(ctx, g, "review", "publish", selection); err != nil || p != nil {
+		t.Fatal(err, p)
+	}
+	spans, err := e.EdgeSpans(ctx, text, path.Edges, options)
+	if err != nil || spans[0] != doc.Locations["edges[0]"] || text[spans[0][0]:spans[0][1]] != "review -pass-> publish" {
+		t.Fatal(err, spans)
+	}
+	if yes, err := e.Dominates(ctx, g, "review", "review", "publish", options); err != nil || !yes {
+		t.Fatal(err, yes)
+	}
+	if cycle, err := e.Cycle(ctx, g, options); err != nil || cycle != nil {
+		t.Fatal(err, cycle)
+	}
+	if back, err := e.BackEdges(ctx, g, "review", options); err != nil || len(back) != 0 {
+		t.Fatal(err, back)
+	}
+	if order, err := e.TopologicalOrder(ctx, g, options); err != nil || order.Order[0] != "review" {
+		t.Fatal(err, order)
+	}
+	if groups, err := e.StronglyConnectedComponents(ctx, g, options); err != nil || len(groups) != 3 {
+		t.Fatal(err, groups)
+	}
+	tree, err := e.ReachabilityFrom(ctx, g, "review", options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.VerifyReachability(ctx, g, "review", tree, options); err != nil || !ok {
+		t.Fatal(err, ok)
+	}
+	tree.TreeEdges = []int{1, 1}
+	if ok, err := e.VerifyReachability(ctx, g, "review", tree, options); err != nil || ok {
+		t.Fatal(err, ok)
+	}
+	required, err := e.Requirement(ctx, "review", "pass", options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := graaf.Claim{Kind: "arrival", At: "publish", Requires: required}
+	verdict, err := e.Prove(ctx, g, claim, options)
+	if err != nil || verdict.Status != "proven" || *verdict.Evidence.Trace.Outcomes[0] != "pass" {
+		t.Fatal(err, verdict)
+	}
+	if other, err := e.Prove(ctx, g, claim, selection); err != nil || other.Status != "unsupported" {
+		t.Fatal(err, other)
+	}
+
+	field := []graaf.Part{graaf.Key("nodes"), graaf.Index(1), graaf.Key("label")}
+	if key, err := e.FieldPath(ctx, field, options); err != nil || key != "nodes[1].label" {
+		t.Fatal(err, key)
+	}
+	updated, err := e.Edit(ctx, text, []graaf.Edit{{Op: "set", Path: field, Value: json.RawMessage(`"Ship"`)}}, options)
+	if err != nil || updated != strings.Replace(text, "Publish", "Ship", 1) {
+		t.Fatal(err, updated)
+	}
+	after, err := e.Parse(ctx, updated, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview, err := e.Preview(ctx, text, after, options); err != nil || preview.IsRewrite || preview.Source != updated {
+		t.Fatal(err, preview)
+	}
+	report, err := e.Compare(ctx, g, after, nil, []graaf.Claim{claim}, options)
+	if err != nil || report.Policies[0].After.Status != "proven" {
+		t.Fatal(err, report)
+	}
+	if byID, err := e.CompareBy(ctx, g, after, "/id", options); err != nil || !reflect.DeepEqual(byID.Changes, report.Changes) {
+		t.Fatal(err, byID)
+	}
+}
+
+func TestEditorsCanLocateAndPrintFragments(t *testing.T) {
+	ctx, engine := t.Context(), engineFor(t)
+	source := string(fixture(t, "graaf"))
+	doc, err := engine.ParseWithSpans(ctx, source, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if span := doc.Arrows[0]; source[span[0]:span[1]] != "-pass->" {
+		t.Fatal(span)
+	}
+	at, err := engine.SyntaxAt(ctx, source, doc.Locations["nodes[1].label"][0], options)
+	if err != nil || at.Key == nil || source[at.Key[0]:at.Key[1]] != "label" {
+		t.Fatal(err, at)
+	}
+	if text, err := engine.NodeText(ctx, doc.Graph.Nodes[0], options); err != nil || text != "review: Node" {
+		t.Fatal(err, text)
+	}
+	if text, err := engine.EdgeText(ctx, doc.Graph.Edges[1], options); err != nil || text != "review -fail-> explain" {
+		t.Fatal(err, text)
+	}
+	if text, err := engine.DataText(ctx, json.RawMessage("null"), options); err != nil || text != "null" {
+		t.Fatal(err, text)
+	}
+	if yes, err := engine.IsIdentifier(ctx, "ship-2", options); err != nil || !yes {
+		t.Fatal(err, yes)
+	}
+	if field, err := engine.ResolveField(ctx, "limits", options); err != nil || field != nil {
+		t.Fatal(err, field)
+	}
+	var failure *graaf.Error
+	if _, err := engine.IsReserved(ctx, "bad", "type", options); !errors.As(err, &failure) || failure.Path != "field" {
+		t.Fatal(err)
+	}
+	if ok, err := engine.SupportsDot(ctx, "link", graaf.Options{Schema: "Multigraph"}); err != nil || ok {
+		t.Fatal(err, ok)
+	}
+	if port, err := engine.CheckEndpoints(ctx, "pass", "Node", "Data", options); err != nil || port.Role != "outcome" {
+		t.Fatal(err, port)
+	}
+	if parts, err := engine.RequirementParts(ctx, "review.pass", options); err != nil || parts.Node != "review" || parts.Outcome != "pass" {
+		t.Fatal(err, parts)
+	}
+}
+
+func TestAnEmptyStructuralGraphCanBeConstructedInGo(t *testing.T) {
+	ctx, engine := t.Context(), engineFor(t)
+	opts := graaf.Options{Schema: graaf.SchemaNameMultigraph}
+	var empty graaf.Multigraph
+	checked, err := engine.Check(ctx, empty, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked.Nodes == nil || checked.Edges == nil {
+		t.Fatal(checked)
+	}
+	diff, err := engine.Compare(ctx, checked, empty, nil, nil, opts)
+	if err != nil || !diff.IsEmpty {
+		t.Fatal(diff, err)
 	}
 }

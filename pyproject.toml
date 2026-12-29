@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.12,<2"]
+requires = ["maturin>=1.17.1,<2"]
 build-backend = "maturin"
 
 [project]
@@ -25,4 +25,8 @@ features = ["python"]
 module-name = "graaf_lang._native"
 python-source = "bindings/python"
 locked = true
-exclude = ["bindings/go/**", "bindings/typescript/**", "**/__pycache__/**"]
+include = [
+    { path = "docs/*.md", format = "sdist" },
+    { path = "*.md", from = "out-dir", to = "graaf_lang/guides/" },
+]
+exclude = ["bindings/go/**", "bindings/typescript/**", "bindings/ruby/**", "**/__pycache__/**"]

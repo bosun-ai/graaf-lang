@@ -1,3 +1,4 @@
+import * as graaf from "graaf-lang";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -74,4 +75,66 @@ test("structural and execution hosts share the same installed reader", () => {
         assert.notDeepEqual(error.conflict.span,error.span);
         return true;
     });
+});
+
+test("the installed API preserves edge positions and proof evidence", () => {
+    const doc = graaf.parseWithSpans(source, options);
+    const graph = graaf.check(doc.graph, options);
+    assert.deepEqual(graph, fixture);
+    assert.equal(graaf.jsonSchema("Dag")["x-graaf"].rules.acyclic, true);
+    assert.deepEqual(graaf.suggestEdges(options), schema("Dag").ports);
+    assert.deepEqual(graaf.outcomes(graph, options), [["pass"], ["fail"]]);
+    assert.ok(graaf.indexBytes(graph, options) > 0);
+    assert.equal(graaf.nodeAt(graph, 1, options), "publish");
+    assert.equal(graaf.nodeIndex(graph, "publish", options), 1);
+    assert.deepEqual(graaf.successors(graph, "review", options)[1], {node: "explain", edge: 1});
+    assert.deepEqual(graaf.predecessors(graph, "publish", options), [{node: "review", edge: 0}]);
+    assert.deepEqual(graaf.reachableFrom(graph, "review", options), ["review", "publish", "explain"]);
+    const path = graaf.shortestPath(graph, "review", "publish", options);
+    assert.deepEqual(graaf.simplePaths(graph, "review", "publish", 1, 1, options), [path]);
+    assert.equal(graaf.shortestPath(graph, "review", "publish", {...options, selection: []}), null);
+    assert.deepEqual(graaf.edgeSpans(source, path.edges, options), [doc.locations["edges[0]"]]);
+    assert.ok(graaf.dominates(graph, "review", "review", "publish", options));
+    assert.deepEqual(graaf.backEdges(graph, "review", options), []);
+    assert.equal(graaf.cycle(graph, options), null);
+    assert.equal(graaf.topologicalOrder(graph, options).order[0], "review");
+    assert.equal(graaf.stronglyConnectedComponents(graph, options).length, 3);
+
+    const tree = graaf.reachabilityFrom(graph, "review", options);
+    assert.ok(graaf.verifyReachability(graph, "review", tree, options));
+    assert.equal(graaf.verifyReachability(graph, "review", {tree_edges: [1, 1]}, options), false);
+    const claim = {kind: "arrival", at: "publish", requires: graaf.requirement("review", "pass")};
+    assert.deepEqual(graaf.prove(graph, claim, options).evidence.trace.outcomes, ["pass"]);
+    assert.equal(graaf.prove(graph, claim, {...options, selection: [0]}).status, "unsupported");
+});
+
+test("edit, preview and comparison keep the same node identity", () => {
+    const text = "// 🚀\r\n" + source;
+    assert.equal(graaf.fieldPath(["nodes", 1, "x.y"]), 'nodes[1]["x.y"]');
+    const changed = graaf.edit(text, [{op: "set", path: ["nodes", 1, "label"], value: "Ship"}], options);
+    const after = parse(changed, options);
+    assert.equal(changed, text.replace("Publish", "Ship"));
+    assert.deepEqual(graaf.preview(text, after, options), {source: changed, is_rewrite: false});
+    const report = graaf.compare(fixture, after, {...options, claims: [{kind: "acyclic"}]});
+    assert.equal(report.policies[0].after.status, "proven");
+    assert.deepEqual(graaf.compareBy(fixture, after, "/id", options).changes, report.changes);
+});
+
+test("editors can locate tokens and print fragments with the selected vocabulary", () => {
+    const doc = graaf.parseWithSpans(source, options);
+    const bytes = Buffer.from(source);
+    assert.equal(bytes.subarray(...doc.arrows[0]).toString(), "-pass->");
+    const start = doc.locations["nodes[1].label"][0];
+    const token = graaf.syntaxAt(source, start, options);
+    assert.equal(bytes.subarray(...token.key).toString(), "label");
+    assert.equal(graaf.nodeText(doc.graph.nodes[0], options), "review: Node");
+    assert.equal(graaf.edgeText(doc.graph.edges[1], options), "review -fail-> explain");
+    assert.equal(graaf.dataText("🚀"), '"🚀"');
+    assert.equal(graaf.dataText(null), "null");
+    assert.equal(graaf.isIdentifier("release-2"), true);
+    assert.equal(graaf.resolveField("limits", options), null);
+    assert.throws(() => graaf.isReserved("bad", "type", options), {path: "field"});
+    assert.equal(graaf.supportsDot("link", {schema: "Multigraph"}), false);
+    assert.equal(graaf.checkEndpoints("pass", "Node", "Data", options).role, "outcome");
+    assert.deepEqual(graaf.requirementParts("review.pass"), {node: "review", outcome: "pass"});
 });

@@ -1,9 +1,10 @@
 use crate::diagnostic::Diagnostic;
-use graaf::{Checked, Expected, GraphSchema};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{json, value::RawValue};
-use std::borrow::Cow;
+use serde_json::value::RawValue;
+use std::collections::BTreeMap;
 
+/// Keep graph values in the input buffer until the host has chosen their type.
+/// Raw values also preserve integer precision and the exact failing field.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Request<'a> {
@@ -11,9 +12,11 @@ pub(crate) struct Request<'a> {
     pub schema: Option<String>,
     document: Option<String>,
     #[serde(borrow)]
-    source: Option<Cow<'a, str>>,
+    source: Option<&'a RawValue>,
     #[serde(borrow)]
     graph: Option<&'a RawValue>,
+    #[serde(default, borrow)]
+    args: BTreeMap<String, &'a RawValue>,
 }
 
 impl<'a> Request<'a> {
@@ -43,7 +46,7 @@ impl<'a> Request<'a> {
         Ok(request)
     }
 
-    fn document(&self) -> &str {
+    pub fn document(&self) -> &str {
         self.document
             .as_deref()
             .filter(|d| !d.is_empty())
@@ -55,69 +58,46 @@ impl<'a> Request<'a> {
         Diagnostic::new(self.document(), path, message)
     }
 
-    fn source(&self) -> Result<&str, Diagnostic> {
-        self.source
-            .as_deref()
-            .ok_or_else(|| self.invalid("source", "expected Graaf text"))
-    }
-
-    /// Run the selected operation with the registered type and encode its success response.
-    pub fn execute<G: GraphSchema + Serialize + DeserializeOwned>(
-        self,
-    ) -> Result<String, Diagnostic> {
-        let file = self.document();
-        match self.op.as_str() {
-            "schema" => self.reply(&G::SCHEMA),
-            "parse" => {
-                let checked = graaf::from_str_at::<G>(file, self.source()?)
-                    .map_err(|error| Diagnostic::syntax(file, error))?;
-                self.reply(checked.graph())
-            }
-            "format" => {
-                let raw = self
-                    .graph
-                    .ok_or_else(|| self.invalid("graph", "expected graph data"))?;
-                let graph: G = serde_path_to_error::deserialize(
-                    &mut serde_json::Deserializer::from_str(raw.get()),
-                )
-                .map_err(|error| {
-                    Diagnostic::caused_by(file, &error.path().to_string(), error.into_inner())
-                })?;
-                let checked = Checked::new(graph).map_err(|error| Diagnostic::rule(file, error))?;
-                let text = graaf::to_string(checked.graph())
-                    .map_err(|error| Diagnostic::syntax(file, error.in_document(file.as_ref())))?;
-                self.reply(&text)
-            }
-            "expected" => {
-                let hint = match graaf::expected::<G>(self.source()?) {
-                    Some(Expected::NodeKind { field: Some(name) }) => {
-                        json!({"kind":"nodeKind","field":name})
-                    }
-                    Some(Expected::NodeKind { field: None }) => json!({"kind":"nodeKind"}),
-                    Some(Expected::Requirement(ids)) => json!({"kind":"requirement","nodes":ids}),
-                    Some(Expected::Outcome) => json!({"kind":"outcome"}),
-                    Some(Expected::EdgeKind(names)) => json!({"kind":"edgeKind","names":names}),
-                    Some(Expected::Outcomes(names)) => json!({"kind":"outcome","names":names}),
-                    Some(Expected::Port) => json!({"kind":"port"}),
-                    Some(Expected::FieldType(field)) => json!({"kind":"fieldType","field":field}),
-                    Some(Expected::Key { path, excluded }) => {
-                        json!({"kind":"key","path":path,"excluded":excluded})
-                    }
-                    Some(Expected::Value(path)) => json!({"kind":"value","path":path}),
-                    None => serde_json::Value::Null,
+    pub fn argument<T: DeserializeOwned>(&mut self, name: &str) -> Result<T, Diagnostic> {
+        let raw = match name {
+            "graph" => self.graph.take(),
+            "source" => self.source.take(),
+            _ => self.args.remove(name),
+        };
+        let input = raw.map_or("null", RawValue::get);
+        serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(input)).map_err(
+            |error| {
+                let key = error.path().to_string();
+                let path = match (name, key.as_str()) {
+                    (_, "" | ".") => name.to_owned(),
+                    ("graph", _) => key,
+                    (_, field) if field.starts_with('[') => format!("{name}{field}"),
+                    _ => format!("{name}.{key}"),
                 };
-                self.reply(&hint)
-            }
-            _ => Err(self.invalid("op", "unknown graph operation")),
-        }
+                Diagnostic::caused_by(self.document(), &path, error.into_inner())
+            },
+        )
     }
 
-    fn reply(&self, value: &impl Serialize) -> Result<String, Diagnostic> {
+    pub fn finish(&self) -> Result<(), Diagnostic> {
+        if let Some(key) = self.args.keys().next() {
+            return Err(self.invalid(key, "unknown argument for this operation"));
+        }
+        if self.graph.is_some() {
+            return Err(self.invalid("graph", "unexpected graph for this operation"));
+        }
+        if self.source.is_some() {
+            return Err(self.invalid("source", "unexpected source for this operation"));
+        }
+        Ok(())
+    }
+
+    pub fn reply(document: &str, value: &impl Serialize) -> Result<String, Diagnostic> {
         #[derive(Serialize)]
         struct Reply<'a, T> {
             ok: &'a T,
         }
         serde_json::to_string(&Reply { ok: value })
-            .map_err(|error| Diagnostic::caused_by(self.document(), "$", error))
+            .map_err(|error| Diagnostic::caused_by(document, "$", error))
     }
 }

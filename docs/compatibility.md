@@ -16,7 +16,7 @@ A Graaf document depends on the host's schema. Share that schema or its version 
 
 ## Feature choices
 
-The default Rust package reads, checks and formats typed graphs. Only the analysis features build optional query indexes. The `edit` feature retains source, syntax and spans in a document. `analysis` enables graph queries, `proofs` adds independent policy queries, and `diff` includes those queries to compare guarantees. `petgraph` enables the graph adapter. `graaf-schemars` is separate. Go, Python and TypeScript build from independent package features. No feature runs Lean in a host application.
+The default Rust package reads, checks and formats typed graphs. Only the analysis features build optional query indexes. The `edit` feature retains source, syntax and spans in a document. `analysis` enables graph queries, `proofs` adds independent policy queries, and `diff` includes those queries to compare guarantees. `petgraph` enables the graph adapter. `graaf-schemars` is separate. Go, Python, TypeScript and Ruby build from independent package features. The [binding registry](bindings.md#bring-a-rust-schema) requires Serde support on individual nodes and edges as well as the graph for source edits. No feature runs Lean in a host application.
 
 ## Upgrading an application
 

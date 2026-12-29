@@ -14,7 +14,7 @@ import (
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 )
 
-//go:generate sh build.sh
+//go:generate sh ../build-wasi.sh go
 //go:embed graaf.wasm
 var reader []byte
 
@@ -50,43 +50,29 @@ func (e *Engine) Close(ctx context.Context) error {
 // Options selects a host type and the source path for diagnostics.
 // The zero value selects Graph and <memory>. No path is opened by the reader.
 type Options struct {
-	Schema   string `json:"schema"`
-	Document string `json:"document"`
+	Schema   SchemaName `json:"schema"`
+	Document string     `json:"document"`
+	// Selection contains source edge indices for analysis. Nil includes all edges.
+	Selection []int `json:"-"`
 }
 
 type request struct {
 	Options
-	Op     string `json:"op"`
-	Source string `json:"source"`
-	Graph  *Graph `json:"graph,omitempty"`
+	Op     string         `json:"op"`
+	Source *string        `json:"source,omitempty"`
+	Graph  *Graph         `json:"graph,omitempty"`
+	Args   map[string]any `json:"args,omitempty"`
 }
 
-// Parse returns a graph only if it satisfies the selected host rules.
-func (e *Engine) Parse(ctx context.Context, source string, options Options) (Graph, error) {
-	return call[Graph](ctx, e, request{Options: options, Op: "parse", Source: source})
-}
-
-// Format rechecks edits before returning a document.
-func (e *Engine) Format(ctx context.Context, graph Graph, options Options) (string, error) {
+// A nil Go slice represents an empty collection in Graaf. JSON would encode it as null.
+func normalize(graph Graph) Graph {
+	if graph.Nodes == nil {
+		graph.Nodes = []Node{}
+	}
 	if graph.Edges == nil {
 		graph.Edges = []Edge{}
 	}
-	return call[string](ctx, e, request{Options: options, Op: "format", Graph: &graph})
-}
-
-// Schema returns a registered type's vocabulary and structural rules.
-func (e *Engine) Schema(ctx context.Context, name string) (Schema, error) {
-	return call[Schema](ctx, e, request{Options: Options{Schema: name}, Op: "schema"})
-}
-
-// Schemas lists the names compiled into this package.
-func (e *Engine) Schemas(ctx context.Context) ([]string, error) {
-	return call[[]string](ctx, e, request{Op: "schemas"})
-}
-
-// Expected describes the identifier at the end of prefix, or returns nil.
-func (e *Engine) Expected(ctx context.Context, prefix string, options Options) (*Hint, error) {
-	return call[*Hint](ctx, e, request{Options: options, Op: "expected", Source: prefix})
+	return graph
 }
 
 func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
@@ -95,18 +81,24 @@ func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
 		req.Document = "<memory>"
 	}
 	if req.Schema == "" {
-		req.Schema = "Graph"
+		req.Schema = SchemaNameGraph
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, fmt.Errorf("%s: $: %w", req.Document, err)
 	}
+	if req.Graph != nil {
+		*req.Graph = normalize(*req.Graph)
+	}
 	// encoding/json silently replaces invalid bytes, shifting source spans.
-	for i, r := range req.Source {
-		if r != utf8.RuneError {
-			continue
-		}
-		if _, size := utf8.DecodeRuneInString(req.Source[i:]); size == 1 {
-			return zero, &Error{Document: req.Document, Path: "$", Message: "invalid UTF-8", Span: &Span{i, i + 1}}
+	if req.Source != nil {
+		source := *req.Source
+		for i, r := range source {
+			if r != utf8.RuneError {
+				continue
+			}
+			if _, size := utf8.DecodeRuneInString(source[i:]); size == 1 {
+				return zero, &Error{Document: req.Document, Path: "$", Message: "invalid UTF-8", Span: &Span{i, i + 1}}
+			}
 		}
 	}
 	input, err := json.Marshal(req)
