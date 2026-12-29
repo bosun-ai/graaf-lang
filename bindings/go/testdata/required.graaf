@@ -1,0 +1,7 @@
+Dag {
+    entry: a
+    a: Node
+    b: Node
+    c: Node requires [a.pass, b.fail]
+    a -> b -fail-> c
+}

@@ -1,0 +1,9 @@
+Multigraph {
+    app: Data({ file: "app.rs" })
+    parse: Node with { label: "parse" }
+    unused: Node
+
+    app -link-> parse { label: "calls" meta: { line: 9 } }
+    app -> parse { label: "calls" meta: { line: 14 } }
+    parse -> parse
+}
