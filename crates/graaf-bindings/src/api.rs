@@ -178,8 +178,10 @@ operations! {
     /// Look up the original target and arrow positions from a node position.
     Checked::links_from(graph: G, position: usize) -> Vec<IndexedLink> {
         let checked = Checked::new(graph).map_err(|e| Diagnostic::rule(file, e))?;
-        checked.node_at(position).map(|id| checked.links_from(id)).unwrap_or_default()
-            .iter().map(|link| IndexedLink {node:link.node.index(), edge:link.edge.index()}).collect()
+        checked.node_at(position).into_iter()
+            .flat_map(|node| checked.links_from(node))
+            .map(|link| IndexedLink { node: link.node.index(), edge: link.edge.index() })
+            .collect()
     }
     /// Write formatted Graaf text after checking the graph. Use an edit to keep comments.
     graaf::to_string as format(graph: G) -> String {
