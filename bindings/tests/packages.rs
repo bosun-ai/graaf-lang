@@ -144,3 +144,22 @@ fn installed_hosts_keep_all_requirements_and_both_conflict_locations() {
     assert_eq!(error["conflict"]["path"], "edges[0].to");
     assert_ne!(error["span"], error["conflict"]["span"]);
 }
+
+#[cfg(feature = "generate")]
+#[test]
+fn schema_descriptions_are_prose_without_rust_examples() {
+    fn check(value: &Value) {
+        if let Some(text) = value["description"].as_str() {
+            assert!(!text.contains("```"), "{text}");
+            assert!(!text.lines().any(|line| line.starts_with('#')), "{text}");
+        }
+        match value {
+            Value::Array(items) => items.iter().for_each(check),
+            Value::Object(fields) => fields.values().for_each(check),
+            _ => {}
+        }
+    }
+    // The packages use their own claim type, so add the one for Rust hosts.
+    let claim = schemars::schema_for!(graaf::Claim<'static>);
+    check(&json!([GRAPHS.contract(), claim]));
+}
