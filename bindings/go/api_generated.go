@@ -513,7 +513,7 @@ func (e *Engine) Check(ctx context.Context, graph Graph, options Options) (Graph
 
 // EdgeSpans finds UTF-8 byte ranges for the arrows of a path in this source revision.
 func (e *Engine) EdgeSpans(ctx context.Context, source string, edges []int, options Options) ([]Span, error) {
-	return call[[]Span](ctx, e, request{Op: "edge_spans", Source: &source, Options: options, Args: map[string]any{"edges": edges}})
+	return call[[]Span](ctx, e, request{Op: "edge_spans", Source: &source, Options: options, Args: map[string]any{"edges": list(edges)}})
 }
 
 // NodeAt returns the node ID at a zero-based position or no ID for a missing position.
@@ -543,7 +543,7 @@ func (e *Engine) DataText(ctx context.Context, value json.RawMessage, options Op
 
 // Edit applies changes together against the original text. A failure returns no partial document.
 func (e *Engine) Edit(ctx context.Context, source string, edits []Edit, options Options) (string, error) {
-	return call[string](ctx, e, request{Op: "edit", Source: &source, Options: options, Args: map[string]any{"edits": edits}})
+	return call[string](ctx, e, request{Op: "edit", Source: &source, Options: options, Args: map[string]any{"edits": list(edits)}})
 }
 
 // Preview previews a replacement graph. Review the text before saving if is_rewrite is true.
@@ -553,7 +553,7 @@ func (e *Engine) Preview(ctx context.Context, source string, graph Graph, option
 
 // FieldPath encodes literal keys and list indices as a single source map path.
 func (e *Engine) FieldPath(ctx context.Context, parts []Part, options Options) (string, error) {
-	return call[string](ctx, e, request{Op: "field_path", Options: options, Args: map[string]any{"parts": parts}})
+	return call[string](ctx, e, request{Op: "field_path", Options: options, Args: map[string]any{"parts": list(parts)}})
 }
 
 // Requirement makes a checked node.outcome reference from two Graaf identifiers.

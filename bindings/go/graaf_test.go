@@ -421,3 +421,29 @@ func TestAnEmptyStructuralGraphCanBeConstructedInGo(t *testing.T) {
 		t.Fatal(diff, err)
 	}
 }
+
+func TestNilListsAreEmptyUnlessTheySelectEdges(t *testing.T) {
+	ctx, engine := t.Context(), engineFor(t)
+	input := string(fixture(t, "graaf"))
+	if source, err := engine.Edit(ctx, input, nil, options); err != nil || source != input {
+		t.Errorf("empty change set: %q, %v", source, err)
+	}
+	if spans, err := engine.EdgeSpans(ctx, input, nil, options); err != nil || len(spans) != 0 {
+		t.Errorf("empty path: %v, %v", spans, err)
+	}
+	if key, err := engine.FieldPath(ctx, nil, options); err != nil || key != "" {
+		t.Errorf("empty field path: %q, %v", key, err)
+	}
+	graph, err := engine.Parse(ctx, input, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links, err := engine.Successors(ctx, graph, "review", options); err != nil || len(links) != 2 {
+		t.Fatal(links, err)
+	}
+	none := options
+	none.Selection = []int{}
+	if links, err := engine.Successors(ctx, graph, "review", none); err != nil || len(links) != 0 {
+		t.Fatal(links, err)
+	}
+}

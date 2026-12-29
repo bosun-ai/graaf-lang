@@ -1,7 +1,7 @@
 """Go engine methods and records. JSON payloads keep their original bytes."""
 
 import subprocess
-from contract import Types, alternatives, camel, fields, pascal, rename_refs, summary
+from contract import Types, alternatives, camel, fields, nullable, pascal, rename_refs, summary
 
 
 def exported(name):
@@ -112,6 +112,8 @@ class Go(Types):
                 if key in ("source", "graph"):
                     request.append(f"{exported(key)}: &{variable}")
                 else:
+                    if not nullable(node) and self.render(node).startswith("[]"):
+                        variable = f"list({variable})"
                     if key == "after":
                         variable = "normalize(after)"
                     args.append(f'"{key}": {variable}')

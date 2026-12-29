@@ -65,13 +65,16 @@ type request struct {
 }
 
 // A nil Go slice represents an empty collection in Graaf. JSON would encode it as null.
+func list[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}
+
 func normalize(graph Graph) Graph {
-	if graph.Nodes == nil {
-		graph.Nodes = []Node{}
-	}
-	if graph.Edges == nil {
-		graph.Edges = []Edge{}
-	}
+	graph.Nodes = list(graph.Nodes)
+	graph.Edges = list(graph.Edges)
 	return graph
 }
 
