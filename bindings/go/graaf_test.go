@@ -436,6 +436,27 @@ func TestAnEmptyStructuralGraphCanBeConstructedInGo(t *testing.T) {
 	}
 }
 
+func TestAnExplicitEmptyRequirementListCannotDisappear(t *testing.T) {
+	ctx := t.Context()
+	doc, err := reader.ParseDocument(ctx, "requirements.graaf", "Graph { entry: a a: Node }", graaf.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph := doc.Checked().Graph()
+	node := graaf.Node{ID: "b", Requires: graaf.Requirements{}}
+	graph.Nodes = append(graph.Nodes, node)
+	opts := graaf.Options{Document: "requirements.graaf"}
+
+	_, checkErr := reader.NewChecked(ctx, graph, opts)
+	_, printErr := reader.ToString(ctx, graph, opts)
+	insertErr := doc.Edit().Insert(node)
+	for action, err := range map[string]error{"check": checkErr, "print": printErr, "insert": insertErr} {
+		if err == nil || !strings.Contains(err.Error(), opts.Document) || !strings.Contains(err.Error(), "requires") {
+			t.Errorf("%s must report the empty requirements in %s, got %v", action, opts.Document, err)
+		}
+	}
+}
+
 func TestNilListsAreEmptyUnlessTheySelectEdges(t *testing.T) {
 	ctx, engine := t.Context(), reader
 	input := string(fixture(t, "publish.graaf"))

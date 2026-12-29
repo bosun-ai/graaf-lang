@@ -68,7 +68,11 @@ class Go(Types):
                 kind = self.optional(kind)
             if doc:
                 yield f"// {doc}"
-            suffix = ",omitempty" if optional else ""
+            # A nil Requirements slice means absent. An explicit [] must reach
+            # its JSON encoder so the nonempty conjunction rule still applies.
+            suffix = ""
+            if optional:
+                suffix = ",omitzero" if kind == "Requirements" else ",omitempty"
             yield f'{exported(key)} {kind} `json:"{key}{suffix}"`'
 
     def definitions(self, api):

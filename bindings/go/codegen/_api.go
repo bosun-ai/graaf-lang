@@ -295,7 +295,7 @@ type Node struct {
 	// Application data keyed by field name.
 	Meta map[string]json.RawMessage `json:"meta,omitempty"`
 	// Facts that must hold on every arrival at this node.
-	Requires Requirements `json:"requires,omitempty"`
+	Requires Requirements `json:"requires,omitzero"`
 }
 
 // Order — Either every node in topological order or a cycle that prevents such an order.
