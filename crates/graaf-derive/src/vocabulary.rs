@@ -56,9 +56,15 @@ fn vocabulary(c: &Container, vocabulary: Vocabulary) -> Result<Tokens> {
         }
         let (pattern, payload) = shape(variant)?;
         let (name, field) = variant_names(variant, &mut fields)?;
+        let doc = description(variant);
         if vocabulary == Vocabulary::Nodes {
+            let aliases = variant
+                .attrs
+                .aliases()
+                .iter()
+                .filter(|s| s.as_str() != field);
             arms.push(quote!(#pattern => #name,));
-            items.push(quote!{ ::graaf::Kind { name: #name, field: #field, unit: #unit, route_only: false } });
+            items.push(quote!{ ::graaf::Kind { name: #name, field: #field, unit: #unit, route_only: false, description:#doc, payload: ::graaf::Payload::#payload, aliases:&[#(#aliases),*] } });
         } else {
             let name = RenameRule::SnakeCase.apply_to_variant(&name);
             if !names.insert(name.clone()) {
@@ -80,7 +86,7 @@ fn vocabulary(c: &Container, vocabulary: Vocabulary) -> Result<Tokens> {
             arms.push(quote!(#pattern => Some(&<Self as ::graaf::EdgeKind>::PORTS[#index]),));
             items.push(quote! { ::graaf::EdgeVariant::new(
                 #name, #field, ::graaf::EdgeRole::#role, ::graaf::Payload::#payload, &[#(#from),*], &[#(#to),*]
-            ) });
+            ).described(#doc) });
         }
     }
     if vocabulary == Vocabulary::Edges && items.len() < variants.len() && default.is_none() {
@@ -102,16 +108,42 @@ fn vocabulary(c: &Container, vocabulary: Vocabulary) -> Result<Tokens> {
         ))
     } else {
         let fallback = skipped.then(|| quote!(_ => None,));
+        let custom = vocabulary == Vocabulary::Edges && items.len() < variants.len();
         let default = default.map(|i| quote!(const DEFAULT: Option<&'static ::graaf::EdgeVariant> = Some(&<Self as ::graaf::EdgeKind>::PORTS[#i]);));
         Ok(implementation(
             c,
             &quote!(::graaf::EdgeKind),
             &quote! {
+                const ALLOWS_CUSTOM: bool = #custom;
                 const PORTS: &'static [::graaf::EdgeVariant] = &[#(#items),*];
                 #default
                 fn variant(&self) -> Option<&'static ::graaf::EdgeVariant> { match self { #(#arms)* #fallback } }
             },
         ))
+    }
+}
+
+fn description(variant: &Variant<'_>) -> Tokens {
+    let doc = variant
+        .original
+        .attrs
+        .iter()
+        .filter_map(|attr| {
+            if attr.path().is_ident("doc")
+                && let syn::Meta::NameValue(pair) = &attr.meta
+                && let syn::Expr::Lit(expr) = &pair.value
+                && let syn::Lit::Str(line) = &expr.lit
+            {
+                return Some(line.value().trim().to_owned());
+            }
+            None
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if doc.is_empty() {
+        quote!(None)
+    } else {
+        quote!(Some(#doc))
     }
 }
 

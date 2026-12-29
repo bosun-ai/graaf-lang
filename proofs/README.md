@@ -23,6 +23,12 @@ Soundness means accepted evidence implies the claim. Completeness means evidence
 
 [Graph examples](Checks.lean) include parallel edges, a wrong root, malformed evidence and a retry. [Contract examples](ContractTests.lean) distinguish an edge label from a fact. The same edge may carry both successful and failed outcomes in a host that allows a step to continue after failure. The fact starts absent. An outcome can establish, preserve or clear it. A disconnected target cannot satisfy the requirement.
 
+## Structural queries
+
+[Analysis](Graaf/Analysis.lean) gives an independent specification of simple paths. Removing loops preserves reachability, introduces no new visits and cannot increase distance. Enumeration includes exactly the vertex-simple traces within the requested edge limit. On a valid finite graph this suffices to find a shortest path and decide which checkpoints occur on every path. The live-target check is separate. The model also proves that removing arrivals at a checkpoint finds bypasses, that mutual reachability is an equivalence relation, and that a positive-length cycle contradicts a forward topological order.
+
+[AnalysisCases](AnalysisCases.lean) enumerates all 512 directed graphs on three vertices, including self-loops. Each of the nine ordered vertex pairs gets four digits for shortest distance (9 for unreachable), number of simple paths, membership in the same component and a mask of mandatory checkpoints. A final bit records cycles. The [Rust suite](../tests/analysis.rs) compares those answers, replays cycle witnesses and separately tests parallel links, filters and deep inputs. This checks the algorithms against a small exhaustive model. It does not certify the Rust queue, stack, traversal order or memory layout.
+
 ## Checking Rust against Lean
 
 [DecisionCases.lean](DecisionCases.lean) enumerates all subsets of the eight possible labelled edges between two vertices, including self-loops and parallel results. It tries both choices of entry, producer, target and required result. That gives 256 graphs × 16 requirements. The Lean model computes 256 satisfied cases (`+`), 3,328 violations (`-`) and 512 unreachable targets (`?`).
@@ -44,3 +50,15 @@ Vertices are dense indices. A graph may contain self-loops and parallel edges. A
 The Lean checkers are executable mathematical models. The Rust [proof tests](../tests/proofs.rs) exercise the production traversal and verifier. The Lean model checks all endpoints, while the Rust witness verifier checks selected edges and relies on checked construction for the rest. The parser, ID resolution, Rust implementations and the host's translation of outcomes into transitions remain outside these proofs.
 
 When adding a graph rule, give it a precise proposition, prove the checker sound in Lean, and test the Rust API on real documents. State the completeness conditions and test damaged evidence. Keep proof syntax out of Graaf documents.
+
+## Conjunctions
+
+[Conjunction.lean](Graaf/Conjunction.lean) proves that a nonempty list of requirements holds on every history arriving at a live target exactly when every single-fact decision holds. [ConjunctionCases.lean](ConjunctionCases.lean) enumerates 256 three-vertex edge sets and four pairs of required outcomes. The Rust suite reads the resulting 1,024 decisions.
+
+## Edge identity
+
+[Identity.lean](Graaf/Identity.lean) proves that a sequential seen-key check accepts exactly the lists with distinct projected keys. Host equality and hashing must agree on keys. The projection includes the ordered endpoints.
+
+## Multigraph comparison
+
+[Difference.lean](Graaf/Difference.lean) treats each endpoint pair and schema key independently. Removing common occurrences leaves disjoint payloads with the correct counts. Matching the rest as updates preserves multiplicity. There are no additions, updates or removals exactly when the two lists are permutations. Relative order is a separate change. The [Rust tests](../tests/diff.rs) compare all 961 pairs of binary lists of length zero through four against [DifferenceCases.lean](DifferenceCases.lean). This model assumes correct keys and does not formalize serialization or the hash table.

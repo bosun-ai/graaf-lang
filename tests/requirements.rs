@@ -299,6 +299,8 @@ fn every_two_node_graph_agrees_with_lean_and_every_reported_route_replays() {
                     '-'
                 }
             };
+            #[cfg(feature = "proofs")]
+            check_query(&mut graph, producer, port, target, expected);
             assert_eq!(
                 actual, expected,
                 "mask {mask}, entry {entry}, {target} requires {producer}.{port}"
@@ -320,4 +322,74 @@ fn detailed_route_errors_stay_small_for_successful_reads() {
         cause.downcast_ref::<graaf::Violation>().unwrap().route(),
         [2, 3]
     );
+}
+
+#[cfg(feature = "proofs")]
+#[test]
+fn caller_policies_distinguish_ambiguous_disabled_and_unmodelled_routes() {
+    use graaf::{Analyze, Claim, Verdict};
+    let fact = "review.pass".parse().unwrap();
+    let claim = Claim::Arrival {
+        at: "ship",
+        requires: &fact,
+    };
+    for mode in ["ambiguous", "disabled", "unsupported", "missing"] {
+        let text = format!(
+            "Fallback {{ mode: \"{mode}\" entry: review review: Check ship: Check review -> ship }}"
+        );
+        let graph = graaf::from_str::<Fallback>(&text).unwrap();
+        let decision = graph.analysis().prove(claim);
+        match mode {
+            "ambiguous" => assert!(
+                matches!(decision,Ok(Verdict::Counterexample(trace)) if trace.outcomes == [Some("fail")])
+            ),
+            "disabled" => assert_eq!(decision.unwrap(), Verdict::Unreachable),
+            "unsupported" => {
+                assert!(
+                    matches!(decision, Ok(Verdict::Unsupported(cause)) if cause.path == "mode")
+                );
+            }
+            _ => assert_eq!(decision.unwrap_err().path, "edges"),
+        }
+    }
+}
+
+#[cfg(feature = "proofs")]
+fn check_query(graph: &mut Release, producer: &str, port: &str, target: &str, expected: char) {
+    use graaf::{Analyze, Claim, Verdict};
+    graph
+        .steps
+        .iter_mut()
+        .for_each(|step| step.requirement = None);
+    let graph = graaf::Checked::new(&*graph).unwrap();
+    let fact = Requirement::new(producer, port).unwrap();
+    let decision = graph
+        .analysis()
+        .prove(Claim::Arrival {
+            at: target,
+            requires: &fact,
+        })
+        .unwrap();
+    let code = match decision {
+        Verdict::Proven(_) => '+',
+        Verdict::Counterexample(trace) => {
+            let mut node = graph.graph().start.as_str();
+            let mut latest = None;
+            for (i, outcome) in trace.path.edges().iter().zip(&trace.outcomes) {
+                let edge = &graph.graph().edges[i.index()];
+                assert_eq!(edge.from, node);
+                assert_eq!(*outcome, graaf::Edge::port(edge));
+                if node == producer {
+                    latest = *outcome;
+                }
+                node = &edge.to;
+            }
+            assert_eq!(node, target);
+            assert_ne!(latest, Some(port));
+            '-'
+        }
+        Verdict::Unreachable => '?',
+        Verdict::Unsupported(reason) => panic!("{reason}"),
+    };
+    assert_eq!(code, expected);
 }

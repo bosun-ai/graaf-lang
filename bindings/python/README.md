@@ -13,3 +13,5 @@ print(graaf.dumps(graph, schema="Dag"))
 
 See the [binding guide](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md)
 for graph types, requirements, error paths and local builds. Distributed under MIT.
+
+Select `Multigraph` for structural links with no entry. Parallel edges keep their own labels and metadata. The execution schemas `Graph` and `Dag` also accept `requires [a.pass, b.fail]`. See the [schema and diagnostics guide](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md).

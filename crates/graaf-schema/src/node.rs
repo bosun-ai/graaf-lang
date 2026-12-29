@@ -17,6 +17,12 @@ pub trait Node {
 
     fn id(&self) -> &str;
 
+    /// Every declared obligation. Existing single-fact implementations work unchanged.
+    fn requirements(&self) -> &[Requirement] {
+        self.requirement().map_or(&[], std::slice::from_ref)
+    }
+
+    /// The fact when a node has exactly one. Use `requirements()` to check all facts.
     fn requirement(&self) -> Option<&Requirement> {
         None
     }

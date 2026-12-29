@@ -13,14 +13,37 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 
 
 class PackageTests(unittest.TestCase):
+    def test_graphs_outside_the_execution_model_and_multi_fact_orders(self):
+        graph = graaf.load(FIXTURES / "network.graaf", schema="Multigraph")
+        self.assertEqual(graph, json.loads((FIXTURES / "network.json").read_text()))
+        text = graaf.dumps(graph, schema="Multigraph")
+        self.assertEqual(graaf.loads(text, schema="Multigraph"), graph)
+        self.assertIsNone(graaf.schema("Multigraph")["entry"])
+        flow = graaf.load(FIXTURES / "required.graaf", schema="Dag")
+        self.assertEqual(flow["nodes"][2]["requires"], ["a.pass", "b.fail"])
+        self.assertEqual(graaf.loads(graaf.dumps(flow, schema="Dag"), schema="Dag"), flow)
+        with self.assertRaises(graaf.GraafError) as caught:
+            graaf.loads("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", schema="Dag")
+        self.assertEqual(caught.exception.conflict["path"], "edges[0].to")
+        self.assertNotEqual(caught.exception.span, caught.exception.conflict["span"])
+
     def test_graph_round_trip_through_an_installed_wheel(self):
         graph = graaf.load(FILE, schema="Dag")
         self.assertEqual(graph, GRAPH)
         self.assertEqual(graaf.loads(graaf.dumps(graph, schema="Dag"), schema="Dag"), graph)
-        self.assertEqual(graaf.schemas(), ["Graph", "Dag"])
+        self.assertEqual(graaf.schemas(), ["Graph", "Dag", "Multigraph"])
         self.assertTrue(graaf.schema("Dag")["rules"]["acyclic"])
+        self.assertEqual(graaf.schema("Dag")["fields"], {})
         self.assertFalse(graaf.schema()["rules"]["acyclic"])
         self.assertEqual(graaf.expected("Dag { entry: a a: Node b: Node requires a.", schema="Dag"), {"kind": "outcome"})
+        self.assertEqual(graaf.expected("Graph { check: "), {"kind": "nodeKind", "field": "check"})
+        self.assertEqual(graaf.expected("Graph { node check: "), {"kind": "nodeKind"})
+        self.assertEqual(graaf.expected("Graph { a: Data { first: 1 sec"), {
+            "kind": "key", "path": "nodes[0].kind.Data", "excluded": ["first"],
+        })
+        self.assertEqual(graaf.expected("Graph { a: Data { first: "), {
+            "kind": "value", "path": "nodes[0].kind.Data.first",
+        })
         self.assertIsNone(graaf.expected('Graph { a: Data("'))
 
     def test_edge_vocabulary_comes_from_the_host(self):

@@ -87,13 +87,20 @@ impl<'a> Request<'a> {
             }
             "expected" => {
                 let hint = match graaf::expected::<G>(self.source()?) {
-                    Some(Expected::NodeKind) => json!({"kind":"nodeKind"}),
+                    Some(Expected::NodeKind { field: Some(name) }) => {
+                        json!({"kind":"nodeKind","field":name})
+                    }
+                    Some(Expected::NodeKind { field: None }) => json!({"kind":"nodeKind"}),
                     Some(Expected::Requirement(ids)) => json!({"kind":"requirement","nodes":ids}),
                     Some(Expected::Outcome) => json!({"kind":"outcome"}),
                     Some(Expected::EdgeKind(names)) => json!({"kind":"edgeKind","names":names}),
                     Some(Expected::Outcomes(names)) => json!({"kind":"outcome","names":names}),
                     Some(Expected::Port) => json!({"kind":"port"}),
-                    Some(Expected::ParameterType) => json!({"kind":"parameterType"}),
+                    Some(Expected::FieldType(field)) => json!({"kind":"fieldType","field":field}),
+                    Some(Expected::Key { path, excluded }) => {
+                        json!({"kind":"key","path":path,"excluded":excluded})
+                    }
+                    Some(Expected::Value(path)) => json!({"kind":"value","path":path}),
                     None => serde_json::Value::Null,
                 };
                 self.reply(&hint)

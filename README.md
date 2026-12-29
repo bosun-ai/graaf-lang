@@ -25,7 +25,7 @@ release.graaf: steps[1].needs: publish requires review.pass
 
 Graaf is a text format for typed directed graphs. The host defines the vocabulary and rules once. The reader resolves names, decodes payloads and checks the graph before returning it. A Rust caller gets `Checked<G>`, with ordered adjacency and access to the original typed data. Nothing in the document executes.
 
-[Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
+[Roadmap](docs/roadmap.md) · [Editing](docs/editing.md) · [Analysis](docs/analysis.md) · [Policies](docs/queries.md) · [Comparisons](docs/differences.md) · [Language guide](docs/format.md) · [Rust derives](docs/schema.md) · [Python, TypeScript and Go](docs/bindings.md) · [Graph guarantees](docs/checks.md) · [Benchmarks](docs/benchmarks.md)
 
 ## Relationships belong to the schema
 
@@ -63,10 +63,10 @@ The example gives `review` a default `pass` result, so `review -> build` means `
 
 ### Use the Rust crate
 
-The Cargo package is `graaf-lang`. The library and derive path stay `graaf`. While the repository is private, use SSH access and commit your application's lockfile to pin the revision.
+Graaf is available from its public Git repository. The first registry release is pending. Add the `graaf-lang` package, import it as `graaf`, and commit your application’s lockfile to pin the revision.
 
 ```sh
-cargo add graaf-lang --git ssh://git@github.com/bosun-ai/graaf-lang.git
+cargo add graaf-lang --git https://github.com/bosun-ai/graaf-lang
 cargo add serde --features derive
 ```
 
@@ -78,7 +78,7 @@ cargo add serde --features derive
 | TypeScript | `graaf-lang` | [Node and browsers](docs/bindings.md#typescript) |
 | Go | `github.com/bosun-ai/graaf-lang/bindings/go` | [Embedded WASI module](docs/bindings.md#go) |
 
-These packages use the Rust reader with the [`Graph` and `Dag` schemas](docs/bindings.md#the-shipped-graphs). The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
+These packages use the Rust reader with the [`Multigraph`, `Graph` and `Dag` schemas](docs/bindings.md#the-shipped-graphs). The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
 
 ## A network with cycles
 
@@ -151,6 +151,9 @@ let proof = graph.reachability_from(0)?;
 assert!(proof.verify(graph.graph(), 0));
 
 let text = graaf::to_string(graph.graph())?;
+let mut bytes = Vec::new();
+graaf::to_writer(&mut bytes, graph.graph())?;
+assert_eq!(bytes, text.as_bytes());
 let reopened = graaf::from_str::<Metro>(&text)?;
 assert_eq!(reopened.graph().start, "central");
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -158,11 +161,26 @@ assert_eq!(reopened.graph().start, "central");
 
 Change `harbor` on the last line to `harbour` and the read fails at the unknown ID. Change `minutes` to `-1` and the unsigned integer rejects it. Remove the route and the reachability requirement reports the isolated stop.
 
+## Ordinary fields
+
+Add `name: String` or `labels: BTreeMap<String, String>` directly to a graph. Serde supplies their names and types. For a map like `limits: BTreeMap<String, Limit>`, the Rust value can also define a short spelling.
+
+```graaf
+limits {
+    width: Pixels
+    height: Pixels?
+    burst: Frames = 5
+}
+```
+
+The [calibration example](examples/fields/schema.rs) derives `graaf::Field` on `Limit`. Its members `unit`, `enforced` and `ceiling` describe how to read and write each declaration. Try `cargo run --example fields` or [see how fields work](docs/schema.md#ordinary-rust-fields).
+
 ## Rust API
 
 | Need | API |
 | --- | --- |
 | Read a file and retain its path in errors | `graaf::from_file::<G>(path)` |
+| Write to a string or buffered destination | [`graaf::to_string(graph)` or `graaf::to_writer(writer, graph)`](docs/format.md#streaming-output) |
 | Read a named buffer, including borrowed IDs | `graaf::from_str_at::<G>(path, text)` |
 | Read anonymous text | `graaf::from_str::<G>(text)` |
 | Point an editor at source values | `graaf::from_str_with_spans::<G>(text)` |
@@ -172,13 +190,17 @@ Change `harbor` on the last line to `harbour` and the read fails at the unknown 
 | Edit and check again | `checked.into_inner()`, edit, then `Checked::new` |
 | Describe graph roles without a document | `graaf::schema_for!(G)` |
 | Export JSON Schema with `x-graaf` | `graaf_schemars::schema_for::<G>()` |
+| Edit a revision without rewriting unrelated text | Enable `edit` and use [Document](docs/editing.md) |
+| Traverse a graph and inspect components | Enable `analysis` and use [Analyze](docs/analysis.md) |
+| Compare graph revisions and policy results | Enable `diff` and use [compare](docs/differences.md) |
+| Check an independent policy | Enable `proofs` and use [Claim](docs/queries.md) |
 | Use petgraph algorithms | Enable the `petgraph` feature and call `checked.to_petgraph()` |
 
 Every checked graph has unique node IDs and resolved endpoints. An entry, when present, must exist. Reachability, acyclicity, unique directed pairs and typed edge rules are opt-in. The host chooses these rules. A document cannot turn them off.
 
 ## Read further
 
-- [Writing documents](docs/format.md) covers strings, parameters, named arrows, edge order and the full grammar.
+- [Writing documents](docs/format.md) covers strings, field declarations, named arrows, edge order and the full grammar.
 - [Derives and schema interop](docs/schema.md) covers Serde, Schemars, custom rules and library adapters.
 - [Required results](docs/contracts.md) explains retries, fallbacks and counterexamples.
 - [Lean 4 proofs](proofs/README.md) states the mathematical claims and how to reproduce them.
@@ -188,7 +210,9 @@ Every checked graph has unique node IDs and resolved endpoints. An entry, when p
 - [Pipeline tests](tests/pipeline.rs) show a second domain with flattened actions, metadata, optional inputs and failure routes.
 - [Bindings](docs/bindings.md) covers the standard graph types, custom Rust hosts and diagnostics.
 - [Releasing](docs/releases.md) describes the version, package checks and publication controls.
-- [Contributing](AGENTS.md) describes the test-first workflow and CI checks.
+- [Compatibility](docs/compatibility.md) covers upgrades, features and format migrations.
+- [Contributing](CONTRIBUTING.md) explains the test-first workflow and CI checks.
+- [Security](SECURITY.md) explains private reporting and handling untrusted graphs.
 
 Graaf is experimental. The text codec supports the JSON-compatible subset of Serde. Entry IDs, node IDs and edge endpoints can [borrow directly from the input](docs/schema.md#borrowing-identifiers). Other payloads use owned values. Formatting drops comments. A structural proof says nothing about whether an external command will run successfully.
 

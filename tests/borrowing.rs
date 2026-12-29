@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(GraphSchema, Debug, Deserialize, Serialize, PartialEq)]
 #[graaf(require(reachable))]
+#[serde(deny_unknown_fields)]
 struct Network<'a> {
     #[graaf(entry)]
     start: &'a str,
@@ -34,6 +35,7 @@ impl AsRef<str> for StopId<'_> {
 }
 
 #[derive(NodeKind, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 enum Kind {
     Station,
     Terminal { gates: u8 },
@@ -46,6 +48,7 @@ enum Service {
 }
 
 #[derive(Edge, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 struct Line<'a> {
     #[graaf(from)]
     from: &'a str,
@@ -87,6 +90,9 @@ fn graph_identifiers_point_into_the_document_while_payloads_decode_normally() {
         assert!(bytes.contains(&id.as_ptr()));
     }
     let text = graaf::to_string(network).unwrap();
+    let mut stream = Vec::new();
+    graaf::to_writer(&mut stream, network).unwrap();
+    assert_eq!(stream, text.as_bytes());
     let (again, spans) = graaf::from_str_with_spans::<Network>(&text).unwrap();
     assert_eq!(again.graph(), network);
     assert_eq!(&text[spans["lines[0].to"].clone()], "airport");
@@ -111,5 +117,46 @@ fn errors_in_borrowing_graphs_still_identify_the_invalid_reference_or_payload() 
             after.split_whitespace().last().unwrap(),
             "{error}"
         );
+    }
+}
+
+#[test]
+fn data_errors_select_the_offending_record_key_or_value() {
+    for (before, after, path, token) in [
+        (
+            "Terminal { gates: 4 }",
+            "Terminal // 🚉\r\n    {}",
+            "stops[1].kind.Terminal",
+            "Terminal",
+        ),
+        (
+            "gates: 4",
+            "gats:\n        4",
+            "stops[1].kind.Terminal.gats",
+            "gats",
+        ),
+        (
+            "gates: 4",
+            "gates:\n        999",
+            "stops[1].kind.Terminal.gates",
+            "999",
+        ),
+        ("minutes: 13", "mins:\n        13", "lines[0].mins", "mins"),
+        (
+            "entry: central",
+            "entry: central\n    extra:\n        false",
+            "extra",
+            "extra",
+        ),
+        ("entry: central", "", "$", "Network"),
+    ] {
+        let source = format!("// city\n{}", ROUTE.replace(before, after));
+        let plain = graaf::from_str_at::<Network>("map.graaf", &source).unwrap_err();
+        let mapped = graaf::from_str_with_spans::<Network>(&source).unwrap_err();
+        assert_eq!(plain.document(), std::path::Path::new("map.graaf"));
+        for error in [plain, mapped] {
+            assert_eq!(error.path(), path, "{error:?}");
+            assert_eq!(&source[error.span()], token, "{error:?}");
+        }
     }
 }

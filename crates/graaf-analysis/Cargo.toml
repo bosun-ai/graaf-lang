@@ -1,0 +1,22 @@
+[package]
+name = "graaf-analysis"
+description = "Indexed traversal and witnesses for typed Graaf graphs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+
+[dependencies]
+graaf-contracts = { version = "0.1.0", path = "../graaf-contracts", features = ["proofs"], optional = true }
+graaf-core = { version = "0.1.0", path = "../graaf-core" }
+graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
+serde = { version = "1", features = ["derive"], optional = true }
+thiserror = "2"
+
+[lints]
+workspace = true
+
+[features]
+proofs = ["dep:graaf-contracts", "dep:serde"]

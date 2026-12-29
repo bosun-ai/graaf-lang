@@ -51,7 +51,7 @@ An `EdgeKind` variant has one role. All three participate in graph traversal, re
 
 For instance, `review -fail-> explain` followed by `explain -references-> publish` does not let a failed review reach publication in the execution model. Replacing the reference with an execution route does. A node reachable only through references still fails a requirement because it has no execution arrival. A label such as `loop_limit` can select a route without being a result anyone can require.
 
-Some hosts let several results take the same edge. In Bosun, a failure with `continue_on_error` and no remaining failure handler can take the success route. Claiming success in that situation would let a failed review reach a protected step. Use `#[graaf(outcomes = task_outcomes)]` to supply all actual results in edge order. The [derive guide](schema.md#outcome-rules) explains the callback.
+Some hosts let several results take the same edge. For example, a process configured to continue after a failure may fall back to the usual success route. Claiming success in that situation would let a failed review reach a protected step. Use `#[graaf(outcomes = task_outcomes)]` to supply all actual results in edge order. The [derive guide](schema.md#outcome-rules) explains the callback.
 
 Return one result set per stored edge, using `AnyOf(&[])` for each structural relationship. The checker rejects attempts to enable those edges. Include every possible execution transition. Extra transitions can cause conservative rejections. An omitted transition can make an unsafe graph appear safe. Reject cases that the host cannot represent faithfully, such as a parallel join without a rule for combining results.
 
@@ -64,6 +64,7 @@ For each distinct `node.port`, the checker starts at the entry with the fact abs
 - [Relations](../proofs/Graaf/Relations.lean) proves that removing structural edges preserves execution arrivals and the requirement verdict for fixed transition results.
 - [Outcomes](../proofs/Graaf/Outcomes.lean) proves that a single Boolean fact preserves exactly the information needed about the latest named result.
 - [Contracts](../proofs/Graaf/Contracts.lean) proves when witnesses and failing traces establish a claim.
+- [Conjunction](queries.md) explains how to require several results and enforce an independent policy.
 - [Decision](../proofs/Graaf/Decision.lean) proves a terminating reference procedure distinguishes a satisfied requirement, a counterexample and an unreachable target.
 - [Rust tests](../tests/requirements.rs) compare the production search with [Lean-generated answers](../proofs/DecisionCases.lean) on all two-node graphs with two named results. They also replay the reported routes.
 

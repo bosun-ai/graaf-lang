@@ -11,6 +11,9 @@ readme.workspace = true
 [lints]
 workspace = true
 
+[features]
+syntax = []
+
 [dependencies]
 graaf-core = { version = "0.1.0", path = "../graaf-core" }
 graaf-schema = { version = "0.1.0", path = "../graaf-schema" }

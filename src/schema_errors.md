@@ -126,3 +126,59 @@ enum NoDefault {
     #[serde(untagged)] #[graaf(route)] Custom(String),
 }
 ```
+
+Compact declarations need a type, a required flag and a default slot.
+
+```compile_fail
+#[derive(graaf::Field)]
+struct MissingDefault {
+    #[graaf(ty)] unit: String,
+    #[graaf(required)] enforced: bool,
+}
+```
+
+The flag has to be a boolean.
+
+```compile_fail
+#[derive(graaf::Field)]
+struct WrongFlag {
+    #[graaf(ty)] unit: String,
+    #[graaf(required)] enforced: String,
+    #[graaf(default)] ceiling: Option<u16>,
+}
+```
+
+A role cannot be hidden on input or output.
+
+```compile_fail
+#[derive(graaf::Field)]
+struct HiddenDefault {
+    #[graaf(ty)] unit: String,
+    #[graaf(required)] enforced: bool,
+    #[graaf(default)] #[serde(skip)] ceiling: Option<u16>,
+}
+```
+
+A declaration and its metadata need distinct names, including Serde aliases.
+
+```compile_fail
+#[derive(graaf::Field)]
+struct AmbiguousKey {
+    #[graaf(ty)] unit: String,
+    #[graaf(required)] enforced: bool,
+    #[graaf(default)] #[serde(alias = "limit")] ceiling: Option<u16>,
+    limit: String,
+}
+```
+
+A type may define each role only once.
+
+```compile_fail
+#[derive(graaf::Field)]
+struct TwoTypes {
+    #[graaf(ty)] unit: String,
+    #[graaf(ty)] kind: String,
+    #[graaf(required)] enforced: bool,
+    #[graaf(default)] ceiling: Option<u16>,
+}
+```

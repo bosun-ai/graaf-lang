@@ -1,0 +1,9 @@
+Order {
+    entry: payment
+    payment: Authorize
+    stock: Reserve
+    ship: Ship requires [payment.authorized, stock.reserved]
+
+    payment -authorized-> stock -reserved-> ship
+    payment -documents-> ship
+}

@@ -78,9 +78,19 @@ impl<'a> Arrivals<'a> {
         !matches!(self.previous[target][1], Previous::Unseen)
     }
 
-    pub(super) fn failing_route(&self, target: usize) -> Option<Route> {
-        let mut prior = self.previous[target][0];
-        let mut holds = false;
+    #[cfg(feature = "proofs")]
+    pub(super) fn states(&self) -> Vec<crate::ArrivalStates> {
+        self.previous
+            .iter()
+            .map(|[no, yes]| crate::ArrivalStates {
+                absent: !matches!(no, Previous::Unseen),
+                present: !matches!(yes, Previous::Unseen),
+            })
+            .collect()
+    }
+
+    pub(super) fn route(&self, target: usize, mut holds: bool) -> Option<Route> {
+        let mut prior = self.previous[target][usize::from(holds)];
         let mut hops = Vec::new();
         loop {
             match prior {
@@ -108,7 +118,7 @@ impl<'a> Arrivals<'a> {
 
 pub(super) struct Route {
     target: usize,
-    hops: Vec<(u32, Option<&'static str>)>,
+    pub(super) hops: Vec<(u32, Option<&'static str>)>,
 }
 
 impl Route {

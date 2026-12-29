@@ -62,11 +62,35 @@ fn either_reader_rejects_bad_syntax_and_unknown_vocabulary() {
 }
 
 #[test]
+fn both_readers_accept_an_empty_block_before_a_line_break() {
+    let source = RELEASE.replace("\"Publish\" }", "\"\"\"\"\"\"\n    }");
+    for reader in Reader::ALL {
+        let checked = reader.checked::<Release>(&source).unwrap();
+        assert_eq!(checked.graph().steps[1].label.as_deref(), Some(""));
+    }
+}
+
+#[test]
+fn both_readers_keep_the_script_delimiters_inside_the_value() {
+    let script = "print(\"\"\"message\"\"\")";
+    let source = RELEASE.replace("\"ship\"", &format!("\"\"\"\"\n    {script}\n    \"\"\"\""));
+    for reader in Reader::ALL {
+        let checked = reader.checked::<Release>(&source).unwrap();
+        assert!(
+            matches!(&checked.graph().steps[1].kind, Action::Run(command) if command == script)
+        );
+    }
+}
+
+#[test]
 fn both_readers_preserve_block_indentation_escaped_data_and_explicit_names() {
     let source = r#"Release {
         // Reserved words can also be node names.
         entry: entry
-        node entry: Check
+        node entry: Check with { label: >"""
+            Ready
+            to ship
+            """ }
         requires: Run("""
             ship
               🚢
@@ -75,6 +99,10 @@ fn both_readers_preserve_block_indentation_escaped_data_and_explicit_names() {
     }"#;
     for reader in Reader::ALL {
         let checked = reader.checked::<Release>(source).unwrap();
+        assert_eq!(
+            checked.graph().steps[0].label.as_deref(),
+            Some("Ready to ship")
+        );
         let node = &checked.graph().steps[1];
         assert_eq!(node.id, "requires");
         assert!(matches!(&node.kind, Action::Run(command) if command == "ship\n  🚢"));
@@ -119,14 +147,14 @@ fn errors_name_the_field_and_point_to_the_unknown_word() {
 }
 
 #[test]
-fn typed_parameters_nested_records_and_lists_survive_both_readers() {
+fn typed_fields_nested_records_and_lists_survive_both_readers() {
     use serde::Deserialize;
     use std::collections::BTreeMap;
 
     #[derive(Debug, Deserialize, Eq, PartialEq, graaf::GraphSchema)]
-    #[graaf(parameters(inputs))]
     struct Pipeline {
-        inputs: BTreeMap<String, Parameter>,
+        #[serde(rename(serialize = "inputs", deserialize = "controls"))]
+        inputs: BTreeMap<String, Input>,
         #[graaf(entry)]
         first: String,
         #[graaf(nodes)]
@@ -135,11 +163,15 @@ fn typed_parameters_nested_records_and_lists_survive_both_readers() {
         edges: Vec<schema::Route>,
     }
 
-    #[derive(Debug, Deserialize, Eq, PartialEq)]
-    struct Parameter {
-        #[serde(rename = "type")]
+    #[derive(Debug, Deserialize, Eq, PartialEq, graaf::Field)]
+    struct Input {
+        #[graaf(ty)]
         kind: String,
+        #[graaf(required)]
+        #[serde(rename = "mandatory")]
         required: bool,
+        #[graaf(default)]
+        #[serde(rename = "preset")]
         default: Option<Vec<BTreeMap<String, bool>>>,
         description: Option<String>,
     }
@@ -162,6 +194,26 @@ fn typed_parameters_nested_records_and_lists_survive_both_readers() {
     for reader in Reader::ALL {
         let actual = reader.checked::<Pipeline>(source).unwrap();
         assert_eq!(actual.graph(), expected.graph());
+        let input = source.replace("inputs {", "controls {");
+        assert_eq!(
+            reader.checked::<Pipeline>(&input).unwrap().graph(),
+            expected.graph()
+        );
+        for key in ["inputs", "controls"] {
+            let text = format!("Pipeline {{ {key}: {{}} entry: a a: Check }}");
+            assert!(
+                reader
+                    .checked::<Pipeline>(&text)
+                    .unwrap()
+                    .graph()
+                    .inputs
+                    .is_empty()
+            );
+        }
+        let invalid = source.replace("env: String", "env: String? with { preset: [] }");
+        let error = reader.checked::<Pipeline>(&invalid).unwrap_err();
+        assert_eq!(error.path(), "inputs.env.preset", "{reader:?}");
+        assert_eq!(&invalid[error.span()], "preset", "{reader:?}");
     }
 }
 

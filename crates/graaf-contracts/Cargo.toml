@@ -8,6 +8,9 @@ repository.workspace = true
 license.workspace = true
 readme.workspace = true
 
+[features]
+proofs = []
+
 [dependencies]
 graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
 

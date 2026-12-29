@@ -1,0 +1,48 @@
+# Reviewing a graph change
+
+A formatting change should produce an empty report. Losing a required checkpoint deserves a witness, even if the proposal also removed its own requirement. The optional `diff` feature compares two checked revisions of the same host type and evaluates the caller's policies on both.
+
+Run `cargo run --features diff --example compare`. The [example](../examples/compare.rs) opens this order, removes the clause on `ship`, and changes the documentation link into a direct route.
+
+```graaf
+Order {
+    entry: payment
+    payment: Authorize
+    stock: Reserve
+    ship: Ship requires [payment.authorized, stock.reserved]
+
+    payment -authorized-> stock -reserved-> ship
+    payment -documents-> ship
+}
+```
+
+```rust
+let reserved = graaf::Requirement::new("stock", "reserved")?;
+let claim = graaf::Claim::Arrival { at: "ship", requires: &reserved };
+let report = graaf::diff::compare(&before, &after, &[], &[claim])?;
+println!("{report}");
+```
+
+```text
+update [2 -> 2] node ship
+remove [2] payment -documents-> ship
+add [2] payment -authorized-> ship
+ship requires stock.reserved (proven -> counterexample payment -> ship)
+```
+
+## Choosing identities
+
+- By default a node keeps its ID. To transfer identity, pass `&[graaf::diff::Rename { from: "stock", to: "inventory" }]` as the third argument. Mappings apply simultaneously. The graph entry, resolved endpoints and requirement producers follow the mapping. Literal strings and application references stay as written. Renames cannot collapse two identities.
+- For generated documents with revision-local aliases, `compare_by(&before, &after, |node| node.stable_key())` accepts a host function that returns a unique nonempty string for every node. The same key has to mean the same entity across both revisions. The report uses those keys. Run any policies in each graph's local names.
+- A connection uses ordered endpoints and the host's [edge key](schema.md). The ordered-pair rule ignores kind for matching. With neither rule, the effective kind distinguishes parallel groups. The implicit default unit kind equals its explicit spelling. Payload changes still appear.
+- Within one group, pair equal payloads first, in declaration order. Pair the remainder in order as updates, then report surplus occurrences. The position of an indistinguishable duplicate is a deterministic choice. [Lean](../proofs/Graaf/Difference.lean) checks the multiplicity model.
+
+## Reading the result
+
+`Comparison::changes()` lists explicit renames, sorted graph fields, node changes, then edge changes. Payloads use the host's Serde representation without the separate IDs and endpoints. Old occurrences are reported in original order followed by additions in new order. A reorder lists the original positions of surviving occurrences in their new order. Inserting a new item alone does not reorder survivors. Positions start at zero. Use the corresponding revision's source map to locate them.
+
+`Comparison::policies()` retains both [verdicts](queries.md) for every requested claim, even when equal. Only `Status::Proven` satisfies a mandatory policy. A missing ID is invalid. Claims use the caller's original names after a rename. A counterexample includes node IDs, original edge positions and outcomes. `changed()` reports changes of verdict category. A different witness of the same verdict is available in the machine report.
+
+`Display` summarizes changes without dumping payloads. Serialize the report with `serde_json::to_writer` to include payloads and all policy results. Treat the result as sensitive as either input. Missing fields are omitted, so null remains distinct. Use the [editor](editing.md) to apply changes. An empty comparison establishes no additional policy and says nothing about the parts of a larger graph absent from either document.
+
+Comparison materializes the two Serde representations and uses hash tables over their identities and payloads. Expected matching cost is linear in serialized size plus graph field sorting, assuming ordinary hash behavior and small keys. Each policy also pays its [query cost](queries.md). Prefer the default reader when you need only one checked graph.

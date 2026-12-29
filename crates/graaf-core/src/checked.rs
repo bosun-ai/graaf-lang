@@ -1,8 +1,10 @@
 use crate::{
-    Reachability,
+    EdgeIndex, Link, NodeIndex, Reachability,
     adjacency::{Adjacency, index},
 };
-use graaf_schema::{GraphSchema, Node, Violation};
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
+use graaf_schema::{GraphSchema, Node, NodeIssue, Violation};
 
 /// A document and a compact adjacency index checked together at construction.
 /// Editing requires consuming this wrapper and checking the new value.
@@ -48,7 +50,28 @@ impl<G: GraphSchema> Checked<G> {
         self.adjacency
             .arcs_from(source)
             .iter()
-            .map(|arc| (arc.target as usize, &self.graph.edges()[arc.edge as usize]))
+            .map(|arc| (arc.node.index(), &self.graph.edges()[arc.edge.index()]))
+    }
+
+    /// Resolve a dense position, returning nothing outside this graph.
+    pub fn node_at(&self, index: usize) -> Option<NodeIndex> {
+        self.graph.nodes().get(index)?;
+        Some(NodeIndex(u32::try_from(index).ok()?))
+    }
+
+    /// Dense node positions in declaration order.
+    pub fn node_indices(&self) -> impl ExactSizeIterator<Item = NodeIndex> {
+        (0..u32::try_from(self.graph.nodes().len()).unwrap_or_default()).map(NodeIndex)
+    }
+
+    /// Original edge positions in declaration order.
+    pub fn edge_indices(&self) -> impl ExactSizeIterator<Item = EdgeIndex> {
+        (0..u32::try_from(self.graph.edges().len()).unwrap_or_default()).map(EdgeIndex)
+    }
+
+    /// Ordered outgoing links without allocating a separate adjacency list.
+    pub fn links_from(&self, source: NodeIndex) -> &[Link] {
+        self.adjacency.arcs_from(source.index())
     }
 
     /// Exact size of the two adjacency buffers, excluding payloads and allocation overhead.
@@ -77,17 +100,18 @@ impl<G: GraphSchema> Checked<G> {
         reached[root as usize] = true;
         while let Some(node) = stack.pop() {
             for arc in self.adjacency.arcs_from(node as usize) {
-                if !std::mem::replace(&mut reached[arc.target as usize], true) {
-                    discover(arc.edge);
-                    stack.push(arc.target);
+                if !std::mem::replace(&mut reached[arc.node.index()], true) {
+                    discover(arc.edge.0);
+                    stack.push(arc.node.0);
                 }
             }
         }
         if let Some(i) = reached.iter().position(|&visited| !visited) {
             let schema = G::SCHEMA;
-            return Err(Violation::at(
-                format!("{}[{i}].{}", schema.nodes, schema.id),
-                format!("unreachable node '{}'", self.graph.nodes()[i].id()),
+            return Err(Violation::node(
+                Segment::path(&[Field(schema.nodes), Index(i), Field(schema.id)]),
+                NodeIssue::Unreachable,
+                self.graph.nodes()[i].id(),
             ));
         }
         Ok(())
@@ -115,7 +139,7 @@ impl<G: GraphSchema> Checked<G> {
                     stack.pop();
                     continue;
                 };
-                let target = arc.target as usize;
+                let target = arc.node.index();
                 match state[target] {
                     State::Done => {}
                     State::New => {
@@ -125,7 +149,11 @@ impl<G: GraphSchema> Checked<G> {
                     State::Active => {
                         let schema = G::SCHEMA;
                         return Err(Violation::at(
-                            format!("{}[{}].{}", schema.edges, arc.edge, schema.to),
+                            Segment::path(&[
+                                Field(schema.edges),
+                                Index(arc.edge.index()),
+                                Field(schema.to),
+                            ]),
                             format!("cycle returns to '{}'", self.graph.nodes()[target].id()),
                         ));
                     }

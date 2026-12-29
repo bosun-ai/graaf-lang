@@ -48,12 +48,13 @@ pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Docu
         let id = name.as_str();
         match body.as_rule() {
             Rule::chain => connections(schema, id, body, &mut doc.edges)?,
-            Rule::parameters => {
-                if !schema.parameters.contains(&id) {
-                    return Err(Error::new(span(&name), "unknown parameter group").at(id));
-                }
-                let params = data::parameters(body).map_err(|e| e.under(id))?;
-                data::insert(&mut doc.fields, &name, params)?;
+            Rule::declarations => {
+                let map = schema.fields.resolve(id).ok_or_else(|| {
+                    Error::new(span(&name), format!("expected ':' after field '{id}'")).at(id)
+                })?;
+                let entries =
+                    data::declarations(body, map.declaration).map_err(|e| e.under(map.output))?;
+                data::insert(&mut doc.fields, &name, map.input.into(), entries)?;
             }
             _ if !explicit && id == "entry" && schema.entry.is_some() => {
                 let key = schema.entry.unwrap_or("entry");
@@ -73,8 +74,9 @@ pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Docu
                 if id == schema.nodes || id == schema.edges || Some(id) == schema.entry {
                     return Err(Error::new(span(&name), "reserved graph field").at(id));
                 }
+                let input = schema.fields.resolve(id).map_or(id, |map| map.input);
                 let field = data::value(body, 0).map_err(|e| e.under(id))?;
-                data::insert(&mut doc.fields, &name, field)?;
+                data::insert(&mut doc.fields, &name, input.into(), field)?;
             }
         }
     }
@@ -122,7 +124,10 @@ fn node<'s>(schema: &'static Schema, id: &'s str, action: Token<'s>) -> Result<N
         let mut pair = req.into_inner();
         let producer = pair.next().expect("producer").as_str();
         let outcome = edge_kind(schema, &pair.next().expect("outcome")).map_err(|e| e.at(key))?;
-        Some(format!("{producer}.{}", outcome.name).into_boxed_str())
+        Some(Box::new(serde_json::Value::String(format!(
+            "{producer}.{}",
+            outcome.name
+        ))))
     } else {
         None
     };

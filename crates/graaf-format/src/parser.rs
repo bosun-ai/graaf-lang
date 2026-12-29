@@ -2,15 +2,16 @@ use super::{
     Error, SourceMap,
     de::{Document, Edge, Node, Object},
 };
-use graaf_schema::{EdgeRole, EdgeVariant, GraphSchema, Kind, Payload, Schema};
+use graaf_schema::{Declaration, EdgeRole, EdgeVariant, GraphSchema, Kind, Payload, Schema};
 use serde_json::Value;
 use std::ops::Range;
 
 /// The vocabulary an editor can offer at an unfinished identifier.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Expected<'s> {
-    /// A node variant from the graph schema.
-    NodeKind,
+    /// A node variant, unless the host recognizes an ordinary root field.
+    /// Explicit `node` declarations never have an alternative field.
+    NodeKind { field: Option<&'s str> },
     /// A producer ID after the requires keyword.
     Requirement(Vec<&'s str>),
     /// A named result from the producer. Routing-only labels are excluded.
@@ -21,8 +22,13 @@ pub enum Expected<'s> {
     EdgeKind(Vec<&'static str>),
     /// Compatible outcomes when a producer has restricted results.
     Outcomes(Vec<&'static str>),
-    /// A parameter type supplied by the host.
-    ParameterType,
+    /// A type name for an entry in this graph field.
+    FieldType(&'s str),
+    /// A property of the record at this Serde path (empty at the root).
+    /// Excludes keys already written or supplied by the surrounding syntax.
+    Key { path: String, excluded: Vec<String> },
+    /// A scalar, record or list element at this Serde path.
+    Value(String),
 }
 
 /// Inspect the text before the cursor, including any partly typed word.
@@ -42,61 +48,75 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     } else {
         source
     };
-    let mut parser = Parser::<false>::new(source, &G::SCHEMA);
+    let mut parser = Parser::<false, false, true>::new(source, &G::SCHEMA);
     let _ = parser.document();
     parser.expected
 }
 
-pub fn parse<'s, const MAP: bool>(
+pub fn parse<'s, const MAP: bool, const SYNTAX: bool>(
     source: &'s str,
     schema: &'static Schema,
-) -> Result<(Document<'s>, SourceMap), Error> {
-    let mut parser = Parser::<MAP>::new(source, schema);
+) -> Result<(Document<'s>, SourceMap, crate::syntax::Syntax), Error> {
+    let mut parser = Parser::<MAP, SYNTAX>::new(source, schema);
     let value = parser.document()?;
-    Ok((value, parser.spans))
+    Ok((value, parser.spans, parser.syntax))
 }
 
-struct Parser<'s, const MAP: bool> {
+struct Parser<'s, const MAP: bool, const SYNTAX: bool = false, const COMPLETE: bool = false> {
+    syntax: crate::syntax::Syntax,
     source: &'s str,
     at: usize,
     spans: SourceMap,
     schema: &'static Schema,
     expected: Option<Expected<'s>>,
+    in_comment: bool,
 }
 
-impl<'s, const MAP: bool> Parser<'s, MAP> {
+impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
+    Parser<'s, MAP, SYNTAX, COMPLETE>
+{
     fn new(source: &'s str, schema: &'static Schema) -> Self {
         Self {
             source,
             schema,
             at: 0,
             spans: SourceMap::new(),
+            syntax: crate::syntax::Syntax::default(),
             expected: None,
+            in_comment: false,
         }
     }
 
-    // A final line comment consumes the cursor until the next newline.
+    fn at_cursor(&self) -> bool {
+        COMPLETE && self.rest().is_empty() && !self.in_comment
+    }
+
     fn cursor_after_trivia(&mut self) -> bool {
-        let start = self.at;
         self.trivia();
-        self.rest().is_empty()
-            && !self.source[start..]
-                .rsplit('\n')
-                .next()
-                .is_some_and(|line| line.contains("//"))
+        self.at_cursor()
     }
 
     // The usual success path does not allocate path strings or a source map.
     fn member(base: &str, name: &str) -> String {
-        if MAP {
-            format!("{base}.{name}")
+        if MAP || COMPLETE {
+            let mut path = base.to_owned();
+            crate::Segment::Key(name).push(&mut path);
+            path
+        } else {
+            String::new()
+        }
+    }
+
+    fn row(field: &str, index: usize) -> String {
+        if MAP || COMPLETE {
+            crate::Segment::path(&[crate::Segment::Field(field), crate::Segment::Index(index)])
         } else {
             String::new()
         }
     }
 
     fn element(base: &str, index: usize) -> String {
-        if MAP {
+        if MAP || COMPLETE {
             format!("{base}[{index}]")
         } else {
             String::new()
@@ -130,7 +150,15 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             let text = self.rest().trim_start();
             self.at = self.source.len() - text.len();
             if text.starts_with("//") {
+                let start = self.at;
                 self.at += text.find('\n').unwrap_or(text.len());
+                // Lookahead for optional clauses can consume the same comment twice.
+                if COMPLETE && self.at == self.source.len() {
+                    self.in_comment = true;
+                }
+                if SYNTAX && self.syntax.comments.last().is_none_or(|r| r.start < start) {
+                    self.syntax.comments.push(start..self.at);
+                }
             } else {
                 break;
             }
@@ -183,13 +211,17 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
 
     fn string(&mut self) -> Result<String, Error> {
         self.trivia();
-        if self.take("\"\"\"") {
+        let folded = self.rest().starts_with(">\"\"\"");
+        if folded || self.rest().starts_with("\"\"\"") {
+            self.at += usize::from(folded);
+            let fence = crate::block::delimiter(self.rest());
+            self.at += fence.len();
             let text = self.rest();
             let end = text
-                .find("\"\"\"")
+                .find(fence)
                 .ok_or_else(|| self.error("unterminated block string"))?;
-            self.at += end + 3;
-            return Ok(block(&text[..end]));
+            self.at += end + fence.len();
+            return Ok(crate::block::read(&text[..end], folded));
         }
         let mut reader = serde_json::Deserializer::from_str(self.rest()).into_iter::<String>();
         let text = reader
@@ -202,14 +234,36 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
 
     fn key(&mut self) -> Result<String, Error> {
         self.trivia();
-        if self.rest().starts_with('"') {
+        if self.rest().starts_with('"') || self.rest().starts_with(">\"\"\"") {
             self.string()
         } else {
             self.identifier().map(str::to_owned)
         }
     }
 
-    fn document(&mut self) -> Result<Document<'s>, Error> {
+    // A following declaration or closing delimiter belongs to the next
+    // token. Point at the field whose value is missing instead.
+    fn value_missing(&self) -> bool {
+        let rest = self.rest();
+        rest.is_empty()
+            || rest.starts_with([',', '}'])
+            || (rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && rest
+                    .trim_start_matches(|c: char| {
+                        c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
+                    })
+                    .trim_start()
+                    .starts_with(':'))
+    }
+
+    fn require_value(&self, key: Range<usize>) -> Result<(), Error> {
+        if self.value_missing() {
+            return Err(Error::new(key, "expected a value after ':'"));
+        }
+        Ok(())
+    }
+
+    fn header(&mut self) -> Result<(), Error> {
         let s = self.schema;
         self.take("\u{feff}");
         let ty = self.identifier()?;
@@ -219,9 +273,42 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 format!("expected graph type '{}'", s.name),
             ));
         }
-        self.expect("{")?;
+        self.record("$", self.at - ty.len()..self.at);
+        self.expect("{")
+    }
+
+    fn root_keys(&self, graph: &Document<'_>) -> Expected<'s> {
+        let s = self.schema;
+        let mut excluded = vec![s.nodes.to_owned(), s.edges.to_owned()];
+        if let Some(key) = s.entry.filter(|&key| key != "entry") {
+            excluded.push(key.to_owned());
+        }
+        if graph.entry.is_some() {
+            excluded.push("entry".to_owned());
+        }
+        excluded.extend(graph.fields.keys().map(|name| {
+            s.fields
+                .resolve(name)
+                .map_or(name.as_str(), |m| m.output)
+                .to_owned()
+        }));
+        Expected::Key {
+            path: String::new(),
+            excluded,
+        }
+    }
+
+    fn document(&mut self) -> Result<Document<'s>, Error> {
+        self.header()?;
+        let s = self.schema;
         let mut graph = Document::default();
+        if SYNTAX {
+            self.syntax.body.start = self.at;
+        }
         while !self.take("}") {
+            if self.at_cursor() {
+                self.expected = Some(self.root_keys(&graph));
+            }
             let start = self.at;
             let name = self.identifier()?;
             let mut name_span = start..self.at;
@@ -240,64 +327,104 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             };
             if explicit {
                 self.expect(":")
-                    .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
+                    .map_err(|e| e.at(&Self::row(s.nodes, graph.nodes.len())))?;
             }
-            if !explicit && s.parameters.contains(&name) && self.rest().starts_with('{') {
-                let parameters = self.parameters(name).map_err(|e| e.at(name))?;
-                insert(&mut graph.fields, name, parameters, name_span).map_err(|e| e.at(name))?;
+            if !explicit && self.rest().starts_with('{') {
+                self.graph_field(&mut graph.fields, name, name_span, true)?;
             } else if !explicit && !self.take(":") {
                 self.connections(name, name_span, &mut graph)
-                    .map_err(|e| e.at(&Self::element(s.edges, graph.edges.len())))?;
+                    .map_err(|e| e.at(&Self::row(s.edges, graph.edges.len())))?;
             } else if !explicit && name == "entry" && s.entry.is_some() {
-                let key = s.entry.unwrap_or("entry");
+                let key = Self::member("", s.entry.unwrap_or("entry"));
                 self.trivia();
+                self.require_value(name_span.clone())
+                    .map_err(|e| e.at(&key))?;
                 let pos = self.at;
-                let id = self.identifier().map_err(|e| e.at(key))?;
-                self.record(key, pos..self.at);
+                let id = self.identifier().map_err(|e| e.at(&key))?;
+                self.record(&key, pos..self.at);
                 if graph.entry.replace(id).is_some() {
-                    return Err(Error::new(name_span, "duplicate entry").at(key));
+                    return Err(Error::new(name_span, "duplicate entry").at(&key));
                 }
             } else {
-                if self.cursor_after_trivia()
-                    && (explicit
-                        || !(s.header.contains(&name)
-                            || s.footer.contains(&name)
-                            || s.parameters.contains(&name)))
-                {
-                    self.expected = Some(Expected::NodeKind);
+                if self.cursor_after_trivia() {
+                    let group = s.fields.resolve(name);
+                    let known =
+                        s.header.contains(&name) || s.footer.contains(&name) || group.is_some();
+                    self.expected = Some(if known && !explicit {
+                        Expected::Value(Self::member("", group.map_or(name, |map| map.output)))
+                    } else {
+                        Expected::NodeKind {
+                            field: (!explicit).then_some(name),
+                        }
+                    });
                 }
+                self.require_value(name_span.clone())
+                    .map_err(|e| e.at(name))?;
                 if explicit || self.rest().starts_with(|ch: char| ch.is_ascii_uppercase()) {
                     let pos = self.at;
                     let kind = self
                         .identifier()
-                        .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
+                        .map_err(|e| e.at(&Self::row(s.nodes, graph.nodes.len())))?;
                     let kind = s.kinds.iter().find(|k| k.name == kind).ok_or_else(|| {
                         Error::new(pos..self.at, format!("unknown node kind '{kind}'"))
-                            .at(&Self::element(s.nodes, graph.nodes.len()))
+                            .at(&Self::row(s.nodes, graph.nodes.len()))
                     })?;
                     let node = self
                         .node(name, name_span, kind, &graph.nodes)
-                        .map_err(|e| e.at(&Self::element(s.nodes, graph.nodes.len())))?;
+                        .map_err(|e| e.at(&Self::row(s.nodes, graph.nodes.len())))?;
+                    if SYNTAX && explicit {
+                        self.record(Self::row(s.nodes, graph.nodes.len()), start..self.at);
+                    }
                     graph.nodes.push(node);
                 } else {
-                    if name == s.nodes || name == s.edges || Some(name) == s.entry {
-                        return Err(Error::new(
-                            name_span,
-                            format!("reserved graph field '{name}'"),
-                        )
-                        .at(name));
-                    }
-                    let data = self.value(name, 0)?;
-                    insert(&mut graph.fields, name, data, name_span).map_err(|e| e.at(name))?;
+                    self.graph_field(&mut graph.fields, name, name_span, false)?;
                 }
             }
             self.separator()?;
+        }
+        if SYNTAX {
+            self.syntax.body.end = self.at - 1;
         }
         self.trivia();
         if !self.rest().is_empty() {
             return Err(self.error("unexpected text after graph"));
         }
         Ok(graph)
+    }
+
+    fn graph_field(
+        &mut self,
+        data: &mut Object,
+        name: &str,
+        span: Range<usize>,
+        compact: bool,
+    ) -> Result<(), Error> {
+        let s = self.schema;
+        let group = s.fields.resolve(name);
+        let field = group.map_or(name, |map| map.output);
+        let path = Self::member("", field);
+        if field == s.nodes || field == s.edges || Some(field) == s.entry {
+            return Err(Error::new(span, format!("reserved graph field '{name}'")).at(&path));
+        }
+        let value = if compact {
+            let Some(map) = group else {
+                return Err(
+                    Error::new(span, format!("expected ':' after field '{name}'")).at(&path),
+                );
+            };
+            if SYNTAX {
+                self.syntax.groups.push((self.at, span.clone()));
+            }
+            self.declarations(map.output, map.declaration, &path)
+                .map_err(|e| e.at(&path))?
+        } else {
+            if SYNTAX {
+                self.syntax.keys.push((self.at, span.clone()));
+            }
+            self.value(&path, 0)?
+        };
+        let input = group.map_or(name, |map| map.input);
+        insert(data, input, value, span).map_err(|e| e.at(&path))
     }
 
     fn node(
@@ -308,12 +435,13 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         prior: &[Node<'s>],
     ) -> Result<Node<'s>, Error> {
         let s = self.schema;
-        let path = Self::element(s.nodes, prior.len());
+        let path = Self::row(s.nodes, prior.len());
         self.record(Self::member(&path, s.id), span.clone());
         let action = s
             .action
             .map_or_else(|| path.clone(), |a| Self::member(&path, a));
         let field = Self::member(&action, kind.field);
+        let kind_end = self.at;
         let payload = if kind.unit {
             if s.action.is_none() {
                 return Err(Error::new(
@@ -328,33 +456,21 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             Some(value)
         } else {
             let pos = self.at;
-            let data = self.object(&field, 0).map_err(|e| e.at(&field))?;
+            let name = kind_end - kind.name.len()..kind_end;
+            if !self.rest().starts_with('{') {
+                return Err(Error::new(name, "expected a node payload in '(' or '{'").at(&field));
+            }
+            if SYNTAX {
+                self.syntax.keys.push((pos, name));
+            }
+            let data = self
+                .object(&field, 0, Fields::Data)
+                .map_err(|e| e.at(&field))?;
             self.record(field, pos..self.at);
             Some(Value::Object(data))
         };
         let requirement = self.requirement(&path, prior)?;
-        let mark = self.at;
-        let fields = self.metadata(&path)?;
-        for key in fields.keys() {
-            if Some(key.as_str()) == s.requires {
-                return Err(
-                    Error::new(mark..self.at, "use requires node.port before with")
-                        .at(&Self::member(&path, key)),
-                );
-            }
-            if key == s.id || Some(key.as_str()) == s.action {
-                return Err(
-                    Error::new(mark..self.at, format!("duplicate field '{key}'"))
-                        .at(&Self::member(&path, key)),
-                );
-            }
-            if s.action.is_none() && s.kinds.iter().any(|k| k.field == key) {
-                return Err(
-                    Error::new(mark..self.at, "node metadata cannot change its kind")
-                        .at(&Self::member(&path, key)),
-                );
-            }
-        }
+        let fields = self.metadata(&path, Fields::Node)?;
         self.record(path, span.start..self.at);
         Ok(Node {
             id: name,
@@ -365,7 +481,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         })
     }
 
-    fn requirement(&mut self, node: &str, prior: &[Node<'s>]) -> Result<Option<Box<str>>, Error> {
+    fn requirement(&mut self, node: &str, prior: &[Node<'s>]) -> Result<Option<Box<Value>>, Error> {
         let mark = self.at;
         self.trivia();
         if !self.rest().starts_with("requires") || self.identifier()? != "requires" {
@@ -386,17 +502,40 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         if !separated {
             return Err(Error::new(mark..self.at, "expected whitespace before requires").at(&path));
         }
+        let start = self.at;
+        let value = if self.take("[") {
+            let mut list = Vec::new();
+            while !self.take("]") {
+                let item = Self::element(&path, list.len());
+                let cursor = self.cursor_after_trivia();
+                list.push(self.fact(&item, prior, cursor)?);
+                if !self.take(",") && !self.rest().starts_with(']') {
+                    return Err(self.error("expected ',' between facts").at(&path));
+                }
+            }
+            if list.is_empty() {
+                return Err(Error::new(start..self.at, "expected at least one fact").at(&path));
+            }
+            self.record(path, start..self.at);
+            Value::Array(list)
+        } else {
+            self.fact(&path, prior, cursor)?
+        };
+        Ok(Some(Box::new(value)))
+    }
+
+    fn fact(&mut self, path: &str, prior: &[Node<'s>], cursor: bool) -> Result<Value, Error> {
         if cursor {
             self.expected = Some(Expected::Requirement(prior.iter().map(|n| n.id).collect()));
         }
         let start = self.at;
-        let producer = self.identifier().map_err(|e| e.at(&path))?;
-        self.expect(".").map_err(|e| e.at(&path))?;
+        let producer = self.identifier().map_err(|e| e.at(path))?;
+        self.expect(".").map_err(|e| e.at(path))?;
         let (port, _) = self
             .edge_kind(producer, prior, Expected::Outcome)
-            .map_err(|e| e.at(&path))?;
+            .map_err(|e| e.at(path))?;
         self.record(path, start..self.at);
-        Ok(Some(format!("{producer}.{}", port.name).into_boxed_str()))
+        Ok(Value::String(format!("{producer}.{}", port.name)))
     }
 
     fn edge_kind(
@@ -416,11 +555,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 .iter()
                 .find(|node| node.id == source)
                 .map(|node| node.kind.name);
-            let choices = self
-                .schema
-                .ports
-                .iter()
-                .filter(|edge| kind.is_none_or(|name| edge.accepts_source(name)));
+            let choices = self.schema.suggest_edges(kind, None);
             self.expected = Some(match expected {
                 Expected::Port
                     if self
@@ -465,23 +600,28 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         Ok((kind, start..self.at))
     }
 
-    fn metadata(&mut self, path: &str) -> Result<Object, Error> {
+    fn metadata(&mut self, path: &str, fields: Fields) -> Result<Object, Error> {
         let mark = self.at;
         self.trivia();
         if self.rest().starts_with("with") && self.identifier()? == "with" {
             self.trivia();
             if self.rest().starts_with('{') {
-                return self.object(path, 0);
+                return self.object(path, 0, fields);
             }
         }
         self.at = mark;
         Ok(Object::new())
     }
 
-    fn parameters(&mut self, group: &str) -> Result<Value, Error> {
+    fn declarations(
+        &mut self,
+        field: &'static str,
+        fields: &'static Declaration,
+        group: &str,
+    ) -> Result<Value, Error> {
         let start = self.at;
         self.expect("{")?;
-        let mut params = Object::new();
+        let mut entries = Object::new();
         while !self.take("}") {
             let at = self.at;
             let name = self.key()?;
@@ -489,37 +629,54 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             let key = at..self.at;
             self.expect(":").map_err(|e| e.at(&path))?;
             if self.cursor_after_trivia() {
-                self.expected = Some(Expected::ParameterType);
+                self.expected = Some(Expected::FieldType(field));
             }
             let ty_at = self.at;
-            let type_path = Self::member(&path, "type");
+            let type_path = Self::member(&path, fields.ty);
+            self.require_value(key.clone())
+                .map_err(|e| e.at(&type_path))?;
             let ty = self.identifier().map_err(|e| e.at(&type_path))?;
-            self.record(type_path, ty_at..self.at);
+            let mut marker = ty_at..self.at;
+            if SYNTAX {
+                self.syntax.declarations.push((ty_at, fields));
+            }
+            self.record(type_path, marker.clone());
             let optional = self.take("?");
-            let mut parameter = Object::new();
-            if !optional && self.take("=") {
-                let value = self.value(&Self::member(&path, "default"), 0)?;
-                parameter.insert("default".into(), value);
+            if optional {
+                marker = self.at - 1..self.at;
             }
-            let required = !optional && !parameter.contains_key("default");
-            parameter.insert("type".into(), ty.into());
-            parameter.insert("required".into(), required.into());
-            for (field, value) in self.metadata(&path)? {
-                if matches!(field.as_str(), "type" | "required" | "default") {
-                    return Err(Error::new(
-                        at..self.at,
-                        format!("'{field}' belongs in the parameter declaration"),
-                    )
-                    .at(&Self::member(&path, &field)));
+            let mut entry = Object::new();
+            let has_default = self.take("=");
+            if has_default {
+                marker = self.at - 1..self.at;
+                let default = Self::member(&path, fields.default);
+                if optional {
+                    return Err(
+                        Error::new(marker, "a default already makes a field optional").at(&default),
+                    );
                 }
-                parameter.insert(field, value);
+                if self.cursor_after_trivia() {
+                    self.expected = Some(Expected::Value(default.clone()));
+                }
+                if self.value_missing() {
+                    return Err(Error::new(marker, "expected a value after '='").at(&default));
+                }
+                let value = self.value(&default, 0)?;
+                if value.is_string() && self.rest().trim_start().starts_with(':') {
+                    return Err(Error::new(marker, "expected a value after '='").at(&default));
+                }
+                entry.insert(fields.default.into(), value);
             }
-            insert(&mut params, &name, parameter.into(), key).map_err(|e| e.at(&path))?;
+            self.record(Self::member(&path, fields.required), marker);
+            entry.insert(fields.ty.into(), ty.into());
+            entry.insert(fields.required.into(), (!optional && !has_default).into());
+            entry.extend(self.metadata(&path, Fields::Declaration(fields))?);
+            insert(&mut entries, &name, entry.into(), key).map_err(|e| e.at(&path))?;
             self.record(path, at..self.at);
             self.separator()?;
         }
         self.record(group, start..self.at);
-        Ok(params.into())
+        Ok(entries.into())
     }
 
     fn connections(
@@ -531,7 +688,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         let s = self.schema;
         let mut previous_end = span.end;
         loop {
-            let path = Self::element(s.edges, graph.edges.len());
+            let path = Self::row(s.edges, graph.edges.len());
             let kind_path = Self::member(&path, s.port.unwrap_or("port"));
             self.trivia();
             let arrow = self.at;
@@ -556,7 +713,15 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 self.expect("->").map_err(|e| e.at(&kind_path))?;
                 (Some(kind), payload)
             };
+            let arrow_span = arrow..self.at;
             self.trivia();
+            if self.value_missing() {
+                return Err(Error::new(arrow_span, "expected an edge target")
+                    .at(&Self::member(&path, s.to)));
+            }
+            if SYNTAX {
+                self.syntax.arrows.push(arrow_span);
+            }
             let target_start = self.at;
             let target = self
                 .identifier()
@@ -564,19 +729,15 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
             let target_span = target_start..self.at;
             self.trivia();
             let metadata = if self.rest().starts_with('{') {
-                let start = self.at;
-                let props = self.object(&path, 0).map_err(|e| e.at(&path))?;
-                for key in [Some(s.from), Some(s.to), port.and(s.port)]
-                    .into_iter()
-                    .flatten()
-                {
-                    if props.contains_key(key) {
-                        return Err(
-                            Error::new(start..self.at, format!("duplicate field '{key}'"))
-                                .at(&Self::member(&path, key)),
-                        );
-                    }
-                }
+                let props = self
+                    .object(
+                        &path,
+                        0,
+                        Fields::Edge {
+                            named: port.is_some(),
+                        },
+                    )
+                    .map_err(|e| e.at(&path))?;
                 Some(Box::new(props))
             } else {
                 None
@@ -618,23 +779,51 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 Ok(Some(value))
             }
             Payload::Record => {
-                let value = self.object(&field, 0).map_err(|e| e.at(&field))?;
+                let value = self
+                    .object(&field, 0, Fields::Data)
+                    .map_err(|e| e.at(&field))?;
                 self.record(field, start..self.at);
                 Ok(Some(Value::Object(value)))
             }
         }
     }
 
-    fn object(&mut self, path: &str, depth: usize) -> Result<Object, Error> {
+    fn object(&mut self, path: &str, depth: usize, fields: Fields) -> Result<Object, Error> {
         self.expect("{")?;
         let mut map = Object::new();
         while !self.take("}") {
+            if self.at_cursor() {
+                let excluded = fields
+                    .reserved(self.schema)
+                    .map(str::to_owned)
+                    .chain(map.keys().cloned())
+                    .collect();
+                self.expected = Some(Expected::Key {
+                    path: path.into(),
+                    excluded,
+                });
+            }
             let start = self.at;
             let key = self.key()?;
             let end = self.at;
             let field = Self::member(path, &key);
+            fields
+                .check(self.schema, &key, start..end)
+                .map_err(|e| e.at(&field))?;
             self.expect(":").map_err(|e| e.at(&field))?;
+            if self.cursor_after_trivia() {
+                self.expected = Some(Expected::Value(field.clone()));
+            }
+            self.require_value(start..end).map_err(|e| e.at(&field))?;
+            if SYNTAX {
+                // Capture before descending so the value offsets stay sorted.
+                self.syntax.keys.push((self.at, start..end));
+            }
             let val = self.value(&field, depth + 1)?;
+            // A quoted key is also a valid string until its colon appears.
+            if val.is_string() && self.rest().trim_start().starts_with(':') {
+                return Err(Error::new(start..end, "expected a value after ':'").at(&field));
+            }
             insert(&mut map, &key, val, start..end).map_err(|e| e.at(&field))?;
             self.separator()?;
         }
@@ -651,8 +840,11 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
         }
         self.trivia();
         let start = self.at;
+        if self.at_cursor() {
+            self.expected = Some(Expected::Value(path.into()));
+        }
         let data = match self.rest().as_bytes().first() {
-            Some(b'{') => Value::Object(self.object(path, depth)?),
+            Some(b'{') => Value::Object(self.object(path, depth, Fields::Data)?),
             Some(b'[') => {
                 self.at += 1;
                 let mut output = Vec::new();
@@ -664,6 +856,7 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
                 }
                 Value::Array(output)
             }
+            Some(b'>') if self.rest().starts_with(">\"\"\"") => Value::String(self.string()?),
             Some(b'"') => Value::String(self.string()?),
             Some(b'-' | b'0'..=b'9') => {
                 let end = self
@@ -689,34 +882,60 @@ impl<'s, const MAP: bool> Parser<'s, MAP> {
     }
 }
 
+// Check metadata as its keys are read, while their source ranges are known.
+#[derive(Clone, Copy)]
+enum Fields {
+    Data,
+    Node,
+    Edge { named: bool },
+    Declaration(&'static Declaration),
+}
+
+impl Fields {
+    // Validation and completion must agree about keys supplied by syntax.
+    fn reserved(self, s: &Schema) -> impl Iterator<Item = &'static str> {
+        let mut aliases = [].as_slice();
+        let mut variants = [].as_slice();
+        let names = match self {
+            Self::Data => [None; 3],
+            Self::Node => {
+                if s.action.is_none() {
+                    variants = s.kinds;
+                }
+                [Some(s.id), s.requires, s.action]
+            }
+            Self::Edge { named } => [Some(s.from), Some(s.to), s.port.filter(|_| named)],
+            Self::Declaration(fields) => {
+                aliases = fields.aliases;
+                [Some(fields.ty), Some(fields.required), Some(fields.default)]
+            }
+        };
+        names
+            .into_iter()
+            .flatten()
+            .chain(aliases.iter().copied())
+            .chain(variants.iter().map(|k| k.field))
+    }
+
+    fn check(self, s: &Schema, key: &str, span: Range<usize>) -> Result<(), Error> {
+        if matches!(self, Self::Data) || !self.reserved(s).any(|k| k == key) {
+            return Ok(());
+        }
+        let message = match self {
+            Self::Node if Some(key) == s.requires => "use requires node.port before with".into(),
+            Self::Node if s.action.is_none() && key != s.id => {
+                "node metadata cannot change its kind".into()
+            }
+            Self::Declaration(_) => format!("'{key}' belongs in the field declaration"),
+            _ => format!("duplicate field '{key}'"),
+        };
+        Err(Error::new(span, message))
+    }
+}
+
 fn insert(map: &mut Object, key: &str, value: Value, span: Range<usize>) -> Result<(), Error> {
     if map.insert(key.into(), value).is_some() {
         return Err(Error::new(span, format!("duplicate field '{key}'")));
     }
     Ok(())
-}
-
-fn block(text: &str) -> String {
-    let Some(body) = text
-        .strip_prefix("\r\n")
-        .or_else(|| text.strip_prefix('\n'))
-    else {
-        return text.into();
-    };
-    let Some((lines, indent)) = body.rsplit_once('\n') else {
-        return body.into();
-    };
-    if !indent.trim().is_empty() {
-        return body.into();
-    }
-    let mut result = String::with_capacity(lines.len());
-    for (index, line) in lines.split('\n').enumerate() {
-        if index != 0 {
-            result.push('\n');
-        }
-        // Every line, including the last, was followed by the block's line break.
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        result.push_str(line.strip_prefix(indent).unwrap_or(line));
-    }
-    result
 }

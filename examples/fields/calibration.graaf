@@ -1,0 +1,11 @@
+Calibration {
+    name: "Night camera"
+    limits {
+        width: Pixels
+        height: Pixels?
+        burst: Frames = 5
+    }
+    start: Capture
+    finish: Capture
+    start -> finish
+}

@@ -18,7 +18,7 @@ fn parse(source: &str, schema: &str) -> Value {
 fn every_package_reads_the_same_checked_data_and_prints_it_again() {
     assert_eq!(
         call(&json!({"op":"schemas"}))["ok"],
-        json!(["Graph", "Dag"])
+        json!(["Graph", "Dag", "Multigraph"])
     );
     let graph: Value = serde_json::from_str(include_str!("../fixtures/publish.json")).unwrap();
     let result = parse(SOURCE, "Dag");
@@ -110,4 +110,37 @@ fn host_metadata_and_json_data_survive_a_round_trip() {
     assert_eq!(parse(text["ok"].as_str().unwrap(), "Graph"), read);
     let bad = parse(&source.replace("label:", "lable:"), "Graph");
     assert_eq!(bad["error"]["path"], "nodes[0].lable");
+}
+
+#[test]
+fn the_structural_host_accepts_parallel_links_without_an_entry_or_execution_vocabulary() {
+    let source = include_str!("../fixtures/network.graaf");
+    let graph: Value = serde_json::from_str(include_str!("../fixtures/network.json")).unwrap();
+    let result = parse(source, "Multigraph");
+    assert_eq!(result, json!({"ok":graph}));
+    let written = call(&json!({"op":"format","schema":"Multigraph","graph":graph}));
+    assert_eq!(parse(written["ok"].as_str().unwrap(), "Multigraph"), result);
+    let schema = call(&json!({"op":"schema","schema":"Multigraph"}));
+    assert!(schema["ok"]["entry"].is_null());
+    assert_eq!(schema["ok"]["ports"][0]["role"], "relation");
+    for bad in [
+        source.replace("-link->", "-pass->"),
+        source.replace("unused: Node", "unused: Node requires app.pass"),
+    ] {
+        assert!(parse(&bad, "Multigraph").get("error").is_some());
+    }
+}
+
+#[test]
+fn installed_hosts_keep_all_requirements_and_both_conflict_locations() {
+    let graph = parse(include_str!("../fixtures/required.graaf"), "Dag");
+    assert_eq!(
+        graph["ok"]["nodes"][2]["requires"],
+        json!(["a.pass", "b.fail"])
+    );
+    let failure = parse("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", "Dag");
+    let error = &failure["error"];
+    assert_eq!(error["path"], "edges[1].to");
+    assert_eq!(error["conflict"]["path"], "edges[0].to");
+    assert_ne!(error["span"], error["conflict"]["span"]);
 }

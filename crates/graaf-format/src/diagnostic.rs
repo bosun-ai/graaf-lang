@@ -1,3 +1,5 @@
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
 use graaf_schema::Violation;
 use serde::de::{Expected, Unexpected};
 use std::{collections::HashMap, fmt, ops::Range, path::Path};
@@ -20,6 +22,7 @@ struct Diagnostic {
     span: Range<usize>,
     message: Box<str>,
     route: Box<[Range<usize>]>,
+    conflict: Option<(Box<str>, Range<usize>)>,
     #[source]
     source: Option<Box<dyn std::error::Error + Send + Sync>>,
     scalar: Option<Box<str>>,
@@ -34,6 +37,7 @@ impl Error {
                 span,
                 message: message.into().into_boxed_str(),
                 route: Box::default(),
+                conflict: None,
                 source: None,
                 scalar: None,
             }),
@@ -74,6 +78,8 @@ impl Error {
     pub(super) fn under(mut self, path: &str) -> Self {
         self.details.path = if self.details.path.as_ref() == "$" {
             path.into()
+        } else if self.details.path.starts_with('[') {
+            format!("{path}{}", self.details.path).into_boxed_str()
         } else {
             format!("{path}.{}", self.details.path).into_boxed_str()
         };
@@ -83,22 +89,54 @@ impl Error {
     pub(super) fn rule(violation: Violation, edges: &str, spans: &SourceMap, len: usize) -> Self {
         let mut error = Self::new(location(spans, &violation.path, len), &violation.message)
             .at(&violation.path);
+        error.details.conflict = violation
+            .conflict()
+            .map(|path| (path.into(), location(spans, path, len)));
         error.details.route = violation
             .route()
             .iter()
-            .filter_map(|index| spans.get(&format!("{edges}[{index}]")).cloned())
+            .filter_map(|index| {
+                spans
+                    .get(&Segment::path(&[Field(edges), Index(*index as usize)]))
+                    .cloned()
+            })
             .collect();
         error.with_source(violation)
     }
 
-    pub(super) fn locate(mut self, source: &str, spans: &SourceMap) -> Self {
+    pub(super) fn locate(
+        mut self,
+        source: &str,
+        spans: &SourceMap,
+        syntax: &crate::syntax::Syntax,
+    ) -> Self {
         // Serde buffers flattened records before decoding them. It can report
         // only the parent path in that case. Narrow it only if the offending
         // literal uniquely identifies a field inside that record.
-        if let Some(value) = self.details.scalar.take() {
-            let prefix = format!("{}.", self.details.path);
+        let variant = self
+            .details
+            .message
+            .strip_prefix("unknown variant `")
+            .and_then(|tail| tail.split_once('`'))
+            .map(|(name, _)| name);
+        let scalar = self.details.scalar.take();
+        if let Some(value) = scalar.as_deref().or(variant) {
+            let parent = self.details.path.as_ref();
             let mut matching = spans.iter().filter(|(key, range)| {
-                key.starts_with(&prefix) && source[(*range).clone()] == *value
+                let child = if parent == "$" {
+                    key.as_str() != "$"
+                } else {
+                    key.strip_prefix(parent)
+                        .is_some_and(|suffix| suffix.starts_with(['.', '[']))
+                };
+                // A bare type also implies a required flag at this position.
+                // Only its type member can be the unrecognized variant.
+                child
+                    && &source[(*range).clone()] == value
+                    && (variant.is_none()
+                        || syntax
+                            .declaration(range.start)
+                            .is_none_or(|fields| crate::Segment::Field(fields.ty).ends(key)))
             });
             if let Some((path, _)) = matching.next()
                 && matching.next().is_none()
@@ -106,7 +144,35 @@ impl Error {
                 self.details.path = path.as_str().into();
             }
         }
-        self.details.span = location(spans, &self.details.path, source.len());
+        let message = self.details.message.as_ref();
+        // Internally tagged records can reject a key after Serde has left
+        // the member. Use the name only if the map confirms a direct child.
+        let rejected = ["unknown field `", "duplicate field `"]
+            .into_iter()
+            .find_map(|prefix| {
+                let (_, rest) = message.split_once(prefix)?;
+                rest.split_once('`').map(|(key, _)| key)
+            });
+        if let Some(name) = rejected {
+            let mut path = self.details.path.to_string();
+            if !crate::Segment::Key(name).ends(&path) {
+                crate::Segment::Key(name).push(&mut path);
+                if spans.contains_key(&path) {
+                    self.details.path = path.into_boxed_str();
+                }
+            }
+        }
+        let value = location(spans, &self.details.path, source.len());
+        // Missing members belong to their record. If the record itself
+        // has the wrong type, show its value just like any other literal.
+        let key = rejected.is_some()
+            || message.contains("invalid key `")
+            || (source[value.clone()].starts_with('{') && !message.contains("invalid type: map"));
+        self.details.span = if key {
+            syntax.key_for(value.start).unwrap_or(value)
+        } else {
+            value
+        };
         self
     }
 
@@ -128,6 +194,15 @@ impl Error {
         self.details.span.clone()
     }
 
+    /// Path and byte range of the first occurrence in a duplicate diagnostic.
+    #[must_use]
+    pub fn conflict(&self) -> Option<(&str, Range<usize>)> {
+        self.details
+            .conflict
+            .as_ref()
+            .map(|(path, span)| (path.as_ref(), span.clone()))
+    }
+
     /// Source spans of the edges in the counterexample, in traversal order.
     #[must_use]
     pub fn route(&self) -> &[Range<usize>] {
@@ -141,7 +216,7 @@ fn location(spans: &SourceMap, mut path: &str, len: usize) -> Range<usize> {
             return span.clone();
         }
         let Some(i) = path.rfind(['.', '[']) else {
-            return 0..len;
+            return spans.get("$").cloned().unwrap_or(0..len);
         };
         path = &path[..i];
     }
@@ -153,7 +228,20 @@ impl serde::de::Error for Error {
     }
 
     fn invalid_value(value: Unexpected<'_>, expected: &dyn Expected) -> Self {
-        let mut error = Self::custom(format_args!("invalid value: {value}, expected {expected}"));
+        Self::unexpected("value", value, expected)
+    }
+
+    fn invalid_type(value: Unexpected<'_>, expected: &dyn Expected) -> Self {
+        Self::unexpected("type", value, expected)
+    }
+}
+
+impl Error {
+    fn unexpected(kind: &str, value: Unexpected<'_>, expected: &dyn Expected) -> Self {
+        let mut error = Self::new(
+            0..0,
+            format!("invalid {kind}: {value}, expected {expected}"),
+        );
         error.details.scalar = match value {
             Unexpected::Unsigned(v) => Some(v.to_string().into()),
             Unexpected::Signed(v) => Some(v.to_string().into()),

@@ -29,11 +29,11 @@ impl Reader {
     /// Reports syntax errors and unknown schema vocabulary.
     pub fn parse<G: GraphSchema>(self, source: &str) -> Result<Parsed<'_>, Error> {
         match self {
-            Self::Handwritten => parser::parse::<false>(source, &G::SCHEMA)
-                .map(|(doc, _)| doc)
+            Self::Handwritten => parser::parse::<false, false>(source, &G::SCHEMA)
+                .map(|(doc, _, _)| doc)
                 .map_err(|error| {
                     // Match Graaf's lazy recovery of field paths on syntax errors.
-                    parser::parse::<true>(source, &G::SCHEMA)
+                    parser::parse::<true, false>(source, &G::SCHEMA)
                         .err()
                         .unwrap_or(error)
                 }),

@@ -9,6 +9,7 @@ pub trait EdgeKind {
         None => None,
     };
     const OPTIONAL: bool = false;
+    const ALLOWS_CUSTOM: bool = false;
 
     fn variant(&self) -> Option<&'static EdgeVariant>;
     fn port(&self) -> Option<&'static str> {
@@ -23,6 +24,7 @@ impl<T: EdgeKind> EdgeKind for Option<T> {
     const PORTS: &'static [EdgeVariant] = T::PORTS;
     const DEFAULT: Option<&'static EdgeVariant> = T::DEFAULT;
     const OPTIONAL: bool = true;
+    const ALLOWS_CUSTOM: bool = T::ALLOWS_CUSTOM;
 
     fn variant(&self) -> Option<&'static EdgeVariant> {
         self.as_ref().map_or(T::DEFAULT, T::variant)
@@ -41,6 +43,7 @@ pub trait Edge {
     const PORTS: &'static [EdgeVariant] = &[];
     const DEFAULT_PORT: Option<&'static str> = None;
     const KIND_REQUIRED: bool = false;
+    const ALLOWS_CUSTOM: bool = false;
     const IMPLICIT: Option<&'static EdgeVariant> = None;
 
     fn source_id(&self) -> &str;

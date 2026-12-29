@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal, TypeAlias, TypedDict, cast
+from typing import Any, Literal, TypeAlias, TypedDict, cast, overload
 
 from ._native import request as _request
 
 __all__ = [
-    "Data", "Edge", "EdgeVariant", "GraafError", "Graph", "Hint", "Json", "Node", "Rules", "Schema", "Span", "Variant",
+    "Conflict", "Entity", "Link", "Multigraph", "Data", "Declaration", "Edge", "EdgeVariant", "GraafError", "Graph", "Hint", "Json", "Node", "Rules", "Schema", "Span", "Variant",
     "dumps", "expected", "load", "loads", "schema", "schemas",
 ]
 
@@ -27,7 +27,7 @@ class _Metadata(TypedDict, total=False):
 
 
 class _Node(_Metadata, total=False):
-    requires: str
+    requires: str | list[str]
 
 
 class Node(_Node):
@@ -52,6 +52,25 @@ class Graph(_Graph):
     edges: list[Edge]
 
 
+class Entity(_Metadata):
+    id: str
+    kind: Literal["Node"] | Data
+
+
+class Link(_Endpoints, _Metadata, total=False):
+    on: Literal["link"]
+
+
+class Multigraph(_Graph):
+    nodes: list[Entity]
+    edges: list[Link]
+
+
+class Conflict(TypedDict):
+    path: str
+    span: Span | None
+
+
 class Rules(TypedDict):
     reachable: bool
     acyclic: bool
@@ -61,12 +80,15 @@ class Rules(TypedDict):
 
 class _Variant(TypedDict, total=False):
     route_only: bool
+    description: str
+    aliases: list[str]
 
 
 class Variant(_Variant):
     name: str
     field: str
     unit: bool
+    payload: Literal["unit", "record", "newtype"]
 
 
 _Constraints = TypedDict("_Constraints", {"from": list[str], "to": list[str]})
@@ -74,13 +96,22 @@ _Constraints = TypedDict("_Constraints", {"from": list[str], "to": list[str]})
 
 class EdgeVariant(Variant, _Constraints):
     role: Literal["outcome", "route", "relation"]
-    payload: Literal["unit", "record", "newtype"]
 
 
-class Schema(_Endpoints):
+class Declaration(TypedDict):
+    type: str
+    required: str
+    default: str
+
+
+class _Schema(_Endpoints, total=False):
+    requires: str
+
+
+class Schema(_Schema):
     name: str
     rules: Rules
-    entry: str
+    entry: str | None
     nodes: str
     edges: str
     id: str
@@ -89,20 +120,22 @@ class Schema(_Endpoints):
     ports: list[EdgeVariant]
     kind_required: bool
     port: str
-    requires: str
     default_port: str
     header: list[str]
     footer: list[str]
-    parameters: list[str]
+    fields: dict[str, Declaration]
 
 
-class _Producers(TypedDict, total=False):
+class _HintData(TypedDict, total=False):
+    path: str
+    excluded: list[str]
+    field: str
     nodes: list[str]
     names: list[str]
 
 
-class Hint(_Producers):
-    kind: Literal["nodeKind", "edgeKind", "outcome", "port", "parameterType", "requirement"]
+class Hint(_HintData):
+    kind: Literal["nodeKind", "edgeKind", "outcome", "port", "fieldType", "requirement", "key", "value"]
 
 
 class GraafError(ValueError):
@@ -115,12 +148,17 @@ class GraafError(ValueError):
         message: str,
         span: Span | None = None,
         route: tuple[Span, ...] = (),
+        conflict: Conflict | None = None,
     ):
         super().__init__(f"{document}: {path}: {message}")
         self.document = document
         self.path = path
         self.span = (span[0], span[1]) if span is not None else None
         self.route = tuple((start, end) for start, end in route)
+        self.conflict = conflict
+        if conflict is not None and conflict["span"] is not None:
+            start, end = conflict["span"]
+            conflict["span"] = (start, end)
 
 
 def _call(op: str, schema: str, document: str = "<memory>", **arguments: object) -> Any:
@@ -137,12 +175,36 @@ def _call(op: str, schema: str, document: str = "<memory>", **arguments: object)
     return result["ok"]
 
 
-def loads(source: str, *, schema: str = "Graph", document: str = "<memory>") -> Graph:
+@overload
+def loads(source: str, *, schema: Literal["Multigraph"], document: str = "<memory>") -> Multigraph: ...
+
+
+@overload
+def loads(source: str, *, schema: Literal["Graph","Dag"] = "Graph", document: str = "<memory>") -> Graph: ...
+
+
+@overload
+def loads(source: str, *, schema: str, document: str = "<memory>") -> Graph | Multigraph: ...
+
+
+def loads(source: str, *, schema: str = "Graph", document: str = "<memory>") -> Graph | Multigraph:
     """Parse source under the schema selected by the caller."""
-    return cast(Graph, _call("parse", schema, document, source=source))
+    return cast(Graph | Multigraph, _call("parse", schema, document, source=source))
 
 
-def load(path: str | Path, *, schema: str = "Graph") -> Graph:
+@overload
+def load(path: str | Path, *, schema: Literal["Multigraph"]) -> Multigraph: ...
+
+
+@overload
+def load(path: str | Path, *, schema: Literal["Graph","Dag"] = "Graph") -> Graph: ...
+
+
+@overload
+def load(path: str | Path, *, schema: str) -> Graph | Multigraph: ...
+
+
+def load(path: str | Path, *, schema: str = "Graph") -> Graph | Multigraph:
     """Read UTF-8 bytes directly so offsets also work with CRLF files."""
     try:
         source = Path(path).read_bytes().decode("utf-8")
@@ -153,7 +215,7 @@ def load(path: str | Path, *, schema: str = "Graph") -> Graph:
     return loads(source, schema=schema, document=str(path))
 
 
-def dumps(graph: Graph, *, schema: str = "Graph", document: str = "<memory>") -> str:
+def dumps(graph: Graph | Multigraph, *, schema: str = "Graph", document: str = "<memory>") -> str:
     """Check graph data, including any edits, before writing Graaf text."""
     return cast(str, _call("format", schema, document, graph=graph))
 

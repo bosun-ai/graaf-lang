@@ -55,7 +55,7 @@ Older documents may use `review.fail -> explain` for a unit outcome or route. Th
 
 ## Required results
 
-A schema with a requirement field can ask for one named result on a node. Place `requires` after the payload and before `with`. A line break is fine.
+A schema with a requirement field can ask for one named result or a [nonempty list of results](queries.md) on a node. Place `requires` after the payload and before `with`. A line break is fine.
 
 ```text
 publish: Run("ship") requires review.pass with { label: "Publish" }
@@ -79,19 +79,54 @@ check: ShellCommand("""
     """)
 ```
 
-For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return or three consecutive quotes.
+For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return.
 
-## Typed parameter groups
+### Folding long prose
 
-Use `#[graaf(parameters(params))]` on a graph to enable the short form for its `params` map. Parameters are ordinary Serde data. The graph's input type determines which type names and metadata are accepted.
+If the text contains three consecutive double quotes, open and close the block with a longer run of quotes. Put the opening quotes on their own line after the field name. The formatter chooses the shortest delimiter that works. Six consecutive quotes (`""""""`) always mean an empty string, so use seven to enclose a run of five or six.
 
-| Declaration | Equivalent record |
+```graaf
+script: """"
+    print("""Hello from the script""")
+    """"
+```
+
+Use `>"""` to put one long value on several lines. Between adjacent nonempty lines the reader supplies one space. Each empty line contributes one newline. The opening and closing lines and indentation follow the same rules as literal blocks.
+
+```graaf
+description: >"""
+    Read the open issues and summarize the changes
+    for {{ audience | default(value="the maintainers") }}.
+
+    Include links.
+    """
+```
+
+The result is one sentence followed by a newline and `Include links.`. Graaf leaves the braces and their contents alone. It never evaluates expressions.
+
+The formatter aims for 100 characters including indentation. It breaks prose at single spaces between words. URLs, quoted spans, expressions in braces and inline code can extend past the margin. It leaves indented lines and template control lines alone. A fenced example, a multiline tag or a raw template region keeps the whole block literal. Literal `"""` blocks keep all line breaks, including shell continuations. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
+
+## Short declarations
+
+Ordinary data uses `field: value`, including `name: "Night camera"` and `labels: { camera: "front" }`. A [map whose value type defines a declaration](schema.md#ordinary-rust-fields) supports a second spelling. The [calibration graph](../examples/fields/calibration.graaf) uses the following form.
+
+```graaf
+limits {
+    width: Pixels
+    height: Pixels?
+    burst: Frames = 5
+}
+```
+
+| Declaration | Equivalent record in this schema |
 | --- | --- |
-| `dest: Path` | `dest: { type: "Path", required: true }` |
-| `log: Path?` | `log: { type: "Path", required: false }` |
-| `workers: Count = 2` | `workers: { type: "Count", required: false, default: 2 }` |
+| `width: Pixels` | `width: { unit: "Pixels", enforced: true }` |
+| `height: Pixels?` | `height: { unit: "Pixels", enforced: false }` |
+| `burst: Frames = 5` | `burst: { unit: "Frames", enforced: false, ceiling: 5 }` |
 
-A default already makes the declaration optional. Combining `?` and `=` is an error. Add `with { description: "..." }` for further fields. For combinations outside the shorthand, such as a required field that also has a default, use a regular record with a colon after the group name. The formatter falls back to that form for the entire group. The application is responsible for matching a default's value to its declared type when the Rust field is a generic JSON value.
+A default makes the declaration optional. Combining `?` and `=` is an error. If the record has additional members, supply them with `with { description: "..." }`. The type name and the default are decoded by their respective Rust fields. When the default is an arbitrary JSON value, the host decides whether it fits the named type.
+
+The writer uses the full map with a colon, such as `limits: { burst: { unit: "Frames", enforced: true, ceiling: 5 } }`, if any entry needs information the shorthand cannot express. Other fields can keep their short form.
 
 ## Grammar
 
@@ -99,13 +134,14 @@ This is a guide to the parser. `id` matches `[A-Za-z_][A-Za-z0-9_-]*`. A dash fo
 
 ```text
 document   = id "{" statement* "}"
-statement  = entry | node | chain | parameters | field
+statement  = entry | node | chain | declarations | field
 entry      = "entry" ":" id
 node       = ["node"] id ":" Kind [ "(" value ")" | record ] [requirement] [metadata]
-requirement = "requires" id "." id
+requirement = "requires" (fact | "[" fact { "," fact } [","] "]")
+fact        = id "." id
 chain      = id ( arrow id [record] )+
 arrow      = "->" | "-" id [ "(" value ")" | record ] "->" | "." id "->"
-parameters = group "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
+declarations = id "{" ( key ":" id ["?" | "=" value] [metadata] )* "}"
 metadata   = "with" record
 field      = id ":" value
 record     = "{" (key ":" value)* "}"
@@ -114,7 +150,7 @@ list       = "[" [value ("," value)* [","]] "]"
 value      = record | list | string | number | "true" | "false" | "null"
 ```
 
-The schema specifies whether an entry or parameter group exists and whether a kind is a unit variant or needs a payload. The raw names of the node and edge lists are reserved. Only nested records allow quoted field names. A leading UTF-8 byte order mark is accepted. Data nesting depth is limited to 64. Edge chains and graph walks use iteration.
+The schema specifies which fields offer short declarations, whether an entry exists and whether a kind is a unit variant or needs a payload. The raw names of the node and edge lists are reserved. Only nested records allow quoted field names. A leading UTF-8 byte order mark is accepted. Data nesting depth is limited to 64. Edge chains and graph walks use iteration.
 
 ## Formatting and diagnostics
 
@@ -122,7 +158,25 @@ The schema specifies whether an entry or parameter group exists and whether a ki
 
 `from_file` and `from_str_at` preserve the document path. Plain `from_str` labels the document `<memory>`. Inspect `error.document()` and `error.path()` separately. The field path uses the Serde names, with `$` for the whole graph. `error.route()` gives the source spans of a failing route in traversal order.
 
-`Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A host error with no exact location falls back to the nearest enclosing path or the whole document. For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. String keys containing dots or brackets can share a display path.
+`Error::span()` gives a half-open UTF-8 byte range. Use `source.get(error.span())` to see the offending text. The range can be empty at end of file or during serialization. A misspelled field points to its key. A type mismatch points to the supplied value. If a required field is absent, its enclosing record is the closest authored location. For a node that means the kind, even when the opening brace is on a different line. A missing graph field points to the graph name. When a custom deserializer discards a field path, the reader uses the nearest known owner.
+
+For field locations after parsing, use `from_str_with_spans`. Its keys use Serde field names such as `jobs[0].shell_command` or `links[1].target`. This map is for diagnostics. Literal keys containing path syntax use brackets and JSON quotes. For example, `labels[0]` and `["labels[0]"]` identify different values. Use `Segment::path` to build a key without ambiguity.
+
+## Streaming output
+
+Use `graaf::to_writer(&mut writer, graph)` with any `std::io::Write` destination. [Run the example](../examples/stream.rs) with `cargo run --example stream`. It writes the same UTF-8 bytes as `to_string`, including the final newline. Both use the same formatter and preserve declaration order, payloads, arrow kinds and chain wrapping.
+
+```rust
+let mut output = std::io::BufWriter::new(file);
+graaf::to_writer(&mut output, checked.graph())?;
+std::io::Write::flush(&mut output)?;
+```
+
+The caller controls flushing. A short write is retried. A failed write includes the graph field or collection index and keeps the underlying I/O error. Use `error.in_document(path)` when the destination has a name. A failure may leave a prefix in the destination. Stage output before replacing an existing file.
+
+The writer visits the root Serde record for metadata, then nodes, then edges. This allows flattened records and fields declared in a different order. Normal derives encode each member once. Custom serializers must select the same fields and order on each visit. The serialized collection lengths must match the typed graph.
+
+The streaming path retains graph-level metadata, one encoded member at a time, the previous target and a reusable text buffer. Large metadata or a single large payload can dominate memory. The string path also retains the output. See the [measurements](benchmarks.md#streaming-output) and [failure cases](../tests/writer.rs).
 
 ## Completing a document
 
@@ -130,12 +184,18 @@ Pass the text before the cursor, including any partial word, to `graaf::expected
 
 | Cursor follows | Suggestion |
 | --- | --- |
-| `check: Sh` | `NodeKind` uses `schema.kinds` |
+| `check: Review { need` | `Key { path, excluded }` names the record in the Serde schema and the fields already used or reserved by Graaf |
+| `check: Review { reviewers: [` | `Value(path)` identifies the value under the cursor, including its list index |
+| `check: Sh` | `NodeKind { field: Some("check") }` lets the host look up a root field named `check` before offering `schema.kinds` |
+| `node check: Sh` | `NodeKind { field: None }` always offers node kinds |
+| `title: ` or `params { lang: Path = ` | `Value(path)` looks up a header field or a declaration default in the host schema |
 | `check -fa` | `EdgeKind(names)` includes the allowed names for this source, even mid-chain |
-| `params { dest: Pa` | `ParameterType` uses host-supplied types |
-| `requires ` | `Requirement(ids)` contains the IDs declared so far |
+| `limits { burst: Fr` | `FieldType("limits")` identifies the map whose type names the editor can suggest |
+| `requires ` or a new element of `requires […]` | `Requirement(ids)` contains the IDs declared so far |
 | `requires check.` | `Outcome` uses outcomes from `schema.ports`, or `Outcomes(names)` provides a list filtered by the producer kind |
 | `check.` | `Port` uses variants that support the older dot notation, or `EdgeKind(names)` provides the filtered list |
+
+A root key has an empty path. A nested path such as `jobs[0].approval.reviewers[1]` uses the host's serialized field names. Look up those fields in your schema to offer descriptions, enum choices and other typed suggestions. A `with` block belongs to the enclosing element. The editor can omit `excluded` keys without maintaining its own list of reserved words.
 
 If a source has not yet been declared, completion can offer all otherwise eligible names. The reader checks endpoints once it has the complete graph.
 

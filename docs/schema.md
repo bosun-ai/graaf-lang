@@ -10,13 +10,16 @@ Graaf uses the Rust type that already owns a document's data. Add the graph attr
 | `graaf-schema` | Static vocabulary and traits. It has no graph storage or parser. |
 | `graaf-core` | Checked construction, topology, witnesses and indexed traversal. |
 | `graaf-contracts` | Check required results across all arrivals and reconstruct a failing route. |
-| `graaf-format` | Text reader, printer and source locations. |
+| `graaf-format` | Text reader, streaming formatter and source locations. |
+| `graaf-edit` | Optional [source-preserving edits](editing.md) and rewrite previews. |
+| `graaf-analysis` | Optional [traversals](analysis.md) and [policy checks](queries.md). |
+| `graaf-diff` | Optional [graph differences](differences.md) and policy results across revisions. |
 | `graaf-derive` | Procedural macros that read field roles and Serde names. |
 | `graaf-schemars` | JSON Schema export with the graph contract. This is a separate dependency. |
 
 The [binding guide](bindings.md) explains the optional `graaf-bindings` host registry and the three features in the unpublished `graaf-packages` crate. [Benchmarks](benchmarks.md) live in the independent `graaf-benchmarks` package.
 
-Use the [metro example](../examples/metro.rs) as a small standalone consumer. The [pipeline example](../tests/pipeline.rs) covers parameter groups and a flattened enum. The [relations tests](../tests/relations.rs) show a custom edge rule and the petgraph adapter.
+Use the [metro example](../examples/metro.rs) as a small standalone consumer. The [pipeline example](../tests/pipeline.rs) covers typed inputs and a flattened enum. The [relations tests](../tests/relations.rs) show a custom edge rule and the petgraph adapter.
 
 ## Mapping Rust to text
 
@@ -26,8 +29,10 @@ Derive `Serialize` to print, `Deserialize` to read, or both for a round trip. Gr
 | --- | --- | --- |
 | `GraphSchema` | `#[graaf(nodes)]`, `#[graaf(edges)]` | Identify ordered collections. Use `Vec<T>` or a type that exposes a slice and the same owned iteration item. |
 | `GraphSchema` | `#[graaf(entry)]` | An optional role for one required ID on types that have an entry. It appears as `entry: id` in text. |
+| `Field` | `#[graaf(ty)]`, `#[graaf(required)]`, `#[graaf(default)]` | Supply [short declarations](#ordinary-rust-fields) for maps containing this record. |
+| `Fields` | Serde names on members | Expose maps through a flattened record. |
 | `Node` | `#[graaf(id)]`, `#[graaf(kind)]` | The ID must implement `AsRef<str>` and serialize as a string. The kind field holds a `NodeKind` enum. |
-| `Node` | `#[graaf(requires)]` | Map `requires node.port` to an `Option<graaf::Requirement>` field. |
+| `Node` | `#[graaf(requires)]` | Use `Option<graaf::Requirements>` for [one or more facts](queries.md) or `Option<graaf::Requirement>` for a single fact. |
 | `NodeKind` | Serde names on variants | A unit, newtype or record variant becomes the node's type in text. |
 | `Edge` | `#[graaf(from)]`, `#[graaf(to)]` | Two distinct string-like endpoint fields. Extra fields appear in a record after the target. |
 | `Edge` | `#[graaf(kind)]` | Name the field that holds an `EdgeKind` or `Option<EdgeKind>` enum. |
@@ -78,12 +83,42 @@ The [order example](../examples/order.rs) uses `#[graaf(outcome, from(Pending), 
 
 Hosts with an existing free-form condition can keep a final `#[serde(untagged)] #[graaf(route)] Custom(String)` variant. It has no name in the arrow vocabulary. The enum must have a default so that a plain arrow can carry such a condition in a record, as in `a -> b { on: "{{ ready }}" }`. Only string conditions are supported here. A catch-all value could accept malformed payloads. The host decides whether it can model such conditions when checking a requirement.
 
+## Ordinary Rust fields
+
+A graph can carry any Serde data supported by the [value grammar](format.md#grammar). Declare `name: String`, `description: Option<String>`, or `labels: BTreeMap<String, String>` on the graph. Serde handles names, types, defaults and unknown fields. Only node and edge collections and the optional entry need graph roles.
+
+Maps can also offer [short declarations](format.md#short-declarations). In the [calibration example](../examples/fields/schema.rs), `limits: BTreeMap<String, Limit>` has no Graaf annotation. Its value type describes how to read `burst: Frames = 5`.
+
+```rust,ignore
+#[derive(Serialize, Deserialize, graaf::Field)]
+struct Limit {
+    #[graaf(ty)]
+    unit: Unit,
+    #[graaf(required)]
+    enforced: bool,
+    #[graaf(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ceiling: Option<u16>,
+}
+```
+
+- `unit` receives the name `Frames`. A Rust enum restricts the vocabulary. A `String` accepts any identifier.
+- `enforced` is true for a bare type and false with `?` or `=`.
+- `ceiling` receives the default. Here Serde rejects negative numbers and values above 65535. Omit an absent default on output to distinguish it from an explicit `null`.
+- Other members use `with { ... }`. The three roles must be distinct, named, readable and writable. Their serialized keys and aliases cannot also appear inside `with`.
+
+`GraphSchema` discovers `HashMap` and `BTreeMap` fields through their Rust types, including type aliases. For a generic value type, give it a `T: graaf::Field` bound where the graph is defined. Discovery happens at compile time. Plain maps retain the ordinary record syntax even when their data happens to have the same keys.
+
+For an existing `#[serde(flatten)]` record, derive `graaf::Fields` on the inner struct to expose its maps. Each flattened record that contributes maps needs this derive. Serde renames and aliases work on both the map and its members. Completions, diagnostics and edits use the map's serialized name. With `#[serde(rename(serialize = "settings", deserialize = "controls"))]`, Graaf accepts `controls` and its own output `settings`, passes the map to Serde as `controls` and prints `settings`. Both names select the same map, so using both in one document is a duplicate. [The field tests](../tests/fields.rs) cover two maps with independent vocabularies, literal keys, aliases and source edits.
+
+Run `cargo run --example fields` to format the example and `cargo run --example fields -- --schema` to inspect it. `x-graaf.fields.limits` contains `{"type":"unit","required":"enforced","default":"ceiling"}`. Schemars describes the underlying values. Rust code can resolve a field name with `schema.fields.resolve("limits")`.
+
 ## Host options
 
 ```rust,ignore
 #[derive(Serialize, Deserialize, graaf::GraphSchema)]
 #[graaf(name = "Pipeline", require(reachable, acyclic, unique_edges))]
-#[graaf(header(title, params), parameters(params), footer(layout))]
+#[graaf(header(title, params), footer(layout))]
 struct Build {
     // graph fields and ordinary data
 }
@@ -91,8 +126,8 @@ struct Build {
 
 - `name` overrides the Rust type name in the document header.
 - `require(reachable)` needs an entry. `acyclic` checks all components. `unique_edges` applies to ordered pairs even when edge kinds differ. Omit it for parallel routes.
+- `edge_key = path` [distinguishes parallel edges](#distinguishing-parallel-edges) by a host key plus their ordered endpoints. Choose this or `unique_edges`.
 - `header` and `footer` choose field order. Other data fields sort by name between the header and the entry. These options use serialized keys, including keys of flattened fields.
-- `parameters` enables [typed parameter groups](format.md#typed-parameter-groups). Their keys `type`, `required` and `default` have fixed meanings. The type names are strings decoded by the host.
 - `check_edge = path` calls a Rust function for each resolved edge. It receives the source, edge and destination by reference. Return `Err(graaf::Violation::at("$", message))` to reject the connection or supply a relative field name for a more precise path.
 
 A graph can require that every shuttle starts at a metro stop, ends at a hub and has positive duration. This rule also applies to `Checked::new` when a caller constructs the graph without using the text format.
@@ -121,7 +156,7 @@ requirement: Option<graaf::Requirement>,
 
 The [release schema](../examples/release/schema.rs) spells the result `pass` in text even though the edge variant serializes as `"approved"`. Its node serializes the requirement as `"needs": "review.pass"`. Use `Requirement::new("review", "pass")` for typed edits. The constructor checks both identifiers and `Checked::new` resolves the reference. Either a borrowed or owned graph can be checked.
 
-The default assumes that a named result on an edge describes what actually happened. Override this with `#[graaf(outcomes = task_outcomes)]` on the graph when the host can choose a route for other reasons. The callback has signature `fn task_outcomes(graph: &Task) -> Result<Vec<graaf::Outcomes>, graaf::Violation>`. It runs once when a requirement is present. Return one entry per physical edge in declaration order.
+The default assumes that a named result on an edge describes what actually happened. Override this with `#[graaf(outcomes = task_outcomes)]` on the graph when the host can choose a route for other reasons. The callback has signature `fn task_outcomes(graph: &Task) -> Result<Vec<graaf::Outcomes>, graaf::Violation>`. It runs once when a requirement is present and once per independent arrival query. Return one entry per physical edge in declaration order.
 
 | Outcome | Meaning |
 | --- | --- |
@@ -165,7 +200,7 @@ The [complete test](../tests/borrowing.rs) also wraps a borrowed ID in a newtype
 ## Schema interop
 
 ```sh
-cargo add graaf-schemars --git ssh://git@github.com/bosun-ai/graaf-lang.git
+cargo add graaf-schemars --git https://github.com/bosun-ai/graaf-lang
 cargo add schemars@1
 cargo run --example metro -- --schema
 ```
@@ -199,16 +234,44 @@ Derive `schemars::JsonSchema` on the graph and its data types. `graaf_schemars::
 
 The extension keeps the keys `port` for the serialized edge kind field and `ports` for its vocabulary. Each entry describes the text name, Serde tag, role (`relation`, `route` or `outcome`), payload shape (`unit`, `newtype` or `record`) and `from` and `to` lists. An empty list means unrestricted. `kind_required` tells an editor whether a plain arrow is legal. The ordinary JSON Schema describes the types of payload fields.
 
-The extension also exposes `header`, `footer` and `parameters`. A schema with requirements supplies the field name in `requires`. Optional entries include `default_port`, `route_only` on individual variants and `rules.outcome_rule` for a host callback. The interop crate enables the Schemars implementation for `Requirement`. A null `action` denotes a flattened kind. A null `entry` or `port` means that role is absent. A custom edge rule appears by name only. The text contains no executable callbacks and the schema cannot transmit their implementation.
+The extension exposes `header` and `footer` for order. The `fields` object maps compact declarations to Serde keys. It is empty when every data field uses ordinary Serde syntax. A schema with requirements supplies the field name in `requires`. Optional entries include `default_port`, `route_only` on individual variants and `rules.outcome_rule` for a host callback. The interop crate enables the Schemars implementation for `Requirement`. A null `action` denotes a flattened kind. A null `entry` or `port` means that role is absent. A custom edge rule appears by name only. The text contains no executable callbacks and the schema cannot transmit their implementation.
 
 Ordinary JSON Schema tools consume the data schema. A Graaf-aware editor uses `x-graaf` to connect node names to variant fields, offer routes and label errors. JSON Schema alone cannot establish reachability or evaluate the host's code. A reader must still construct `Checked<G>`. For graph-only consumers `graaf::schema_for!(G)` returns the static contract directly.
 
 ## Graph libraries and revisions
 
-Enable the optional adapter with `cargo add graaf-lang --git ssh://git@github.com/bosun-ai/graaf-lang.git --features petgraph`. `checked.to_petgraph()` builds a directed graph borrowing node and edge payloads. Its node indices match declaration positions. It retains parallel edges, self-loops and isolated nodes. Use `checked.outgoing(i)` when the sequence of transitions matters. It returns an empty iterator for an unknown index.
+Enable the optional adapter with `cargo add graaf-lang --git https://github.com/bosun-ai/graaf-lang --features petgraph`. `checked.to_petgraph()` builds a directed graph borrowing node and edge payloads. Its node indices match declaration positions. It retains parallel edges, self-loops and isolated nodes. Use `checked.outgoing(i)` when the sequence of transitions matters. It returns an empty iterator for an unknown index.
 
 Treat only external IDs as stable across edits. A proof and all positions refer to a particular document order. Recheck a changed document and regenerate its witnesses. For a breaking schema change, select a new header or schema version in the application and keep the old reader while migrating existing files.
 
 ## Current limits
 
 The codec reads graph records through Serde and materializes ordinary fields as JSON-compatible values. It cannot represent every Serde data model, borrowed payloads, non-string map keys with arbitrary structure, non-finite numbers or tagged YAML values faithfully. Use supported numeric ranges and finite floats. A custom Serializer and Deserializer must agree on graph names, roles and payload shape. Skipped node variants are outside the vocabulary. Typed edge variants must allow both reading and writing. The derives handle the supported graph roles, while custom representations may need manual trait implementations. The Schemars adapter expects an object-shaped root schema.
+
+## Distinguishing parallel edges
+
+By default Graaf keeps every occurrence. A graph may opt into `require(unique_edges)` to allow a single edge per ordered pair, or use `#[graaf(edge_key = service)]` to distinguish services between the same stops.
+
+```rust,ignore
+fn service(edge: &Link) -> (&'static str, &str) {
+    match &edge.via {
+        Some(Mode::Ride { line, .. }) => ("rail", line),
+        Some(Mode::Ferry) => ("ferry", ""),
+        Some(Mode::Walk) | None => ("walk", ""),
+    }
+}
+```
+
+The graph supplies the ordered endpoints. The callback returns the remaining part of the key and may borrow from the connection. It must be deterministic and obey Rust's `Eq` and `Hash` contracts. Here two train lines can serve the same stops. Changing a duration does not create another service. An implicit walk and a named walk have the same key. The [transit tests](../tests/edge_identity.rs) exercise these cases.
+
+A host can translate duplicate, missing and unreachable node errors via `Violation::node_issue()`. It returns the role and ID so that the host needs no second lookup table or message parsing.
+
+On a conflict `Violation::conflict()` gives the first field path. For a text read, `Error::conflict()` also gives its byte range. The regular path and span point to the second occurrence. The optional lookup table is discarded once the graph is checked.
+
+## Editor data
+
+`G::SCHEMA.suggest_edges(Some("Station"), Some("Pier"))` returns the compatible arrow kinds in declaration order. Pass `None` for an unknown end. The parser uses the same filter while completing an arrow. A host rule can still reject the payload or combination.
+
+Rust doc comments supply kind descriptions. Each kind describes its payload as `unit`, `record` or `newtype`. A renamed Serde field retains the short language name. `aliases` lists additional accepted node spellings in the underlying data format. `allows_custom` marks an untagged string route.
+
+The Schemars extension adds `payload_schema.$ref` where the generated schema exposes a named payload. Follow that local reference for its properties, defaults, examples and nested types. References work through flattened fields, local definitions and alternatives. A custom schema that hides the payload can omit the reference. The graph extension describes rule names, while the implementation stays with the host.

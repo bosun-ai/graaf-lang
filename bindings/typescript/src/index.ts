@@ -2,11 +2,12 @@ import { request } from "./native.js";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Span = readonly [number, number];
-export type SchemaName = "Graph" | "Dag";
+type RouteSchema = "Graph" | "Dag";
+export type SchemaName = RouteSchema | "Multigraph";
 
-export interface Options {
+export interface Options<S extends SchemaName = RouteSchema> {
     /** Select a trusted host type independently of the source text. */
-    schema?: SchemaName;
+    schema?: S;
     /** Source path used in diagnostics. No file is opened. */
     document?: string;
 }
@@ -19,7 +20,7 @@ interface Metadata {
 export interface Node extends Metadata {
     id: string;
     kind: "Node" | { Data: Json };
-    requires?: string;
+    requires?: string | [string, ...string[]];
 }
 
 export interface Edge extends Metadata {
@@ -35,7 +36,19 @@ export interface Graph {
     meta?: Record<string, Json>;
 }
 
+export interface Multigraph {
+    nodes: Omit<Node, "requires">[];
+    edges: (Omit<Edge, "on"> & { on?: "link" })[];
+    meta?: Record<string, Json>;
+}
+
+type Selected<S extends SchemaName> = Options<S> & { schema: S };
+type GraphFor<S extends SchemaName> = S extends "Multigraph" ? Multigraph : Graph;
+
 interface Variant {
+    description?: string;
+    aliases?: string[];
+    payload: "unit" | "newtype" | "record";
     name: string;
     field: string;
     unit: boolean;
@@ -49,9 +62,15 @@ export interface EdgeVariant extends Variant {
     to: string[];
 }
 
+export interface Declaration {
+    type: string;
+    required: string;
+    default: string;
+}
+
 export interface Schema {
     name: SchemaName;
-    entry: string;
+    entry: string | null;
     nodes: string;
     edges: string;
     id: string;
@@ -62,21 +81,28 @@ export interface Schema {
     port: string;
     ports: EdgeVariant[];
     kind_required: boolean;
-    requires: string;
+    requires?: string;
     default_port: string;
-    rules: { reachable: boolean; acyclic: boolean; unique_edges: boolean; edge_rule: string | null };
+    rules: { reachable: boolean; acyclic: boolean; unique_edges: boolean; edge_rule: string | null; edge_key?: string; outcome_rule?: string };
     header: string[];
     footer: string[];
-    parameters: string[];
+    fields: Record<string, Declaration>;
 }
 
 export type Hint =
-    | { kind: "nodeKind" | "port" | "parameterType" }
+    | { kind: "nodeKind"; field?: string }
+    | { kind: "port" }
+    | { kind: "fieldType"; field: string }
+    | { kind: "key"; path: string; excluded: string[] }
+    | { kind: "value"; path: string }
     | { kind: "edgeKind"; names: string[] }
     | { kind: "outcome"; names?: string[] }
     | { kind: "requirement"; nodes: string[] };
 
+export interface Conflict { path: string; span: Span | null }
+
 interface Diagnostic {
+    conflict?: Conflict;
     document: string;
     path: string;
     message: string;
@@ -90,6 +116,7 @@ export class GraafError extends Error {
     readonly path: string;
     readonly span: Span | null;
     readonly route: readonly Span[];
+    readonly conflict: Conflict | undefined;
 
     constructor(failure: Diagnostic) {
         super(`${failure.document}: ${failure.path}: ${failure.message}`);
@@ -98,6 +125,7 @@ export class GraafError extends Error {
         this.path = failure.path;
         this.span = failure.span;
         this.route = failure.route;
+        this.conflict = failure.conflict;
     }
 }
 
@@ -109,7 +137,7 @@ function exactNumber(_key: string, value: unknown): unknown {
     return value;
 }
 
-function call<T>(op: string, options: Options, data: {source?: string; graph?: Graph} = {}): T {
+function call<T>(op: string, options: Options<SchemaName>, data: {source?: string; graph?: Graph | Multigraph} = {}): T {
     const {schema = "Graph", document = "<memory>"} = options;
     let reply: {ok: T} | {error: Diagnostic};
     try {
@@ -123,12 +151,16 @@ function call<T>(op: string, options: Options, data: {source?: string; graph?: G
 }
 
 /** Read one graph. The selected schema must agree with the document. */
-export function parse(source: string, options: Options = {}): Graph {
+export function parse<S extends SchemaName>(source: string, options: Selected<S>): GraphFor<S>;
+export function parse(source: string, options?: Options): Graph;
+export function parse(source: string, options: Options<SchemaName> = {}): Graph | Multigraph {
     return call("parse", options, {source});
 }
 
 /** Check the edited graph before producing a document. */
-export function format(graph: Graph, options: Options = {}): string {
+export function format<S extends SchemaName>(graph: NoInfer<GraphFor<S>>, options: Selected<S>): string;
+export function format(graph: Graph, options?: Options): string;
+export function format(graph: Graph | Multigraph, options: Options<SchemaName> = {}): string {
     return call("format", options, {graph});
 }
 
@@ -141,6 +173,6 @@ export function schema(name: SchemaName = "Graph"): Schema {
 }
 
 /** Describe the identifier that can occur at the cursor. */
-export function expected(prefix: string, options: Options = {}): Hint | null {
+export function expected(prefix: string, options: Options<SchemaName> = {}): Hint | null {
     return call("expected", options, {source: prefix});
 }

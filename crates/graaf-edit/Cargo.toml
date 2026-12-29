@@ -1,0 +1,20 @@
+[package]
+name = "graaf-edit"
+description = "Lossless edits to checked Graaf documents"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+
+[dependencies]
+graaf-core = { version = "0.1.0", path = "../graaf-core" }
+graaf-format = { version = "0.1.0", path = "../graaf-format", features = ["syntax"] }
+graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
+serde = "1"
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

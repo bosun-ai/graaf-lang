@@ -1,16 +1,14 @@
-use graaf_schema::{Edge, GraphSchema, Node, Violation};
-use std::collections::{HashMap, HashSet};
+use graaf_schema::Segment;
+use graaf_schema::Segment::{Field, Index};
+use graaf_schema::{Edge, GraphSchema, Node, NodeIssue, Violation};
+use std::collections::HashMap;
 
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Arc {
-    pub(super) target: u32,
-    pub(super) edge: u32,
-}
+use crate::{EdgeIndex, Link, NodeIndex};
 
 #[derive(Debug)]
 pub(super) struct Adjacency {
     offsets: Box<[u32]>,
-    arcs: Box<[Arc]>,
+    arcs: Box<[Link]>,
 }
 
 pub(super) fn index(i: usize) -> Result<u32, Violation> {
@@ -27,11 +25,12 @@ impl Adjacency {
         let mut ids = HashMap::with_capacity(nodes.len());
         let mut has_requirements = false;
         for (i, node) in nodes.iter().enumerate() {
-            has_requirements |= node.requirement().is_some();
+            has_requirements |= !node.requirements().is_empty();
             if ids.insert(node.id(), index(i)?).is_some() {
-                return Err(Violation::at(
-                    format!("{}[{i}].{}", schema.nodes, schema.id),
-                    format!("duplicate node '{}'", node.id()),
+                return Err(Violation::node(
+                    Segment::path(&[Field(schema.nodes), Index(i), Field(schema.id)]),
+                    NodeIssue::Duplicate,
+                    node.id(),
                 ));
             }
         }
@@ -39,46 +38,46 @@ impl Adjacency {
             .entry()
             .map(|name| {
                 ids.get(name).copied().ok_or_else(|| {
-                    Violation::at(
-                        schema.entry.unwrap_or("entry"),
-                        format!("unknown entry '{name}'"),
+                    Violation::node(
+                        Segment::path(&[Field(schema.entry.unwrap_or("entry"))]),
+                        NodeIssue::MissingEntry,
+                        name,
                     )
                 })
             })
             .transpose()?;
         let mut offsets = vec![0_u32; nodes.len() + 1];
         let mut resolved = Vec::with_capacity(edges.len());
-        let mut seen = HashSet::new();
+        let mut seen = HashMap::new();
         for (i, edge) in edges.iter().enumerate() {
-            let resolve = |name: &str, field| {
+            let resolve = |name: &str, field, issue| {
                 ids.get(name).copied().ok_or_else(|| {
-                    Violation::at(
-                        format!("{}[{i}].{field}", schema.edges),
-                        format!("unknown node '{name}'"),
+                    Violation::node(
+                        Segment::path(&[Field(schema.edges), Index(i), Field(field)]),
+                        issue,
+                        name,
                     )
                 })
             };
-            let from = resolve(edge.source_id(), schema.from)?;
-            let to = resolve(edge.target_id(), schema.to)?;
-            if schema.rules.unique_edges && !seen.insert((from, to)) {
-                return Err(Violation::at(
-                    format!("{}[{i}].{}", schema.edges, schema.to),
-                    format!(
-                        "duplicate edge '{} -> {}'",
-                        edge.source_id(),
-                        edge.target_id()
-                    ),
-                ));
+            let from = resolve(edge.source_id(), schema.from, NodeIssue::MissingSource)?;
+            let to = resolve(edge.target_id(), schema.to, NodeIssue::MissingTarget)?;
+            if schema.rules.unique_edges || schema.rules.edge_key.is_some() {
+                let key = schema.rules.edge_key.map(|_| G::edge_key(edge));
+                if let Some(first) = seen.insert((from, to, key), i) {
+                    return Err(duplicate::<G>(edge, i, first));
+                }
             }
             let source = &nodes[from as usize];
             let target = &nodes[to as usize];
             if let Some(field) = schema.port {
                 if let Some(kind) = edge.variant() {
                     kind.check(source.kind_name(), target.kind_name(), field)
-                        .map_err(|why| why.under(format!("{}[{i}]", schema.edges)))?;
+                        .map_err(|why| {
+                            why.under(Segment::path(&[Field(schema.edges), Index(i)]))
+                        })?;
                 } else if edge.missing_kind() {
                     return Err(Violation::at(
-                        format!("{}[{i}].{field}", schema.edges),
+                        Segment::path(&[Field(schema.edges), Index(i), Field(field)]),
                         "expected an edge kind",
                     ));
                 }
@@ -95,13 +94,13 @@ impl Adjacency {
         }
         // Fill backwards using the end offsets as cursors. This preserves order
         // without allocating a separate cursor for every vertex.
-        let mut arcs = vec![Arc::default(); edges.len()];
+        let mut arcs = vec![Link::default(); edges.len()];
         for (i, (from, target)) in resolved.into_iter().enumerate().rev() {
             let cursor = &mut offsets[from as usize + 1];
             *cursor -= 1;
-            arcs[*cursor as usize] = Arc {
-                target,
-                edge: index(i)?,
+            arcs[*cursor as usize] = Link {
+                node: NodeIndex(target),
+                edge: EdgeIndex(index(i)?),
             };
         }
         offsets.rotate_left(1);
@@ -115,13 +114,13 @@ impl Adjacency {
                 adjacency
                     .arcs_from(node as usize)
                     .iter()
-                    .map(|arc| (arc.target, arc.edge))
+                    .map(|arc| (arc.node.0, arc.edge.0))
             })?;
         }
         Ok((adjacency, entry))
     }
 
-    pub(super) fn arcs_from(&self, source: usize) -> &[Arc] {
+    pub(super) fn arcs_from(&self, source: usize) -> &[Link] {
         let Some([start, end]) = self
             .offsets
             .get(source..)
@@ -135,4 +134,25 @@ impl Adjacency {
     pub(super) fn bytes(&self) -> usize {
         size_of_val(&*self.offsets) + size_of_val(&*self.arcs)
     }
+}
+
+fn duplicate<G: GraphSchema>(edge: &G::Edge, i: usize, first: usize) -> Violation {
+    let schema = G::SCHEMA;
+    let path = |index| {
+        if schema.rules.unique_edges {
+            Segment::path(&[Field(schema.edges), Index(index), Field(schema.to)])
+        } else {
+            Segment::path(&[Field(schema.edges), Index(index)])
+        }
+    };
+    Violation::at(
+        path(i),
+        format!(
+            "duplicate edge '{} -> {}' (first at {})",
+            edge.source_id(),
+            edge.target_id(),
+            path(first)
+        ),
+    )
+    .with_conflict(path(first))
 }

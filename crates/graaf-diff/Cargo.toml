@@ -1,0 +1,21 @@
+[package]
+name = "graaf-diff"
+description = "Semantic differences and policy changes in checked Graaf graphs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+
+[dependencies]
+graaf-analysis = { version = "0.1.0", path = "../graaf-analysis", features = ["proofs"] }
+graaf-core = { version = "0.1.0", path = "../graaf-core" }
+graaf-schema = { version = "0.1.0", path = "../graaf-schema" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_path_to_error = "0.1"
+thiserror = "2"
+
+[lints]
+workspace = true
