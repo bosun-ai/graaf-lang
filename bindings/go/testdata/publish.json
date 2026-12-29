@@ -1,0 +1,37 @@
+{
+  "entry": "review",
+  "nodes": [
+    {
+      "id": "review",
+      "kind": "Node"
+    },
+    {
+      "id": "publish",
+      "kind": {
+        "Data": "ship"
+      },
+      "requires": "review.pass",
+      "label": "Publish"
+    },
+    {
+      "id": "explain",
+      "kind": {
+        "Data": {
+          "reason": "needs changes"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "review",
+      "to": "publish",
+      "on": "pass"
+    },
+    {
+      "from": "review",
+      "to": "explain",
+      "on": "fail"
+    }
+  ]
+}
