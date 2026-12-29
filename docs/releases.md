@@ -60,15 +60,29 @@ The wheel targets are Linux x86-64 and Arm64, macOS universal2, and Windows x86-
 
 ## First release checklist
 
-1. Confirm ownership and availability of every name, the package contents and the decision to publish publicly. Review the [MIT license](../LICENSE).
-2. Allow the release bot to create pull requests and write release branches. GitHub's built-in token needs the repository setting for creating pull requests. A narrowly scoped `RELEASE_PLZ_TOKEN` can be used for release PRs when normal PR events or branch rules need a separate bot. See the [release-plz GitHub setup](https://release-plz.dev/docs/github/quickstart).
-3. Create GitHub environments named `crates-io`, `pypi`, `npm`, `go` and `rubygems`. Allow deployments only from release tags (`v*`). Protect these tags and configure reviewers as appropriate. Package jobs never run on `main`.
-4. In `crates-io`, configure a short-lived `CARGO_REGISTRY_TOKEN` with permission to publish new crates and updates. After initial registration, configure [trusted publishing](https://crates.io/docs/trusted-publishing) for all published crates using `bosun-ai/graaf-lang`, `release.yml` and the `crates-io` environment. Remove the bootstrap token. The CLI then obtains a short-lived identity. The [new-crate rate limit](https://crates.io/docs/rate-limits) can interrupt the first release. The workflow retries registry throttling up to three times, waiting just over ten minutes between attempts. Other errors stop the job.
-5. On PyPI, add a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for `graaf-lang`, owner `bosun-ai`, repository `graaf-lang`, workflow `release.yml`, environment `pypi`. The publishing job runs directly in that workflow. It requires no PyPI API key.
-6. For npm, configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the same repository and workflow with environment `npm`. If the name needs an initial publish before this is possible, set a short-lived granular `NPM_TOKEN` in that environment with the required automation permissions. Remove it once trusted publishing works. Register the trusted publisher close to the first upload. [npm expires unverified configurations after two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry). The repository URL in `package.json` must match GitHub.
-7. For Go, allow the workflow token to create `bindings/go/v*` tags. The module uses the [Go subdirectory version convention](https://go.dev/ref/mod#vcs-version). There is no registry secret. The [tag commit](../scripts/go-commit.sh) adds `bindings/go/graaf.wasm`, the guides in `guides/` and shared fixtures in `testdata/`. Go module archives skip symbolic links, so the script places the tracked `codegen/_api.go` contents directly in `codegen.go` for that tag. CI extracts that module and runs its tests and example outside the checkout. The script uses a temporary Git index and leaves `main` unchanged.
-8. On RubyGems, set up a [trusted publisher](https://guides.rubygems.org/trusted-publishing/) for `graaf-lang`, `bosun-ai/graaf-lang`, `release.yml` and the `rubygems` environment. For a pending publisher, set `RUBYGEMS_OWNER_ID` in that environment to the numeric RubyGems owner ID. Remove that variable after the gem is registered. The job obtains short-lived credentials and pushes the gem that passed CI.
-9. After configuration and explicit approval, enable **Check and release Graaf** in GitHub Actions and set `GRAAF_RELEASES=true`. The next eligible push to `main` prepares a release PR. Merging this PR will publish a GitHub release and start distribution. Inspect its version and changelog, wait for the checks, then merge the PR. Prefer squash merging from an up-to-date branch.
+Confirm package names, ownership, archive contents and the [MIT license](../LICENSE). Check the [GitHub environments](https://github.com/bosun-ai/graaf-lang/settings/environments) before adding credentials. All five are configured for **tags only** with the pattern `v*.*.*`. The [release check](../scripts/release-plan.sh) also verifies the exact version, publication state and commit. Protect the release tags and choose any required reviewers before enabling distribution.
+
+### Connect the registries
+
+Use owner `bosun-ai`, repository `graaf-lang` and workflow filename `release.yml` for each trusted publisher. Match the environment name exactly. Put bootstrap secrets only in their respective environments.
+
+| Environment | Before the first upload | Once registered |
+| --- | --- | --- |
+| `crates-io` | Set a short-lived `CARGO_REGISTRY_TOKEN` that can register new crates and publish updates. | Set up [trusted publishing](https://crates.io/docs/trusted-publishing) for all 11 crates, then remove the token. Release-plz obtains credentials as needed. |
+| `pypi` | Create a [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for `graaf-lang`. | Keep the trusted publisher. No API key is needed. |
+| `npm` | Set up a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `graaf-lang`. If npm requires the package to exist first, use a short-lived granular `NPM_TOKEN` for the initial upload. | Remove the bootstrap token. Keep the repository URL in `package.json` aligned with GitHub. |
+| `go` | Allow the workflow token to create `bindings/go/v*` tags. | No registry secret is needed. |
+| `rubygems` | Add a [pending publisher](https://guides.rubygems.org/trusted-publishing/) for `graaf-lang`. Set the environment variable `RUBYGEMS_OWNER_ID` to the numeric RubyGems account ID. | Remove that variable after the gem is registered. |
+
+Set up npm close to the release date. [Unverified publisher configurations expire after two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry). The first Rust upload may hit the [new-crate rate limit](https://crates.io/docs/rate-limits). The workflow retries throttling up to three times, waiting just over ten minutes between attempts.
+
+The Go [module tag](https://go.dev/ref/mod#vcs-version) points to a [separate commit](../scripts/go-commit.sh) with the tested WASI binary, guides and fixtures. Go module archives skip symlinks, so the script places the `codegen/_api.go` contents in `codegen.go` for that tag. It uses a temporary Git index and leaves `main` unchanged. CI extracts the module and runs its tests and examples outside the checkout.
+
+### Activate after owner approval
+
+1. Confirm the release bot can create pull requests and write release branches. If branch rules or PR checks require a separate bot, configure a narrowly scoped `RELEASE_PLZ_TOKEN` for release PRs. See the [release-plz GitHub setup](https://release-plz.dev/docs/github/quickstart).
+2. Enable [Check and release Graaf](https://github.com/bosun-ai/graaf-lang/actions/workflows/release.yml) and set the repository variable `GRAAF_RELEASES=true`. The next eligible push to `main` prepares a release PR.
+3. Review its version and changelog, wait for the checks, then squash merge the up-to-date release PR. Merging creates the GitHub release and starts distribution.
 
 ## Recover one channel
 
