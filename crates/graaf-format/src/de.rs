@@ -53,6 +53,7 @@ fn data<'s>(map: Object) -> impl Iterator<Item = Entry<'s>> {
 }
 
 impl<'s> Document<'s> {
+    /// Expose the parsed records to Serde under the names supplied by the graph schema.
     pub fn deserializer(self, schema: &'static Schema) -> impl Deserializer<'s, Error = Error> {
         let start = schema
             .entry

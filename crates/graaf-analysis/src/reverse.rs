@@ -9,6 +9,7 @@ pub(super) struct Reverse {
 }
 
 impl Reverse {
+    /// Index selected edges by target while preserving original edge order.
     pub fn new<G: GraphSchema>(analysis: &Analysis<'_, G>) -> Self {
         let graph = analysis.graph;
         let mut offsets = vec![0u32; analysis.len() + 1];
@@ -41,6 +42,7 @@ impl Reverse {
         }
     }
 
+    /// Borrow the incoming links of this node, or an empty slice outside the graph.
     pub fn incoming(&self, node: NodeIndex) -> &[Link] {
         let Some([a, b]) = self
             .offsets

@@ -5,13 +5,20 @@ use serde::Serialize;
 /// The same external claim is evaluated on both graphs, even after a rename.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Policy<'a> {
+    /// The caller’s claim, using its original node IDs in both graphs.
     pub claim: Claim<'a>,
+    /// Result in the earlier revision.
     pub before: Status,
+    /// Result in the later revision.
     pub after: Status,
 }
 
 impl Policy<'_> {
-    /// A different witness alone does not change a verdict.
+    /// Return whether the [`Status`] variant differs between revisions.
+    ///
+    /// Two counterexamples can follow different paths and still have the
+    /// same status. Check [`Self::after`] for [`Status::Proven`] to enforce
+    /// a policy.
     #[must_use]
     pub fn changed(&self) -> bool {
         std::mem::discriminant(&self.before) != std::mem::discriminant(&self.after)
@@ -23,19 +30,31 @@ impl Policy<'_> {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Status {
+    /// The claim holds in this revision.
     Proven,
+    /// A path, cycle or arrival that breaks the claim.
     Counterexample {
+        /// Node IDs in traversal order, including repeated visits.
         nodes: Vec<String>,
+        /// Edge positions in this revision, in traversal order.
         edges: Vec<usize>,
+        /// Actual result for each step of an arrival trace. Empty for structural claims.
         outcomes: Vec<Option<&'static str>>,
     },
+    /// The requested target cannot be reached.
     Unreachable,
+    /// The host model cannot decide the claim.
     Unsupported {
+        /// Field path associated with the limitation.
         path: String,
+        /// Why the host cannot decide the claim.
         reason: String,
     },
+    /// The claim refers to an unknown node or invalid outcome data.
     Invalid {
+        /// Path of the invalid reference or data.
         path: String,
+        /// Why the query could not run.
         reason: String,
     },
 }

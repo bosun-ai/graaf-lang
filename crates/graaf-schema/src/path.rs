@@ -3,8 +3,11 @@ use std::fmt::Write;
 /// One part of a field location. Map keys are always literal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Segment<'a> {
+    /// The serialized name of a record field.
     Field(&'a str),
+    /// One map key, even if it contains dots or brackets.
     Key(&'a str),
+    /// A zero-based position in a list.
     Index(usize),
 }
 
@@ -38,6 +41,17 @@ impl Segment<'_> {
     }
 
     /// The unambiguous key used by the source map.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::Segment::{self, Field, Index, Key};
+    ///
+    /// let mut path = Segment::path(&[Field("stops"), Index(2), Field("labels")]);
+    /// Key("en.uk").push(&mut path);
+    /// assert_eq!(path, r#"stops[2].labels["en.uk"]"#);
+    /// assert!(Key("en.uk").ends(&path));
+    /// ```
     #[must_use]
     pub fn path(parts: &[Self]) -> String {
         let mut path = String::new();

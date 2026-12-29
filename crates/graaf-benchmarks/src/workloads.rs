@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-/// Deterministic inputs shared by Criterion and the separate heap profiler.
+/// Return `(name, source)` pairs for the release, chain, branch and long string cases.
 #[must_use]
 pub fn workloads() -> [(&'static str, String); 5] {
     [
@@ -46,8 +46,10 @@ fn block() -> String {
     source
 }
 
-/// Each file contributes containment, a declaration, a use and a reference.
-/// Produce one document at a time so earlier cases don't inflate process memory.
+/// Generate `(name, source)` pairs for code graphs of increasing size.
+///
+/// Each file contributes four edges. Consume one document at a time to
+/// keep previous cases out of heap measurements.
 pub fn code_graphs() -> impl Iterator<Item = (&'static str, String)> {
     [
         ("code-1000", 250),

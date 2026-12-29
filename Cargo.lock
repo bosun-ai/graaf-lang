@@ -266,6 +266,7 @@ version = "0.1.0"
 dependencies = [
  "graaf-contracts",
  "graaf-core",
+ "graaf-lang",
  "graaf-schema",
  "serde",
  "thiserror",
@@ -311,6 +312,7 @@ name = "graaf-core"
 version = "0.1.0"
 dependencies = [
  "graaf-contracts",
+ "graaf-lang",
  "graaf-schema",
  "petgraph",
 ]
@@ -319,6 +321,7 @@ dependencies = [
 name = "graaf-derive"
 version = "0.1.0"
 dependencies = [
+ "graaf-lang",
  "proc-macro2",
  "quote",
  "serde_derive_internals 0.29.1",
@@ -331,6 +334,7 @@ version = "0.1.0"
 dependencies = [
  "graaf-analysis",
  "graaf-core",
+ "graaf-lang",
  "graaf-schema",
  "serde",
  "serde_json",
@@ -344,6 +348,7 @@ version = "0.1.0"
 dependencies = [
  "graaf-core",
  "graaf-format",
+ "graaf-lang",
  "graaf-schema",
  "serde",
  "serde_json",
@@ -355,6 +360,7 @@ name = "graaf-format"
 version = "0.1.0"
 dependencies = [
  "graaf-core",
+ "graaf-lang",
  "graaf-schema",
  "serde",
  "serde_json",
@@ -397,6 +403,7 @@ dependencies = [
 name = "graaf-schema"
 version = "0.1.0"
 dependencies = [
+ "graaf-lang",
  "schemars",
  "serde",
  "thiserror",
@@ -406,6 +413,7 @@ dependencies = [
 name = "graaf-schemars"
 version = "0.1.0"
 dependencies = [
+ "graaf-lang",
  "graaf-schema",
  "schemars",
  "serde_json",

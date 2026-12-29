@@ -4,13 +4,40 @@ use graaf_schema::Segment::{Field, Index};
 use graaf_schema::{Edge, EdgeRole, GraphSchema, Node, Outcomes, Requirement, Violation};
 use std::collections::{BTreeMap, HashMap};
 
-/// Check requirements against the host's actual outcomes. Called by graph
-/// construction after resolving every endpoint against the same node table.
-/// The adjacency view supplies (target position, original edge position) pairs.
+/// Check every `requires` clause against the host's outcome model.
+///
+/// Resolve all endpoints first. `ids` maps node IDs to zero-based positions.
+/// For each source position, `outgoing` supplies pairs of target node and
+/// original edge positions in declaration order. The entry and all positions
+/// must refer to this graph.
+///
+/// # Examples
+///
+/// ```
+/// use graaf_schema::{GraphSchema, Violation};
+/// use std::collections::HashMap;
+///
+/// fn check_routes<G: GraphSchema>(
+///     graph: &G,
+///     ids: &HashMap<&str, u32>,
+///     outgoing: &[Vec<(u32, u32)>],
+/// ) -> Result<(), Violation> {
+///     let entry = graph.entry().and_then(|name| ids.get(name).copied());
+///     graaf_contracts::check(graph, entry, ids, |i| outgoing[i as usize].iter().copied())
+/// }
+/// ```
 ///
 /// # Errors
-/// A reference must resolve, and every required target must be reached only
-/// with its fact established. Invalid host outcome mappings are also rejected.
+///
+/// Return a [`Violation`] for an unresolved requirement, a missing entry
+/// when requirements exist, an invalid outcome model or an unreachable
+/// target with a requirement. A path that breaks a requirement is available
+/// through [`Violation::route`].
+///
+/// # Panics
+///
+/// Can panic if the ID table, entry or outgoing edge positions disagree
+/// with the graph.
 pub fn check<G, I>(
     graph: &G,
     entry: Option<u32>,

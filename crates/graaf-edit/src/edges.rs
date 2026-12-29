@@ -16,10 +16,14 @@ pub(crate) enum Change {
 }
 
 impl<G: GraphSchema> Edit<'_, G> {
-    /// Append a connection, preserving parallel edges.
+    /// Append a connection, keeping any existing parallel edges.
+    ///
+    /// See [`Self::insert`] for an example that creates a node and connects
+    /// it before [`Self::apply`] checks endpoints and uniqueness rules.
     ///
     /// # Errors
-    /// The edge must have a printable representation.
+    ///
+    /// Return an error if the edge cannot be printed with this schema.
     pub fn connect(&mut self, edge: &G::Edge) -> Result<(), EditError>
     where
         G::Edge: Serialize,
@@ -41,18 +45,48 @@ impl<G: GraphSchema> Edit<'_, G> {
         Ok(())
     }
 
-    /// Remove exactly one connection, splitting a chain if needed.
+    /// Remove the selected connection and split its chain if necessary.
+    ///
+    /// Use [`Document::edge`](crate::Document::edge) to select just one of several parallel edges.
+    /// See [`Self::remove`] for an example.
     ///
     /// # Errors
-    /// Fails for a stale selection or a second change to the same edge.
+    ///
+    /// Return an error if the selection belongs to another revision or an
+    /// earlier change in this edit already uses it.
     pub fn disconnect(&mut self, id: &Occurrence) -> Result<(), EditError> {
         self.change(id, Change::Remove)
     }
 
-    /// Change endpoints, relationship kind or metadata on one occurrence.
+    /// Change the endpoints, kind or data of the selected connection.
+    ///
+    /// The replacement must describe the entire edge. If the endpoints
+    /// stay the same, Graaf can often change just the arrow inside a chain.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::GraphSchema;
+    /// use graaf_edit::{Document, EditError};
+    /// use serde::Serialize;
+    ///
+    /// fn reroute<G: GraphSchema>(doc: &Document<G>, next: &G::Edge) -> Result<(), EditError>
+    /// where
+    ///     G::Edge: Serialize,
+    ///     G: serde::de::DeserializeOwned,
+    /// {
+    ///     let mut edit = doc.edit();
+    ///     edit.replace_edge(&doc.edge(0)?, next)?;
+    ///     let revised = edit.apply()?;
+    ///     println!("{}", revised.source());
+    ///     Ok(())
+    /// }
+    /// ```
     ///
     /// # Errors
-    /// Fails for stale, conflicting or unprintable changes.
+    ///
+    /// Return an error if the selection is stale, already used in this edit
+    /// or the replacement cannot be printed.
     pub fn replace_edge(&mut self, id: &Occurrence, edge: &G::Edge) -> Result<(), EditError>
     where
         G::Edge: Serialize,
@@ -80,10 +114,16 @@ impl<G: GraphSchema> Edit<'_, G> {
         )
     }
 
-    /// Split one connection with a new declaration and two explicitly typed edges.
+    /// Split one edge by inserting a node and two typed connections.
+    ///
+    /// For `a -> c`, provide a new node `b`, a left edge `a -> b` and a right
+    /// edge `b -> c`. Supply both kinds and payloads explicitly.
     ///
     /// # Errors
-    /// Both edges must connect the old endpoints through the new node.
+    ///
+    /// Return an error if the handle is stale or already used, if the new
+    /// edges do not preserve the old endpoints through the new node, or if
+    /// any new record cannot be printed.
     pub fn insert_between(
         &mut self,
         id: &Occurrence,

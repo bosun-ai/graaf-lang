@@ -1,4 +1,15 @@
-//! Graaf text codec. The schema describes graph syntax, and Serde decodes the data.
+//! Read and write Graaf text using a Rust schema and Serde.
+//!
+//! - Read a file with [`from_file`] or a string with [`from_str`]. Use
+//!   [`from_str_at`] to attach a filename to errors from an editor buffer.
+//! - Use [`from_str_with_spans`] for diagnostics after a successful read.
+//!   For incomplete input, ask [`expected`] what can appear at the cursor.
+//! - Format typed records with [`to_string`] or stream them with [`to_writer`].
+//!   Formatting replaces whitespace and drops comments.
+//!
+//! The `syntax` feature adds the token ranges and row printers used by the
+//! document editor.
+
 mod block;
 mod de;
 mod field;

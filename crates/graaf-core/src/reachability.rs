@@ -6,12 +6,17 @@ use std::collections::HashSet;
 /// This certifies reachability only. Other rules still require [`crate::Checked::new`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reachability {
+    /// Zero-based edge positions. Each edge must lead from a reached node to a new one.
     pub tree_edges: Vec<u32>,
 }
 
 impl Reachability {
-    /// Verify a witness using the host's data, independently of Graaf's index.
-    /// Each selected edge must add exactly one new vertex to the reached set.
+    /// Check the tree against the original records and a zero-based root.
+    ///
+    /// Return `false` for an unknown root, an invalid edge position, a step
+    /// that fails to reach a new node or an incomplete tree. Supply the root
+    /// you intended to check. See [`crate::Checked::reachability_from`] for
+    /// an example.
     pub fn verify<G: GraphSchema>(&self, graph: &G, root: usize) -> bool {
         let nodes = graph.nodes();
         let Some(start) = nodes.get(root) else {

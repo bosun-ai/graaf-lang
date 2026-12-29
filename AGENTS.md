@@ -45,7 +45,8 @@ cargo test --workspace --all-features --locked
 cargo test -p graaf-benchmarks --benches --locked
 sh scripts/check-features.sh
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
+RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --workspace --no-deps --locked
+RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --workspace --no-deps --all-features --locked
 proofs/check
 ```
 

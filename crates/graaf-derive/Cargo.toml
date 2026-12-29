@@ -19,3 +19,6 @@ proc-macro2 = "1"
 quote = "1"
 serde_derive_internals = "0.29"
 syn = "2"
+
+[dev-dependencies]
+graaf = { path = "../..", package = "graaf-lang" }

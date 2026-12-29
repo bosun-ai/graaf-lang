@@ -8,6 +8,12 @@ Start with a graph that shows the behavior you want. A small transit map or a ca
 4. Update an executable [example](examples/) and the [guide](docs/format.md) when a public contract changes. Document how old input reads and how new output looks. Mark experimental behavior and explain the cost.
 5. Run the [same checks as CI](AGENTS.md#performance-and-delivery). Use Conventional Commits and include the failing example and results in the pull request. Never include private fixtures, access tokens or user documents.
 
+## Rust documentation
+
+Explain what a caller can do with each public item. Document when a function can fail, the order of returned items and what an index refers to. Link related items with Rust paths such as ``[`Checked::outgoing`]``. Show a small example with an assertion. Use `no_run` for code that needs a local file or another external resource.
+
+The `rustdoc` check rejects missing public docs, broken Rust links and other rustdoc warnings with default and all features. [Run both checks locally](AGENTS.md#performance-and-delivery). The workspace tests run the examples in both configurations. To run just the examples, use `cargo test --workspace --doc --locked` and repeat with `--all-features`.
+
 ## Graph claims
 
 State which edges and which starting vertices are included, how retries change facts, and what the host must guarantee. Use the exact Lean 4 version in [lean-toolchain](proofs/lean-toolchain). Run `proofs/check` from the root. The [proof guide](proofs/README.md) explains the independent model, case tables and axiom check. Include a counterexample to an incorrect rule. Keep Rust tests for implementation behavior.

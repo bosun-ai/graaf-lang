@@ -18,6 +18,18 @@ pub struct Requirement(Box<str>);
 impl Requirement {
     /// Construct a reference from a producer ID and a port name.
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::Requirement;
+    ///
+    /// let fact = Requirement::new("review", "pass")?;
+    /// assert_eq!((fact.node(), fact.port()), ("review", "pass"));
+    /// assert_eq!(fact, "review.pass".parse()?);
+    /// assert!(Requirement::new("review", "pass.now").is_err());
+    /// # Ok::<(), graaf::Violation>(())
+    /// ```
+    ///
     /// # Errors
     /// Both names must be Graaf identifiers.
     pub fn new(node: &str, port: &str) -> Result<Self, Violation> {
@@ -70,7 +82,20 @@ impl fmt::Display for Requirement {
     }
 }
 
-/// Identifier grammar shared by graph output and references from other formats.
+/// Check whether a name can be written as a Graaf identifier.
+///
+/// The first character must be an ASCII letter or `_`. Later characters
+/// may also be digits or `-`.
+///
+/// # Examples
+///
+/// ```
+/// use graaf_schema::is_identifier;
+///
+/// assert!(is_identifier("build-2"));
+/// assert!(!is_identifier("2build"));
+/// assert!(!is_identifier("build.pass"));
+/// ```
 #[must_use]
 pub fn is_identifier(value: &str) -> bool {
     value.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')

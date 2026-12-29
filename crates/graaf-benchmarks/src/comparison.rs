@@ -8,13 +8,17 @@ pub struct Parsed<'s>(Document<'s>);
 /// Both readers return the same document representation.
 #[derive(Clone, Copy, Debug)]
 pub enum Reader {
+    /// The same handwritten parser used by the Graaf reader.
     Handwritten,
+    /// The Pest grammar used as a comparison.
     Pest,
 }
 
 impl Reader {
+    /// Readers in the order used by the benchmark harness.
     pub const ALL: [Self; 2] = [Self::Handwritten, Self::Pest];
 
+    /// Return the short label used in reports.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {

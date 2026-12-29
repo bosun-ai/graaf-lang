@@ -10,23 +10,64 @@ use std::fmt::Write;
 
 type Object = Map<String, Value>;
 
-/// Print in declaration order, sharing the writer's arrow and payload formatting.
+/// Format typed data as a Graaf document.
+///
+/// Pass the value from `checked.graph()`. The formatter keeps declaration
+/// order, chooses a consistent layout and may wrap long prose. The output
+/// contains no source comments. Use [`to_writer`] to write to a stream.
+///
+/// # Examples
+///
+/// This uses the `Map` type from [`from_str`](crate::from_str).
+///
+/// ```
+/// # #[derive(graaf::GraphSchema, serde::Deserialize, serde::Serialize)]
+/// # struct Map { #[graaf(nodes)] stops: Vec<Stop>, #[graaf(edges)] routes: Vec<Route> }
+/// # #[derive(graaf::Node, serde::Deserialize, serde::Serialize)]
+/// # struct Stop { #[graaf(id)] id: String, #[graaf(kind)] kind: Place }
+/// # #[derive(graaf::NodeKind, serde::Deserialize, serde::Serialize)]
+/// # enum Place { Park, Pier }
+/// # #[derive(graaf::Edge, serde::Deserialize, serde::Serialize)]
+/// # struct Route { #[graaf(from)] from: String, #[graaf(to)] to: String }
+///
+/// let map = graaf::from_str::<Map>("Map { lake: Park dock: Pier lake -> dock }")?;
+/// let text = graaf::to_string(map.graph())?;
+/// let reopened = graaf::from_str::<Map>(&text)?;
+/// assert_eq!(reopened.outgoing(0).len(), 1);
+/// # Ok::<(), graaf::Error>(())
+/// ```
 ///
 /// # Errors
-/// Returns an error if the serialized graph conflicts with the schema or an
-/// identifier cannot be expressed in Graaf.
+///
+/// Return an [`Error`] for a serialization failure, an invalid identifier
+/// or a record that cannot be printed with this schema.
 pub fn to_string<G: GraphSchema + Serialize>(graph: &G) -> Result<String, Error> {
     render(graph, |_| Ok(()))
 }
 
-/// Write UTF-8 Graaf without constructing a document-sized text or row array.
-/// Ordinary Serde derives encode each payload once. The root record is visited
-/// for metadata, then nodes, then edges. Its field selection must be stable.
-/// Wrap files in a buffered writer. The caller owns flushing.
+/// Write UTF-8 Graaf directly to an output stream.
+///
+/// Use a buffered writer for files and flush it when you are done. The
+/// writer visits the root separately for metadata, nodes and edges. A
+/// custom serializer must select the same fields on each visit.
+///
+/// # Examples
+///
+/// ```
+/// use graaf::{Checked, GraphSchema};
+/// use serde::Serialize;
+///
+/// fn encode<G: GraphSchema + Serialize>(graph: &Checked<G>) -> Result<Vec<u8>, graaf::Error> {
+///     let mut buffer = Vec::new();
+///     graaf::to_writer(&mut buffer, graph.graph())?;
+///     Ok(buffer)
+/// }
+/// ```
 ///
 /// # Errors
-/// Returns the first output or serialization error with the field or row path.
-/// An error may leave a prefix in the destination.
+///
+/// Return the first output or serialization error with the field or row
+/// path. The destination may already contain part of the document.
 pub fn to_writer<G: GraphSchema + Serialize>(
     mut writer: impl std::io::Write,
     graph: &G,
@@ -150,6 +191,20 @@ fn graph_field(text: &mut String, field: &str, value: Value, schema: &Schema) ->
 
 /// Render a single node declaration without surrounding indentation.
 ///
+/// # Examples
+///
+/// ```
+/// use graaf::{GraphSchema, Error};
+/// use serde::Serialize;
+///
+/// fn first_node<G: GraphSchema>(graph: &G) -> Result<Option<String>, Error>
+/// where
+///     G::Node: Serialize,
+/// {
+///     graph.nodes().first().map(graaf_format::node_text::<G>).transpose()
+/// }
+/// ```
+///
 /// # Errors
 /// The row must follow its graph's schema.
 #[cfg(feature = "syntax")]
@@ -165,6 +220,20 @@ where
 
 /// Render a single connection, including its endpoints and metadata.
 ///
+/// # Examples
+///
+/// ```
+/// use graaf::{GraphSchema, Error};
+/// use serde::Serialize;
+///
+/// fn edge_rows<G: GraphSchema>(graph: &G) -> Result<Vec<String>, Error>
+/// where
+///     G::Edge: Serialize,
+/// {
+///     graph.edges().iter().map(graaf_format::edge_text::<G>).collect()
+/// }
+/// ```
+///
 /// # Errors
 /// The row must follow its graph's schema.
 #[cfg(feature = "syntax")]
@@ -179,6 +248,16 @@ where
 }
 
 /// Render a literal in the document's data grammar.
+///
+/// # Examples
+///
+/// ```
+/// use graaf_format::data_text;
+/// use serde_json::json;
+///
+/// assert_eq!(data_text(&json!("Park")), r#""Park""#);
+/// assert_eq!(data_text(&json!(42)), "42");
+/// ```
 #[cfg(feature = "syntax")]
 #[must_use]
 pub fn data_text(value: &Value) -> String {

@@ -8,10 +8,12 @@ use graaf_schema::{Edge, GraphSchema};
 #[derive(Debug, thiserror::Error)]
 #[error("{path}: cycle in selected graph")]
 pub struct Cycle {
+    /// Serialized field path of the target that closes the cycle.
     pub path: String,
     pub(crate) witness: Path,
 }
 impl Cycle {
+    /// Borrow the closed walk. Its last node is the same as its first.
     #[must_use]
     pub const fn witness(&self) -> &Path {
         &self.witness
@@ -32,8 +34,10 @@ enum Visit {
 }
 
 impl<G: GraphSchema> Analysis<'_, G> {
-    /// Enumerate DFS back edges, visiting the chosen root first and then
-    /// disconnected components in the order of the first edge source.
+    /// List edges to active ancestors during a depth-first traversal.
+    ///
+    /// Visit `root` first. Continue with the remaining components in edge
+    /// source order. The result depends on the chosen root and edge order.
     #[must_use]
     pub fn back_edges(&self, root: NodeIndex) -> Vec<EdgeIndex> {
         let mut edges = Vec::new();
@@ -49,16 +53,33 @@ impl<G: GraphSchema> Analysis<'_, G> {
         edges
     }
 
-    /// The first cycle in depth-first discovery order, including self-loops.
+    /// Return the first directed cycle found by depth-first search.
+    ///
+    /// A self-loop counts as a cycle. Return `None` for an acyclic selection.
     #[must_use]
     pub fn cycle(&self) -> Option<Path> {
         self.topological_order().err().map(|cycle| cycle.witness)
     }
 
-    /// An ordering in which each selected edge goes forward.
+    /// Order all nodes so each selected edge goes from an earlier node to a later one.
+    ///
+    /// Isolated nodes are included. A graph may have more than one valid
+    /// order. If the order fails, [`Cycle::witness`] shows the cycle.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use graaf::{GraphSchema, NodeIndex};
+    /// use graaf_analysis::{Analysis, Path};
+    ///
+    /// fn order_or_cycle<G: GraphSchema>(view: &Analysis<G>) -> Result<Vec<NodeIndex>, Path> {
+    ///     view.topological_order().map_err(|cycle| cycle.witness().clone())
+    /// }
+    /// ```
     ///
     /// # Errors
-    /// Returns a closed walk when a cycle prevents ordering.
+    ///
+    /// Return [`Cycle`] if a directed cycle prevents ordering.
     pub fn topological_order(&self) -> Result<Vec<NodeIndex>, Cycle> {
         let mut cycle = None;
         let mut order = self.finish(self.graph.node_indices(), |stack, link| {
@@ -92,7 +113,10 @@ impl<G: GraphSchema> Analysis<'_, G> {
         Ok(order)
     }
 
-    /// Kosaraju's two passes, including isolated nodes.
+    /// Group nodes that can reach each other through selected edges.
+    ///
+    /// Every node belongs to one group. An isolated node forms a group
+    /// of its own. The search makes two passes and uses the reverse index.
     #[must_use]
     pub fn strongly_connected_components(&self) -> Vec<Vec<NodeIndex>> {
         let order = self.finish(self.graph.node_indices(), |_, _| {});

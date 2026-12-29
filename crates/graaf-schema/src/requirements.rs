@@ -2,8 +2,24 @@ use crate::{Requirement, Violation};
 use serde::{Deserialize, Serialize, Serializer};
 use std::str::FromStr;
 
-/// A nonempty conjunction of latest outcomes. A singleton uses the original
-/// scalar representation so hosts can enable lists without rewriting files.
+/// One or more facts that must all hold on every arrival.
+///
+/// An individual requirement serializes as `"review.pass"`. Several
+/// requirements serialize as a list, in the order you supply them.
+///
+/// # Examples
+///
+/// ```
+/// use graaf::{Requirement, Requirements};
+///
+/// let checks = Requirements::try_from(vec![
+///     Requirement::new("review", "pass")?,
+///     Requirement::new("test", "pass")?,
+/// ])?;
+/// assert_eq!(checks.as_ref().len(), 2);
+/// assert!(Requirements::try_from(Vec::<Requirement>::new()).is_err());
+/// # Ok::<(), graaf::Violation>(())
+/// ```
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize)]
 #[serde(try_from = "Clause")]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]

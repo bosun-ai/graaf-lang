@@ -53,6 +53,7 @@ impl Matching {
         }
     }
 
+    /// Emit changes to existing records first, then additions and any change in relative order.
     pub fn report(
         &self,
         collection: &'static str,

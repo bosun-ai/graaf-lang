@@ -23,6 +23,7 @@ pub(crate) struct Diagnostic {
 }
 
 impl Diagnostic {
+    /// Describe a failure at the given field or the document root.
     pub fn new(document: &str, path: &str, message: impl Into<Box<str>>) -> Self {
         Self {
             document: document.into(),
@@ -40,6 +41,7 @@ impl Diagnostic {
         }
     }
 
+    /// Keep the original cause while exposing its message and location to the caller.
     pub fn caused_by(
         document: &str,
         path: &str,
@@ -50,6 +52,7 @@ impl Diagnostic {
         diagnostic
     }
 
+    /// Report a graph rule failure for typed data without source text.
     pub fn rule(document: &str, error: graaf::Violation) -> Self {
         let mut diagnostic = Self::new(document, &error.path, error.message.as_str());
         diagnostic.conflict = error.conflict().map(|path| {
@@ -62,6 +65,7 @@ impl Diagnostic {
         diagnostic
     }
 
+    /// Preserve the field, byte ranges and counterexample from a document error.
     pub fn syntax(document: &str, error: graaf::Error) -> Self {
         let span = |range: Range<usize>| [range.start, range.end];
         let description = error.to_string();

@@ -17,6 +17,7 @@ pub(crate) struct Request<'a> {
 }
 
 impl<'a> Request<'a> {
+    /// Decode one complete JSON request and preserve its document name on failure.
     pub fn read(input: &'a str) -> Result<Self, Diagnostic> {
         let mut decoder = serde_json::Deserializer::from_str(input);
         let request: Self = serde_path_to_error::deserialize(&mut decoder).map_err(|error| {
@@ -49,6 +50,7 @@ impl<'a> Request<'a> {
             .unwrap_or("<memory>")
     }
 
+    /// Report a request error at a field path in the named document.
     pub fn invalid(&self, path: &str, message: &str) -> Diagnostic {
         Diagnostic::new(self.document(), path, message)
     }
@@ -59,6 +61,7 @@ impl<'a> Request<'a> {
             .ok_or_else(|| self.invalid("source", "expected Graaf text"))
     }
 
+    /// Run the selected operation with the registered type and encode its success response.
     pub fn execute<G: GraphSchema + Serialize + DeserializeOwned>(
         self,
     ) -> Result<String, Diagnostic> {

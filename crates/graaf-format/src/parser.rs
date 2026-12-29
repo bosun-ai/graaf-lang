@@ -6,12 +6,18 @@ use graaf_schema::{Declaration, EdgeRole, EdgeVariant, GraphSchema, Kind, Payloa
 use serde_json::Value;
 use std::ops::Range;
 
-/// The vocabulary an editor can offer at an unfinished identifier.
+/// What an editor can suggest for the prefix passed to [`expected`].
+///
+/// For `Key` and `Value`, look up the serialized path in the host's data
+/// schema. Paths can refer to fields nested inside a node or edge payload.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Expected<'s> {
     /// A node variant, unless the host recognizes an ordinary root field.
     /// Explicit `node` declarations never have an alternative field.
-    NodeKind { field: Option<&'s str> },
+    NodeKind {
+        /// Possible root field name, or `None` after an explicit `node`.
+        field: Option<&'s str>,
+    },
     /// A producer ID after the requires keyword.
     Requirement(Vec<&'s str>),
     /// A named result from the producer. Routing-only labels are excluded.
@@ -24,16 +30,44 @@ pub enum Expected<'s> {
     Outcomes(Vec<&'static str>),
     /// A type name for an entry in this graph field.
     FieldType(&'s str),
-    /// A property of the record at this Serde path (empty at the root).
-    /// Excludes keys already written or supplied by the surrounding syntax.
-    Key { path: String, excluded: Vec<String> },
+    /// A property name in a record. Offer the remaining keys from the host schema.
+    Key {
+        /// Serialized path of the enclosing record, or an empty string at the root.
+        path: String,
+        /// Keys already supplied by the author or by the enclosing syntax.
+        excluded: Vec<String>,
+    },
     /// A scalar, record or list element at this Serde path.
     Value(String),
 }
 
-/// Inspect the text before the cursor, including any partly typed word.
-/// Uses the document grammar without deserializing data or running graph checks.
-/// An earlier syntax error or a cursor inside a string or comment yields `None`.
+/// Ask which tokens can follow the text up to the cursor.
+///
+/// Include the partly typed word in `prefix`. The parser needs only the
+/// schema and the prefix. It skips deserialization and graph checks.
+/// Returns `None` when there is no suggestion, including inside a string
+/// or comment and after a syntax error.
+///
+/// # Examples
+///
+/// This uses the `Map` type from [`from_str`](crate::from_str).
+///
+/// ```
+/// # #[derive(graaf::GraphSchema)]
+/// # struct Map { #[graaf(nodes)] stops: Vec<Stop>, #[graaf(edges)] routes: Vec<Route> }
+/// # #[derive(graaf::Node)]
+/// # struct Stop { #[graaf(id)] id: String, #[graaf(kind)] kind: Place }
+/// # #[derive(graaf::NodeKind)]
+/// # enum Place { Park, Pier }
+/// # #[derive(graaf::Edge)]
+/// # struct Route { #[graaf(from)] from: String, #[graaf(to)] to: String }
+///
+/// use graaf::{Expected, expected};
+///
+/// let hint = expected::<Map>("Map { lake: Pa");
+/// assert_eq!(hint, Some(Expected::NodeKind { field: Some("lake") }));
+/// assert_eq!(expected::<Map>("Map { // lake: Pa"), None);
+/// ```
 #[must_use]
 pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     let source =
@@ -53,6 +87,8 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     parser.expected
 }
 
+/// Read the graph syntax before typed decoding. `MAP` records field locations
+/// and `SYNTAX` retains the token boundaries needed by the editor.
 pub fn parse<'s, const MAP: bool, const SYNTAX: bool>(
     source: &'s str,
     schema: &'static Schema,

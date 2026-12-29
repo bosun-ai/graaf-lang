@@ -5,6 +5,18 @@ use serde_json::{Map, Value};
 
 /// The prebuilt packages share the same graph types. Hosts can supply their own
 /// registry without changing any parser, graph rule or foreign entry point.
+///
+/// # Examples
+///
+/// ```
+/// use graaf_packages::GRAPHS;
+/// use serde_json::Value;
+///
+/// let response = GRAPHS.call(r#"{"op":"schemas"}"#);
+/// let data: Value = serde_json::from_str(&response)?;
+/// assert_eq!(data["ok"][0], "Graph");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 pub const GRAPHS: Registry<3> = graphs![Graph, Dag, Multigraph];
 
 macro_rules! graph {
