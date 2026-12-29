@@ -40,3 +40,7 @@ export function call<T>(op: string, options: Options<SchemaName>, data: {source?
     if ("error" in reply) throw new GraafError(reply.error);
     return reply.ok;
 }
+
+export function failure(document: string, path: string, message: string) {
+    return new GraafError({document, path, message, span: null, route: []});
+}

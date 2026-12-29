@@ -9,5 +9,6 @@ BUNDLE_FROZEN=true BUNDLE_PATH__SYSTEM=true bundle install
 gem install --local --no-document "$1"
 installed=$(ruby -rgraaf -e 'puts Gem.loaded_specs.fetch("graaf-lang").full_gem_path')
 rbs -I "$installed/sig" validate
-ruby test/test_graaf.rb
+RBS_TEST_TARGET='Graaf::*' RBS_TEST_OPT="-I$installed/sig" RBS_TEST_LOGLEVEL=error \
+    RBS_TEST_RAISE=true ruby -rrbs/test/setup test/test_graaf.rb
 test "$(ruby example.rb)" = "$(printf 'start -> ship\nproven')"

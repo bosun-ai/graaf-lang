@@ -52,7 +52,7 @@ The value type of a map can define how to read and write a short declaration. Th
 
 **Implemented.** [Package guide](bindings.md) · [Rust host tests](../bindings/tests/tools.rs) · [Generator](../scripts/bindings/generate.py).
 
-Python, TypeScript, Go and Ruby share the same operation list and Rust record definitions. CI checks the generated calls, types and README examples. The package checks exercise a policy counterexample and verify that the shipped guides match this revision.
+Python, TypeScript, Go and Ruby follow Rust’s public modules, method owners and record definitions. CI checks the Rust inventory, generated calls and types, README examples and documented method paths. The package checks exercise a policy counterexample and verify that the shipped guides match this revision.
 
 ## Release boundary
 

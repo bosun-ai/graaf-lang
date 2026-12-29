@@ -23,14 +23,17 @@ module Graaf
     | { "kind" => "acyclic" }
     | { "kind" => "arrival", "at" => String, "requires" => requirement }
 
+  # Changes, policy decisions and a readable summary from the same comparison.
+  type comparison = { "changes" => Array[change], "policies" => Array[policy], "summary" => String, "is_empty" => bool }
+
   # The first occurrence of a duplicate, with its path and byte range when known.
   type conflict = { "path" => String, "span" => (span)? }
 
   # One directed arrow in declaration order.
-  type edge = { "from" => String, "to" => String, ?"label" => String, ?"meta" => Hash[String, json], ?"on" => port }
+  type edge = { "from" => String, "to" => String, ?"label" => String, ?"meta" => Hash[String, json], ?"on" => edge_kind }
 
   # One directed arrow in declaration order.
-  type link = { "from" => String, "to" => String, ?"label" => String, ?"meta" => Hash[String, json], ?"on" => relation }
+  type structural_edge = { "from" => String, "to" => String, ?"label" => String, ?"meta" => Hash[String, json], ?"on" => relation }
 
   # A graph with an entry point, ordered nodes and directed arrows.
   type dag = { "entry" => String, "nodes" => Array[node], "edges" => Array[edge], ?"meta" => Hash[String, json] }
@@ -38,11 +41,10 @@ module Graaf
   # The serialized members represented by the three parts of a declaration.
   type declaration = { "type" => String, "required" => String, "default" => String }
 
-  # The input and output names of a map that accepts compact field declarations.
-  type declared_field = { "input" => String, "output" => String, "declaration" => declaration }
-
-  # A graph error with a document, field path and any known UTF-8 byte ranges.
-  type diagnostic = { "document" => String, "path" => String, "message" => String, "span" => (span)?, "route" => Array[span], ?"conflict" => conflict }
+  # The execution arrow kinds accepted by Graph and Dag.
+  type edge_kind = "pass"
+    | "fail"
+    | "fallback"
 
   # What a named connection contributes to a graph.
   type edge_role = "relation"
@@ -52,40 +54,14 @@ module Graaf
   # One enum variant. Empty endpoint lists allow any kind on that side.
   type edge_variant = { "name" => String, "field" => String, "role" => edge_role, "payload" => payload, "from" => Array[String], "to" => Array[String], "unit" => bool, ?"description" => String, ?"route_only" => bool }
 
-  # A change to the original document. Edge indices refer to arrows in source order.
-  type structural_edit = { "op" => "rename", "from" => String, "to" => String }
-    | { "op" => "set", "path" => Array[part], "value" => json }
-    | { "op" => "insert", "node" => entity }
-    | { "op" => "remove", "id" => String }
-    | { "op" => "connect", "edge" => link }
-    | { "op" => "disconnect", "index" => Integer }
-    | { "op" => "replace_edge", "index" => Integer, "edge" => link }
-    | { "op" => "insert_between", "index" => Integer, "node" => entity, "left" => link, "right" => link }
-
-  # A change to the original document. Edge indices refer to arrows in source order.
-  type edit = { "op" => "rename", "from" => String, "to" => String }
-    | { "op" => "set", "path" => Array[part], "value" => json }
-    | { "op" => "insert", "node" => node }
-    | { "op" => "remove", "id" => String }
-    | { "op" => "connect", "edge" => edge }
-    | { "op" => "disconnect", "index" => Integer }
-    | { "op" => "replace_edge", "index" => Integer, "edge" => edge }
-    | { "op" => "insert_between", "index" => Integer, "node" => node, "left" => edge, "right" => edge }
-
-  # A node in a structural graph.
-  type entity = { "id" => String, "kind" => kind, ?"label" => String, ?"meta" => Hash[String, json] }
-
   # Evidence supporting a particular proven claim.
   type evidence = { "kind" => "path", "path" => path }
     | { "kind" => "checkpoint", "path" => path, "without" => Array[String] }
     | { "kind" => "order", "order" => Array[String] }
     | { "kind" => "arrival", "trace" => trace, "states" => Array[arrival_states] }
 
-  # A graph with an entry point, ordered nodes and directed arrows.
-  type graph = { "entry" => String, "nodes" => Array[node], "edges" => Array[edge], ?"meta" => Hash[String, json] }
-
   # What can follow a Graaf prefix at the cursor.
-  type hint = { "kind" => "nodeKind", ?"field" => String }
+  type expected = { "kind" => "nodeKind", ?"field" => String }
     | { "kind" => "requirement", "nodes" => Array[String] }
     | { "kind" => "outcome", ?"names" => Array[String] }
     | { "kind" => "port" }
@@ -94,39 +70,38 @@ module Graaf
     | { "kind" => "key", "path" => String, "excluded" => Array[String] }
     | { "kind" => "value", "path" => String }
 
-  # A plain node or a node with a JSON-compatible value.
-  type kind = "Node"
-    | { "Data" => json }
+  # A graph with an entry point, ordered nodes and directed arrows.
+  type graph = { "entry" => String, "nodes" => Array[node], "edges" => Array[edge], ?"meta" => Hash[String, json] }
 
-  # A graph and byte positions from one checked revision.
-  type located_dag = { "graph" => dag, "locations" => Hash[String, span], "body" => span, "arrows" => Array[span], "comments" => Array[span], "has_comments" => bool }
+  # A neighbor and arrow given as positions in their original collections.
+  type indexed_link = { "node" => Integer, "edge" => Integer }
 
-  # A graph and byte positions from one checked revision.
-  type located_graph = { "graph" => graph, "locations" => Hash[String, span], "body" => span, "arrows" => Array[span], "comments" => Array[span], "has_comments" => bool }
-
-  # A graph and byte positions from one checked revision.
-  type located_multigraph = { "graph" => multigraph, "locations" => Hash[String, span], "body" => span, "arrows" => Array[span], "comments" => Array[span], "has_comments" => bool }
-
-  # A structural graph. No entry, routing outcomes or arrival requirements.
-  type multigraph = { "nodes" => Array[entity], "edges" => Array[link], ?"meta" => Hash[String, json] }
+  # A variant in the language and its Serde field on the wire.
+  type kind = { "name" => String, "field" => String, "unit" => bool, "payload" => payload, ?"aliases" => Array[String], ?"description" => String, ?"route_only" => bool }
 
   # One adjacent node and the arrow that reaches it.
-  type neighbor = { "node" => String, "edge" => Integer }
+  type link = { "node" => String, "edge" => Integer }
+
+  # A structural graph. No entry, routing outcomes or arrival requirements.
+  type multigraph = { "nodes" => Array[structural_node], "edges" => Array[structural_edge], ?"meta" => Hash[String, json] }
 
   # A node with optional metadata and required results.
-  type node = { "id" => String, "kind" => kind, ?"label" => String, ?"meta" => Hash[String, json], ?"requires" => requirements }
+  type node = { "id" => String, "kind" => node_kind, ?"label" => String, ?"meta" => Hash[String, json], ?"requires" => requirements }
+
+  # A plain node or a node with a JSON-compatible value.
+  type node_kind = "Node"
+    | { "Data" => json }
 
   # Either every node in topological order or a cycle that prevents such an order.
   type order = { "order" => Array[String] }
     | { "cycle" => path, "path" => String }
 
-  # A literal field or key, or a zero-based list index.
-  type part = String
-    | Integer
-
-  # A directed walk. Node IDs are in visit order and edges are zero-based arrow indices.
-  type path = { "nodes" => Array[String], "edges" => Array[Integer] }
-
+  type path = Path
+  class Path < Data
+    attr_reader nodes: Array[String]
+    attr_reader edges: Array[Integer]
+    def edge_spans: (Document doc) -> Array[span]
+  end
   # Shape of the value supplied with a node or edge kind.
   type payload = "unit"
     | "newtype"
@@ -135,31 +110,14 @@ module Graaf
   # The same external claim is evaluated on both graphs, even after a rename.
   type policy = { "claim" => claim, "before" => status, "after" => status }
 
-  # The execution arrow kinds accepted by Graph and Dag.
-  type port = "pass"
-    | "fail"
-    | "fallback"
-
-  # A checked candidate document. Review a rewrite before saving it.
-  type preview = { "source" => String, "is_rewrite" => bool }
-
-  # Arrow positions in discovery order, suitable for independent verification.
-  type reachability = { "tree_edges" => Array[Integer] }
-
   # The arrow kinds accepted by Multigraph.
   type relation = "link"
 
   # An explicit node ID change from one checked revision to the next.
   type rename = { "from" => String, "to" => String }
 
-  # Changes, policy decisions and a readable summary from the same comparison.
-  type report = { "changes" => Array[change], "policies" => Array[policy], "summary" => String, "is_empty" => bool }
-
   # The latest result required on every arrival at a node.
   type requirement = String
-
-  # The producer ID and outcome name in a checked requirement.
-  type requirement_parts = { "node" => String, "outcome" => String }
 
   # One or more facts that must all hold on every arrival.
   type requirements = requirement
@@ -169,7 +127,11 @@ module Graaf
   type rules = { "reachable" => bool, "acyclic" => bool, "unique_edges" => bool, "edge_rule" => (String)?, ?"edge_key" => String, ?"outcome_rule" => String }
 
   # The field names, allowed variants and rules of one graph type.
-  type schema = { "name" => schema_name, "entry" => (String)?, "nodes" => String, "edges" => String, "id" => String, "action" => (String)?, "kinds" => Array[variant], "from" => String, "to" => String, "port" => (String)?, "ports" => Array[edge_variant], "kind_required" => bool, "rules" => rules, "header" => Array[String], "footer" => Array[String], "fields" => Hash[String, declaration], ?"allows_custom" => bool, ?"default_port" => String, ?"requires" => String }
+  type schema = { "name" => schema_name, "entry" => (String)?, "nodes" => String, "edges" => String, "id" => String, "action" => (String)?, "kinds" => Array[kind], "from" => String, "to" => String, "port" => (String)?, "ports" => Array[edge_variant], "kind_required" => bool, "rules" => rules, "header" => Array[String], "footer" => Array[String], "fields" => Hash[String, declaration], ?"allows_custom" => bool, ?"default_port" => String, ?"requires" => String }
+
+  # A literal field or key, or a zero-based list index.
+  type segment = String
+    | Integer
 
   # Evidence for a lost guarantee uses the positions of that revision. Only a proven status satisfies a mandatory policy.
   type status = { "status" => "proven" }
@@ -178,14 +140,11 @@ module Graaf
     | { "status" => "unsupported", "path" => String, "reason" => String }
     | { "status" => "invalid", "path" => String, "reason" => String }
 
-  # Source keys and compact declaration fields for a token at a specific byte offset.
-  type token = { "key" => (span)?, "group_key" => (span)?, "declaration" => (declaration)? }
+  # A node in a structural graph.
+  type structural_node = { "id" => String, "kind" => node_kind, ?"label" => String, ?"meta" => Hash[String, json] }
 
   # A walk and the result of each transition. Structural paths have no outcomes.
   type trace = { "path" => path, "outcomes" => Array[(String)?] }
-
-  # A variant in the language and its Serde field on the wire.
-  type variant = { "name" => String, "field" => String, "unit" => bool, "payload" => payload, ?"aliases" => Array[String], ?"description" => String, ?"route_only" => bool }
 
   # A policy decision with evidence, a failing trace or the reason no proof was possible.
   type verdict = { "status" => "proven", "evidence" => evidence }
@@ -199,142 +158,185 @@ module Graaf
   # A pair of UTF-8 byte offsets with an exclusive end.
   type span = [Integer, Integer]
 
+  # Suggest what can follow the text up to the cursor. An absent result means no suggestion.
+  def self.expected: (String source, ?schema: schema_name, ?document: String) -> (expected)?
+
+  # Write formatted Graaf text after checking the graph. Use an edit to keep comments.
+  def self.to_string: ((graph | dag | multigraph) graph, ?schema: schema_name, ?document: String) -> String
+
   # List the graph schemas registered by this host.
   def self.schemas: () -> Array[schema_name]
 
-  # Return the registered vocabulary, field names and rules without reading a graph.
-  def self.schema: (?schema_name name) -> schema
+  module Format
+    # Format one node declaration without surrounding indentation.
+    def self.node_text: ((node | structural_node) node, ?schema: schema_name, ?document: String) -> String
 
-  # Return the JSON Schema for the serialized graph, including its x-graaf rules.
-  def self.json_schema: (?schema_name name) -> Hash[String, json]
+    # Format a single arrow with its endpoints and metadata.
+    def self.edge_text: ((edge | structural_edge) edge, ?schema: schema_name, ?document: String) -> String
 
-  # Check whether a name can be written as one Graaf identifier.
-  def self.is_identifier: (String name, ?schema: schema_name, ?document: String) -> bool
+    # Write a literal value using Graaf string escaping and record syntax.
+    def self.data_text: (json value, ?schema: schema_name, ?document: String) -> String
 
-  # Resolve a field name or alias to its compact declaration, if it has one.
-  def self.resolve_field: (String field, ?schema: schema_name, ?document: String) -> (declared_field)?
+  end
 
-  # Check whether metadata would overwrite a required part of a field declaration.
-  def self.is_reserved: (String field, String key, ?schema: schema_name, ?document: String) -> bool
+  class Schema
+    # Check whether a name can be written as one Graaf identifier.
+    def self.is_identifier: (String name, ?schema: schema_name, ?document: String) -> bool
 
-  # Check whether a named arrow can use the source.kind spelling.
-  def self.supports_dot: (String kind, ?schema: schema_name, ?document: String) -> bool
+  end
 
-  # Check a named arrow's endpoint constraints. Check the full graph for host-specific rules.
-  def self.check_endpoints: (String kind, String source_kind, String target_kind, ?schema: schema_name, ?document: String) -> edge_variant
+  module Schemars
+    # Return the JSON Schema for the serialized graph, including its x-graaf rules.
+    def self.schema_for: (?schema_name name) -> Hash[String, json]
 
-  # List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open.
-  def self.suggest_edges: (?source_kind: (String)?, ?target_kind: (String)?, ?schema: schema_name, ?document: String) -> Array[edge_variant]
+  end
 
-  # Suggest what can follow the text up to the cursor. An absent result means no suggestion.
-  def self.expected: (String source, ?schema: schema_name, ?document: String) -> (hint)?
+  class Analysis
+    # Look up the zero-based declaration position of a node ID.
+    def node: (String id) -> Integer
 
-  # Read a graph with reference and policy checks. The selected schema must match the header.
-  def self.parse: (String source, ?schema: "Graph", ?document: String) -> graph
-    | (String source, schema: "Dag", ?document: String) -> dag
-    | (String source, schema: "Multigraph", ?document: String) -> multigraph
-    | (String source, ?schema: schema_name, ?document: String) -> (graph | dag | multigraph)
+    # List outgoing arrows in source order. Parallel arrows keep separate indices.
+    def successors: (String source_id) -> Array[link]
 
-  # Read a graph with a source map. All ranges count UTF-8 bytes and exclude the end.
-  def self.parse_with_spans: (String source, ?schema: "Graph", ?document: String) -> located_graph
-    | (String source, schema: "Dag", ?document: String) -> located_dag
-    | (String source, schema: "Multigraph", ?document: String) -> located_multigraph
-    | (String source, ?schema: schema_name, ?document: String) -> (located_graph | located_dag | located_multigraph)
+    # List incoming arrows in source order, including their original indices.
+    def predecessors: (String target) -> Array[link]
 
-  # Look up a key, group or type declaration at its starting UTF-8 byte offset.
-  def self.syntax_at: (String source, Integer index, ?schema: schema_name, ?document: String) -> token
+    # List all nodes reachable from the starting ID, including the start.
+    def reachable_from: (String start) -> Array[String]
 
-  # Return the graph after rechecking the caller's changes.
-  def self.check: (graph | dag | multigraph graph, ?schema: "Graph", ?document: String) -> graph
-    | (graph | dag | multigraph graph, schema: "Dag", ?document: String) -> dag
-    | (graph | dag | multigraph graph, schema: "Multigraph", ?document: String) -> multigraph
-    | (graph | dag | multigraph graph, ?schema: schema_name, ?document: String) -> (graph | dag | multigraph)
+    # Find a shortest path between two node IDs. The result is absent if no path exists.
+    def shortest_path: (String start, String target) -> (path)?
 
-  # Find UTF-8 byte ranges for the arrows of a path in this source revision.
-  def self.edge_spans: (String source, Array[Integer] edges, ?schema: schema_name, ?document: String) -> Array[span]
+    # Check whether the target is reachable and every path from the start visits the checkpoint.
+    def dominates: (String start, String checkpoint, String target) -> bool
 
-  # Return the node ID at a zero-based position or no ID for a missing position.
-  def self.node_at: (graph | dag | multigraph graph, Integer index, ?schema: schema_name, ?document: String) -> (String)?
+    # List simple paths up to the requested length and count. Each path visits a node at most once.
+    def simple_paths: (String start, String target, Integer max_edges, Integer limit) -> Array[path]
 
-  # Write formatted Graaf text after checking the graph. Use an edit to keep comments.
-  def self.format: (graph | dag | multigraph graph, ?schema: schema_name, ?document: String) -> String
+    # List depth-first back edges by index. Visit the root first, then the remaining components.
+    def back_edges: (String root) -> Array[Integer]
 
-  # Format one node declaration without surrounding indentation.
-  def self.node_text: (node | entity node, ?schema: schema_name, ?document: String) -> String
+    # Return one directed cycle, or no path when the graph is acyclic.
+    def cycle: () -> (path)?
 
-  # Format a single arrow with its endpoints and metadata.
-  def self.edge_text: (edge | link edge, ?schema: schema_name, ?document: String) -> String
+    # Return every node in topological order or a cycle and the field where it closes.
+    def topological_order: () -> order
 
-  # Write a literal value using Graaf string escaping and record syntax.
-  def self.data_text: (json value, ?schema: schema_name, ?document: String) -> String
+    # Group nodes that can reach one another. Isolated nodes form their own groups.
+    def strongly_connected_components: () -> Array[Array[String]]
 
-  # Apply changes together against the original text. A failure returns no partial document.
-  def self.edit: (String source, Array[edit] | Array[structural_edit] edits, ?schema: schema_name, ?document: String) -> String
+    # Return a policy decision with evidence or a counterexample. Arrival claims require the full graph.
+    def prove: (claim claim) -> verdict
 
-  # Preview a replacement graph. Review the text before saving if is_rewrite is true.
-  def self.preview: (String source, graph | dag | multigraph graph, ?schema: schema_name, ?document: String) -> preview
+  end
 
-  # Encode literal keys and list indices as a single source map path.
-  def self.field_path: (Array[part] parts, ?schema: schema_name, ?document: String) -> String
+  class Edit
+    # Update the node ID and references to it.
+    def rename: (String old, String replacement) -> void
 
-  # Make a checked node.outcome reference from two Graaf identifiers.
-  def self.requirement: (String node, String outcome, ?schema: schema_name, ?document: String) -> requirement
+    # Replace the value at a sequence of literal keys and list indices.
+    def set: ((Array[segment | Segment]) path, json value) -> void
 
-  # Split a checked requirement into its node ID and outcome name.
-  def self.requirement_parts: (requirement reference, ?schema: schema_name, ?document: String) -> requirement_parts
+    # Add a node record.
+    def insert: ((node | structural_node) node) -> void
 
-  # List possible results for each arrow. An unknown result is null and a structural link has no results.
-  def self.outcomes: (graph | dag | multigraph graph, ?schema: schema_name, ?document: String) -> Array[(Array[String])?]
+    # Delete a node by ID.
+    def remove: (String id) -> void
 
-  # Count the bytes used by the Rust adjacency index for this graph.
-  def self.index_bytes: (graph | dag | multigraph graph, ?schema: schema_name, ?document: String) -> Integer
+    # Add an arrow.
+    def connect: ((edge | structural_edge) edge) -> void
 
-  # Find a tree that reaches every node from the root ID. A disconnected node is an error.
-  def self.reachability_from: (graph | dag | multigraph graph, String root, ?schema: schema_name, ?document: String) -> reachability
+    # Remove one occurrence, even between parallel edges.
+    def disconnect: (Occurrence occurrence) -> void
 
-  # Check a reachability certificate against the current graph and root ID.
-  def self.verify_reachability: (graph | dag | multigraph graph, String root, reachability tree, ?schema: schema_name, ?document: String) -> bool
+    # Change one arrow.
+    def replace_edge: (Occurrence occurrence, (edge | structural_edge) edge) -> void
 
-  # Compare checked revisions. Supply ID renames explicitly and ask the same policy questions of both graphs.
-  def self.compare: (graph | dag | multigraph graph, graph | dag | multigraph after, ?renames: (Array[rename])?, ?claims: (Array[claim])?, ?schema: schema_name, ?document: String) -> report
+    # Split one arrow into two through a new node.
+    def insert_between: (Occurrence occurrence, (node | structural_node) node, (edge | structural_edge) left, (edge | structural_edge) right) -> void
 
-  # Pair nodes by a unique string at a JSON pointer such as /meta/key in each node.
-  def self.compare_by: (graph | dag | multigraph graph, graph | dag | multigraph after, String identity, ?schema: schema_name, ?document: String) -> report
+  end
 
-  # Look up the zero-based declaration position of a node ID.
-  def self.node_index: (graph | dag | multigraph graph, String node, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> Integer
+  class Checked
+    # Return the node ID at a zero-based position or no ID for a missing position.
+    def node_at: (Integer index) -> (String)?
 
-  # List outgoing arrows in source order. Parallel arrows keep separate indices.
-  def self.successors: (graph | dag | multigraph graph, String node, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> Array[neighbor]
+    # Look up the original target and arrow positions from a node position.
+    def links_from: (Integer position) -> Array[indexed_link]
 
-  # List incoming arrows in source order, including their original indices.
-  def self.predecessors: (graph | dag | multigraph graph, String node, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> Array[neighbor]
+    # Count the bytes used by the Rust adjacency index for this graph.
+    def index_bytes: () -> Integer
 
-  # List all nodes reachable from the starting ID, including the start.
-  def self.reachable_from: (graph | dag | multigraph graph, String start, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> Array[String]
+    # List possible results for each arrow. An unknown result is null and a structural link has no results.
+    def outcomes: () -> Array[(Array[String])?]
 
-  # Find a shortest path between two node IDs. The result is absent if no path exists.
-  def self.shortest_path: (graph | dag | multigraph graph, String start, String target, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> (path)?
+  end
 
-  # Check whether the target is reachable and every path from the start visits the checkpoint.
-  def self.dominates: (graph | dag | multigraph graph, String start, String checkpoint, String target, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> bool
+  class Schema
+    # Name before the opening brace, such as `Metro` in `Metro { ... }`.
+    def name: () -> schema_name
+    # Serialized field that stores the starting node ID, if declared.
+    def entry: () -> (String)?
+    # Serialized name of the node collection.
+    def nodes: () -> String
+    # Serialized name of the edge collection.
+    def edges: () -> String
+    # Field that holds the ID of each node.
+    def id: () -> String
+    # Field containing the node kind, or no value for a flattened enum.
+    def action: () -> (String)?
+    # Node variants available after the colon in a declaration.
+    def kinds: () -> Array[kind]
+    # Edge field that stores the source ID.
+    def from: () -> String
+    # Edge field that stores the target ID.
+    def to: () -> String
+    # Edge field that stores the relationship kind or outcome, if any.
+    def port: () -> (String)?
+    # Every arrow needs an explicit kind when this is true.
+    def kind_required: () -> bool
+    # Structural checks and host callbacks selected for this graph.
+    def rules: () -> rules
+    # Graph fields to print first, in the requested order.
+    def header: () -> Array[String]
+    # Graph fields to print after the connections.
+    def footer: () -> Array[String]
+    # The host accepts an untagged string condition in the edge record.
+    def allows_custom: () -> (bool)?
+    # Effective kind name for a plain arrow, if a default is declared.
+    def default_port: () -> (String)?
+    # Node field that receives `requires` clauses, if supported.
+    def requires: () -> (String)?
+  end
 
-  # List simple paths up to the requested length and count. Each path visits a node at most once.
-  def self.simple_paths: (graph | dag | multigraph graph, String start, String target, Integer max_edges, Integer limit, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> Array[path]
+  class EdgeVariant
+    # Name written on the arrow, for example `declares`.
+    def name: () -> String
+    # Serialized enum tag, which can differ from `name`.
+    def field: () -> String
+    # Whether the edge describes a relation, route or outcome.
+    def role: () -> edge_role
+    # Shape of the data written on this arrow.
+    def payload: () -> payload
+    # Allowed source node kinds. An empty slice accepts any kind.
+    def from: () -> Array[String]
+    # Allowed target node kinds. An empty slice accepts any kind.
+    def to: () -> Array[String]
+    # Whether the arrow has no data. Equivalent to a `unit` payload.
+    def unit: () -> bool
+    # Help text from the Rust variant’s documentation, if present.
+    def description: () -> (String)?
+    # Compatibility flag set for both relations and routes. Use `role` to tell whether the edge can be followed at execution time.
+    def route_only: () -> (bool)?
+  end
 
-  # List depth-first back edges by index. Visit the root first, then the remaining components.
-  def self.back_edges: (graph | dag | multigraph graph, String root, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> Array[Integer]
-
-  # Return one directed cycle, or no path when the graph is acyclic.
-  def self.cycle: (graph | dag | multigraph graph, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> (path)?
-
-  # Return every node in topological order or a cycle and the field where it closes.
-  def self.topological_order: (graph | dag | multigraph graph, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> order
-
-  # Group nodes that can reach one another. Isolated nodes form their own groups.
-  def self.strongly_connected_components: (graph | dag | multigraph graph, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> Array[Array[String]]
-
-  # Return a policy decision with evidence or a counterexample. Arrival claims require the full graph.
-  def self.prove: (graph | dag | multigraph graph, claim claim, ?selection: (Array[Integer])?, ?schema: schema_name, ?document: String) -> verdict
+  class Declaration
+    # Serialized field for the type name, such as `Pixels`.
+    def type: () -> String
+    # Boolean field set to `true` for a bare type and `false` for `?` or `=`.
+    def required: () -> String
+    # Field for the value after `=`, if supplied.
+    def default: () -> String
+  end
 
 end

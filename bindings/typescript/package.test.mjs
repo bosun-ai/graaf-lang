@@ -2,20 +2,20 @@ import * as graaf from "graaf-lang";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { expected, format, GraafError, parse, schema, schemas } from "graaf-lang";
+import { expected, toString, GraafError, fromStr, schemaFor, schemas } from "graaf-lang";
 
 const source = readFileSync(new URL("../fixtures/publish.graaf", import.meta.url), "utf8");
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/publish.json", import.meta.url), "utf8"));
 const options = { schema: "Dag", document: "paths/ship.graaf" };
 
 test("the npm package checks and round-trips the shared fixture", () => {
-    const graph = parse(source, options);
+    const graph = fromStr(source, options).graph();
     assert.deepEqual(graph, fixture);
-    assert.deepEqual(parse(format(graph, options), options), graph);
+    assert.deepEqual(fromStr(toString(graph, options), options).graph(), graph);
     assert.deepEqual(schemas(), ["Graph", "Dag", "Multigraph"]);
-    assert.equal(schema("Dag").rules.acyclic, true);
-    assert.deepEqual(schema("Dag").fields, {});
-    assert.equal(schema().rules.acyclic, false);
+    assert.equal(schemaFor("Dag").rules.acyclic, true);
+    assert.equal(schemaFor("Dag").fields.resolve("unknown"), null);
+    assert.equal(schemaFor().rules.acyclic, false);
     assert.deepEqual(expected("Dag { entry: a a: Node b: Node requires a.", options), {kind:"outcome"});
     assert.deepEqual(expected("Dag { check: ", options), {kind:"nodeKind", field:"check"});
     assert.deepEqual(expected("Dag { node check: ", options), {kind:"nodeKind"});
@@ -26,7 +26,7 @@ test("the npm package checks and round-trips the shared fixture", () => {
 
 test("path and route survive a non-ASCII prefix", () => {
     const broken = source.replace("Publish", "🚀").replace("-> explain", "-> explain -> publish");
-    assert.throws(() => parse(broken, options), error => {
+    assert.throws(() => fromStr(broken, options), error => {
         assert.ok(error instanceof GraafError);
         assert.equal(error.document, options.document);
         assert.equal(error.path, "nodes[1].requires");
@@ -39,38 +39,38 @@ test("path and route survive a non-ASCII prefix", () => {
 });
 
 test("format checks edited graphs and numbers cannot silently lose precision", () => {
-    const graph = parse(source, options);
+    const graph = fromStr(source, options).graph();
     graph.edges[1].to = "missing";
-    assert.throws(() => format(graph, options), {name:"GraafError", document:options.document, path:"edges[1].to"});
-    assert.throws(() => parse("Graph { entry: x x: Data(9007199254740993) }"), GraafError);
-    assert.throws(() => format({...fixture, meta:{weight:Infinity}}, options), GraafError);
+    assert.throws(() => toString(graph, options), {name:"GraafError", document:options.document, path:"edges[1].to"});
+    assert.throws(() => fromStr("Graph { entry: x x: Data(9007199254740993) }"), GraafError);
+    assert.throws(() => toString({...fixture, meta:{weight:Infinity}}, options), GraafError);
 });
 
 test("the host selects the schema", () => {
     const cycle = "Graph { entry: id id: Node id -> id }";
-    assert.equal(parse(cycle).entry, "id");
-    assert.throws(() => parse(cycle, options), GraafError);
-    assert.throws(() => parse(cycle.replace("Graph","Dag"), options), GraafError);
+    assert.equal(fromStr(cycle).graph().entry, "id");
+    assert.throws(() => fromStr(cycle, options), GraafError);
+    assert.throws(() => fromStr(cycle.replace("Graph","Dag"), options), GraafError);
 });
 
 test("named arrows and editor hints share the Rust vocabulary", () => {
-    assert.deepEqual(schema().ports.map(p => p.role), ["outcome","outcome","route"]);
+    assert.deepEqual(schemaFor().ports.map(p => p.role), ["outcome","outcome","route"]);
     assert.deepEqual(expected("Graph { a: Node a -fa"), {kind:"edgeKind",names:["pass","fail","fallback"]});
-    const old = parse("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }");
-    assert.ok(format(old).includes("a -pass-> b -fail-> c"));
+    const old = fromStr("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }").graph();
+    assert.ok(toString(old).includes("a -pass-> b -fail-> c"));
 });
 
 test("structural and execution hosts share the same installed reader", () => {
     const read = (file) => readFileSync(new URL("../fixtures/" + file, import.meta.url), "utf8");
     const shape = {schema:"Multigraph"};
-    const net = parse(read("network.graaf"), shape);
+    const net = fromStr(read("network.graaf"), shape).graph();
     assert.deepEqual(net, JSON.parse(read("network.json")));
-    assert.deepEqual(parse(format(net, shape), shape), net);
-    assert.equal(schema("Multigraph").entry, null);
-    const dag = parse(read("required.graaf"), options);
+    assert.deepEqual(fromStr(toString(net, shape), shape).graph(), net);
+    assert.equal(schemaFor("Multigraph").entry, null);
+    const dag = fromStr(read("required.graaf"), options).graph();
     assert.deepEqual(dag.nodes[2].requires, ["a.pass","b.fail"]);
-    assert.deepEqual(parse(format(dag, options), options), dag);
-    assert.throws(() => parse("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", options), error => {
+    assert.deepEqual(fromStr(toString(dag, options), options).graph(), dag);
+    assert.throws(() => fromStr("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", options), error => {
         assert.equal(error.conflict.path,"edges[0].to");
         assert.notDeepEqual(error.conflict.span,error.span);
         return true;
@@ -78,63 +78,171 @@ test("structural and execution hosts share the same installed reader", () => {
 });
 
 test("the installed API preserves edge positions and proof evidence", () => {
-    const doc = graaf.parseWithSpans(source, options);
-    const graph = graaf.check(doc.graph, options);
-    assert.deepEqual(graph, fixture);
-    assert.equal(graaf.jsonSchema("Dag")["x-graaf"].rules.acyclic, true);
-    assert.deepEqual(graaf.suggestEdges(options), schema("Dag").ports);
-    assert.deepEqual(graaf.outcomes(graph, options), [["pass"], ["fail"]]);
-    assert.ok(graaf.indexBytes(graph, options) > 0);
-    assert.equal(graaf.nodeAt(graph, 1, options), "publish");
-    assert.equal(graaf.nodeIndex(graph, "publish", options), 1);
-    assert.deepEqual(graaf.successors(graph, "review", options)[1], {node: "explain", edge: 1});
-    assert.deepEqual(graaf.predecessors(graph, "publish", options), [{node: "review", edge: 0}]);
-    assert.deepEqual(graaf.reachableFrom(graph, "review", options), ["review", "publish", "explain"]);
-    const path = graaf.shortestPath(graph, "review", "publish", options);
-    assert.deepEqual(graaf.simplePaths(graph, "review", "publish", 1, 1, options), [path]);
-    assert.equal(graaf.shortestPath(graph, "review", "publish", {...options, selection: []}), null);
-    assert.deepEqual(graaf.edgeSpans(source, path.edges, options), [doc.locations["edges[0]"]]);
-    assert.ok(graaf.dominates(graph, "review", "review", "publish", options));
-    assert.deepEqual(graaf.backEdges(graph, "review", options), []);
-    assert.equal(graaf.cycle(graph, options), null);
-    assert.equal(graaf.topologicalOrder(graph, options).order[0], "review");
-    assert.equal(graaf.stronglyConnectedComponents(graph, options).length, 3);
+    const [checked, locations] = graaf.fromStrWithSpans(source, options);
+    const doc = graaf.Document.parse(options.document, source, options);
+    const view = checked.analysis();
+    assert.deepEqual(doc.checked().graph(), fixture);
+    assert.deepEqual(doc.locations(), locations);
+    assert.equal(graaf.schemars.schemaFor("Dag")["x-graaf"].rules.acyclic, true);
+    assert.deepEqual(schemaFor("Dag").suggestEdges(), schemaFor("Dag").ports);
+    assert.deepEqual(checked.outcomes(), [["pass"], ["fail"]]);
+    assert.ok(checked.indexBytes() > 0);
+    assert.equal(checked.nodeAt(1), "publish");
+    assert.equal(view.node("publish"), 1);
+    assert.deepEqual(view.successors("review")[1], {node: "explain", edge: 1});
+    assert.deepEqual(view.predecessors("publish"), [{node: "review", edge: 0}]);
+    assert.deepEqual(view.reachableFrom("review"), ["review", "publish", "explain"]);
+    const path = view.shortestPath("review", "publish");
+    assert.deepEqual(view.simplePaths("review", "publish", 1, 1), [path]);
+    assert.equal(view.select([]).shortestPath("review", "publish"), null);
+    assert.deepEqual(view.select([0]).select([1]).successors("review"), []);
+    assert.deepEqual(view.select(e => e.on === "pass").successors("review"), [{node: "publish", edge: 0}]);
+    assert.deepEqual(path.edgeSpans(doc), [locations["edges[0]"]]);
+    assert.deepEqual(path.edgeSpans(doc), doc.edgeSpans(path.edges));
+    assert.deepEqual(path.nodes, ["review", "publish"]);
+    assert.ok(view.dominates("review", "review", "publish"));
+    assert.deepEqual(view.backEdges("review"), []);
+    assert.equal(view.cycle(), null);
+    assert.equal(view.topologicalOrder().order[0], "review");
+    assert.equal(view.stronglyConnectedComponents().length, 3);
 
-    const tree = graaf.reachabilityFrom(graph, "review", options);
-    assert.ok(graaf.verifyReachability(graph, "review", tree, options));
-    assert.equal(graaf.verifyReachability(graph, "review", {tree_edges: [1, 1]}, options), false);
-    const claim = {kind: "arrival", at: "publish", requires: graaf.requirement("review", "pass")};
-    assert.deepEqual(graaf.prove(graph, claim, options).evidence.trace.outcomes, ["pass"]);
-    assert.equal(graaf.prove(graph, claim, {...options, selection: [0]}).status, "unsupported");
+    const tree = checked.reachabilityFrom("review");
+    assert.ok(tree.verify(checked, "review"));
+    assert.equal(new graaf.Reachability([1, 1]).verify(checked, "review"), false);
+    const claim = {kind: "arrival", at: "publish", requires: graaf.Requirement.new("review", "pass")};
+    assert.deepEqual(view.prove(claim).evidence.trace.outcomes, ["pass"]);
+    assert.equal(view.select([0]).prove(claim).status, "unsupported");
 });
 
 test("edit, preview and comparison keep the same node identity", () => {
     const text = "// 🚀\r\n" + source;
-    assert.equal(graaf.fieldPath(["nodes", 1, "x.y"]), 'nodes[1]["x.y"]');
-    const changed = graaf.edit(text, [{op: "set", path: ["nodes", 1, "label"], value: "Ship"}], options);
-    const after = parse(changed, options);
-    assert.equal(changed, text.replace("Publish", "Ship"));
-    assert.deepEqual(graaf.preview(text, after, options), {source: changed, is_rewrite: false});
-    const report = graaf.compare(fixture, after, {...options, claims: [{kind: "acyclic"}]});
-    assert.equal(report.policies[0].after.status, "proven");
-    assert.deepEqual(graaf.compareBy(fixture, after, "/id", options).changes, report.changes);
+    assert.equal(graaf.Segment.path(["nodes", 1, "x.y"]), 'nodes[1]["x.y"]');
+    const doc = graaf.Document.parse(options.document, text, options);
+    assert.ok(doc.hasComments());
+    const edit = doc.edit();
+    edit.set(["nodes", 1, "label"], "Ship");
+    const after = edit.apply();
+    assert.equal(after.source(), text.replace("Publish", "Ship"));
+    const preview = doc.preview(after.checked().graph());
+    assert.equal(preview.source(), after.source());
+    assert.equal(preview.isRewrite(), false);
+    const report = graaf.diff.compare(doc.checked(), after.checked(), {claims: [{kind: "acyclic"}]});
+    assert.equal(report.policies()[0].after.status, "proven");
+    assert.equal(report.policies()[0].changed(), false);
+    assert.equal(report.isEmpty(), false);
+    assert.deepEqual(graaf.diff.compareBy(doc.checked(), after.checked(), "/id").changes(), report.changes());
+});
+
+test("edits belong to the document that produced each arrow", () => {
+    const doc = graaf.Document.parse(options.document, source, options);
+    const same = graaf.Document.parse(options.document, source, options);
+    assert.throws(() => same.edit().disconnect(doc.edge(0)), {document: options.document, path:"edges[0]"});
+    const checked = graaf.Checked.new(fixture, options);
+    const raw = checked.graph();
+    raw.edges[0].to = "missing";
+    assert.throws(() => graaf.Checked.new(raw, options), {path:"edges[0].to"});
+    assert.deepEqual(checked.graph(), fixture);
+    assert.deepEqual(graaf.fromStrAt(options.document, source, options).graph(), fixture);
+    for (const hidden of ["prove", "compare", "call", "parse", "check", "edit", "syntaxAt"]) {
+        assert.equal(hidden in graaf, false, hidden);
+    }
 });
 
 test("editors can locate tokens and print fragments with the selected vocabulary", () => {
-    const doc = graaf.parseWithSpans(source, options);
+    const [checked, locations, syntax] = graaf.format.withSyntax(source, options);
     const bytes = Buffer.from(source);
-    assert.equal(bytes.subarray(...doc.arrows[0]).toString(), "-pass->");
-    const start = doc.locations["nodes[1].label"][0];
-    const token = graaf.syntaxAt(source, start, options);
-    assert.equal(bytes.subarray(...token.key).toString(), "label");
-    assert.equal(graaf.nodeText(doc.graph.nodes[0], options), "review: Node");
-    assert.equal(graaf.edgeText(doc.graph.edges[1], options), "review -fail-> explain");
-    assert.equal(graaf.dataText("🚀"), '"🚀"');
-    assert.equal(graaf.dataText(null), "null");
-    assert.equal(graaf.isIdentifier("release-2"), true);
-    assert.equal(graaf.resolveField("limits", options), null);
-    assert.throws(() => graaf.isReserved("bad", "type", options), {path: "field"});
-    assert.equal(graaf.supportsDot("link", {schema: "Multigraph"}), false);
-    assert.equal(graaf.checkEndpoints("pass", "Node", "Data", options).role, "outcome");
-    assert.deepEqual(graaf.requirementParts("review.pass"), {node: "review", outcome: "pass"});
+    assert.equal(bytes.subarray(...syntax.arrows[0]).toString(), "-pass->");
+    const start = locations["nodes[1].label"][0];
+    assert.equal(bytes.subarray(...syntax.keyFor(start)).toString(), "label");
+    assert.equal(graaf.format.nodeText(checked.graph().nodes[0], options), "review: Node");
+    assert.equal(graaf.format.edgeText(checked.graph().edges[1], options), "review -fail-> explain");
+    assert.equal(graaf.format.dataText("🚀"), '"🚀"');
+    assert.equal(graaf.format.dataText(null), "null");
+    assert.equal(graaf.schema.isIdentifier("release-2"), true);
+    assert.equal(schemaFor("Dag").fields.resolve("limits"), null);
+    assert.equal(schemaFor("Multigraph").ports[0].supportsDot(), false);
+    const arrow = schemaFor().ports[0];
+    assert.equal(arrow.supportsDot(), true);
+    assert.equal(arrow.acceptsSource("Node"), true);
+    assert.equal(arrow.acceptsTarget("Data"), true);
+    arrow.check("Node", "Data");
+    const fact = graaf.Requirement.fromStr("review.pass");
+    assert.deepEqual([fact.node(), fact.port()], ["review", "pass"]);
+});
+
+test("file reads and checked writes preserve the document and literal keys", async () => {
+    const file = new File([source], "ship.graaf");
+    const checked = await graaf.fromFile(file, {schema:"Dag"});
+    assert.deepEqual(checked.graph(), fixture);
+    const local = await graaf.fromFile(new URL("../fixtures/publish.graaf", import.meta.url), options);
+    assert.deepEqual(local.graph(), fixture);
+    await assert.rejects(() => graaf.fromFile(new File([new Uint8Array([0xff])], "bad.graaf")),
+        {name:"GraafError", document:"bad.graaf", path:"$"});
+    let text = "";
+    const target = {write: chunk => { text += chunk; }};
+    await graaf.toWriter(target, checked.graph(), options);
+    assert.deepEqual(fromStr(text, options).graph(), fixture);
+    const segment = new graaf.Segment("owner.name");
+    const key = segment.push("nodes[0]");
+    assert.equal(key, 'nodes[0]["owner.name"]');
+    assert.ok(segment.ends(key));
+    assert.equal(graaf.Requirements.fromStr("review.pass"), "review.pass");
+    const before = text;
+    const bad = checked.graph();
+    bad.edges[0].to = "missing";
+    await assert.rejects(() => graaf.toWriter(target, bad, options), {path:"edges[0].to"});
+    assert.equal(text, before);
+    assert.deepEqual([...checked.nodeIndices()], [0,1,2]);
+    assert.deepEqual([...checked.edgeIndices()], [0,1]);
+    assert.deepEqual(checked.outgoing(0), fixture.edges.map((edge, i) => [i + 1, edge]));
+    assert.deepEqual(checked.linksFrom(0), [{node:1, edge:0}, {node:2, edge:1}]);
+});
+
+test("reference calls resolve on the documented owners in the package", () => {
+    const schema = graaf.schemaFor();
+    const owners = {
+        graaf, schema, fields: schema.fields, variant: schema.ports[0],
+        checked: graaf.Checked.prototype, view: graaf.Analysis.prototype, path: graaf.Path.prototype,
+        doc: graaf.Document.prototype, edit: graaf.Edit.prototype, preview: graaf.Preview.prototype,
+        syntax: graaf.format.Syntax.prototype, tree: graaf.Reachability.prototype,
+        segment: graaf.Segment.prototype, fact: graaf.Requirement.prototype,
+        comparison: graaf.diff.Comparison.prototype, policy: graaf.diff.Policy.prototype,
+    };
+    const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+    const calls = [...readme.matchAll(/^\| `[^`]+` \| `([^`]+)`/gm)].map(match => match[1]);
+    assert.ok(calls.includes("view.prove(claim)"));
+    for (const call of calls) {
+        const [path, args] = call.replace(/^await /, "").slice(0, -1).split("(");
+        // Only a custom host has compact declarations. consumer.mts checks this interface.
+        if (path === "declaration.isReserved") continue;
+        const member = path.split(".").reduce((o, name) => o?.[name], owners);
+        assert.equal(typeof member, "function", call);
+        assert.ok(member.length <= (args ? args.split(", ").length : 0), call);
+        assert.doesNotMatch(call, /[*=]/);
+    }
+});
+
+test("checked inputs and literal path parts work together without exposing request helpers", () => {
+    const doc = graaf.Document.parse(options.document, source, options);
+    const key = new graaf.Segment("label");
+    const path = ["nodes", 1, key];
+    assert.equal(graaf.Segment.path(path), "nodes[1].label");
+    const edit = doc.edit();
+    edit.set(path, "Ship");
+    assert.equal(edit.apply().checked().graph().nodes[1].label, "Ship");
+
+    const graph = doc.checked().graph();
+    const requires = graaf.Requirement.new("review", "pass");
+    graph.nodes[1].requires = requires;
+    assert.deepEqual(graaf.Checked.new(graph, options).graph(), fixture);
+    const step = doc.edit();
+    step.insert({id:"next", kind:"Node", requires});
+    step.connect({from:"publish", to:"next"});
+    assert.equal(step.apply().checked().graph().nodes.at(-1).requires, "review.pass");
+
+    assert.equal("query" in doc.checked().analysis(), false);
+    assert.equal("push" in edit, false);
+    assert.equal("index" in edit, false);
+    assert.equal("options" in doc.syntax(), false);
+    assert.throws(() => new graaf.Checked(graph, options), TypeError);
 });

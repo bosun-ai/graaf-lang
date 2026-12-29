@@ -41,6 +41,9 @@ func New(ctx context.Context) (*Engine, error) {
 
 // Close releases compiled code and any active instances.
 func (e *Engine) Close(ctx context.Context) error {
+	if e == nil || e.runtime == nil {
+		return nil
+	}
 	if err := e.runtime.Close(ctx); err != nil {
 		return fmt.Errorf("graaf.wasm: $: close engine: %w", err)
 	}
@@ -52,8 +55,6 @@ func (e *Engine) Close(ctx context.Context) error {
 type Options struct {
 	Schema   SchemaName `json:"schema"`
 	Document string     `json:"document"`
-	// Selection contains source edge indices for analysis. Nil includes all edges.
-	Selection []int `json:"-"`
 }
 
 type request struct {
@@ -78,19 +79,28 @@ func normalize(graph Graph) Graph {
 	return graph
 }
 
+func (o Options) defaults() Options {
+	if o.Document == "" {
+		o.Document = "<memory>"
+	}
+	if o.Schema == "" {
+		o.Schema = SchemaNameGraph
+	}
+	return o
+}
+
 func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
 	var zero T
-	if req.Document == "" {
-		req.Document = "<memory>"
-	}
-	if req.Schema == "" {
-		req.Schema = SchemaNameGraph
-	}
+	req.Options = req.Options.defaults()
 	if err := ctx.Err(); err != nil {
 		return zero, fmt.Errorf("%s: $: %w", req.Document, err)
 	}
+	if e == nil || e.runtime == nil {
+		return zero, &Error{Document: req.Document, Path: "$", Message: "use an engine created with graaf.New"}
+	}
 	if req.Graph != nil {
-		*req.Graph = normalize(*req.Graph)
+		graph := normalize(*req.Graph)
+		req.Graph = &graph
 	}
 	// encoding/json silently replaces invalid bytes, shifting source spans.
 	if req.Source != nil {

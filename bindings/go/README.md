@@ -17,8 +17,10 @@ A release tag will include the compiled reader.
 
 Reuse one `Engine` across concurrent calls. Use `errors.As` with `*graaf.Error`
 to inspect the document, field and byte offsets. `Graph` stores all three
-shipped schemas. The entry is empty for `Multigraph`. `Kind.Data` and metadata
-use `json.RawMessage` to preserve numbers and null.
+shipped schemas. The entry is empty for `Multigraph`. `Node.Kind.Data` and metadata
+use `json.RawMessage` to preserve numbers and null. `Node.Requires` is a
+slice of requirements for either one fact or a conjunction. Use the generated
+constants such as `graaf.EdgeKindPass` and `graaf.ClaimKindCheckpoint`.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
 ## Find a route around review
@@ -54,86 +56,165 @@ func main() {
     start -> review -> ship
     start -> ship
 }`
-    opts := graaf.Options{Schema: "Dag"}
-    graph, err := engine.Parse(ctx, text, opts)
+    opts := graaf.Options{Schema: graaf.SchemaNameDag}
+    doc, err := engine.ParseDocument(ctx, "release.graaf", text, opts)
     if err != nil {
         log.Fatal(err)
     }
-    claim := graaf.Claim{Kind: "checkpoint", From: "start", Through: "review", To: "ship"}
-    verdict, err := engine.Prove(ctx, graph, claim, opts)
+    claim := graaf.Claim{Kind: graaf.ClaimKindCheckpoint, From: "start", Through: "review", To: "ship"}
+    verdict, err := doc.Checked().Analysis().Prove(ctx, claim)
     if err != nil {
         log.Fatal(err)
     }
-    if verdict.Status == "counterexample" {
+    if verdict.Status == graaf.VerdictStatusCounterexample {
         fmt.Println(strings.Join(verdict.Trace.Path.Nodes, " -> "))
     }
 
-    opts.Selection = []int{0, 1}
-    selected, err := engine.Prove(ctx, graph, claim, opts)
+    arrow, err := doc.Edge(2)
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println(selected.Status)
+    edit := doc.Edit()
+    if err := edit.Disconnect(arrow); err != nil {
+        log.Fatal(err)
+    }
+    fixed, err := edit.Apply(ctx)
+    if err != nil {
+        log.Fatal(err)
+    }
+    verdict, err = fixed.Checked().Analysis().Prove(ctx, claim)
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println(verdict.Status)
 }
 ```
 
-The first check prints `start -> ship`. The second prints `proven`.
-The selection keeps the first two arrows and leaves the original graph intact.
+The example prints `start -> ship`. After the edit removes that shortcut,
+the same claim returns `proven`. The original document still has all three arrows.
+Compare the [Rust example](https://github.com/bosun-ai/graaf-lang/blob/main/bindings/src/catalog/checkpoint.rs).
 
 ## API reference
 
-Every operation uses the schema selected by the caller. The default is `Graph`.
-Use `Dag` to require a reachable acyclic graph with unique endpoint pairs.
-Use `Multigraph` for structural links, parallel edges and isolated nodes.
-Node arguments are IDs. Edge indices start at zero and follow declaration order.
-A selection keeps the specified edge indices. An empty selection keeps no arrows.
+Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
+A document keeps its schema and path. Its checked graph creates an analysis view.
+Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
-Set `Schema`, `Document` and an optional `Selection` on `opts`. A nil selection includes all arrows. Each call returns a result and an error.
+Use `graaf.New(ctx)` once, then defer `engine.Close(ctx)`. Set `Schema` and `Document` in `graaf.Options`. Calls that enter Rust return an error as their last result.
+Use `checked := doc.Checked()`, `view := checked.Analysis()` and `edit := doc.Edit()`.
 
-| Call | What it does |
-| --- | --- |
-| `engine.Schemas(ctx)` | List the graph schemas registered by this host. |
-| `engine.Schema(ctx, name)` | Return the registered vocabulary, field names and rules without reading a graph. |
-| `engine.JSONSchema(ctx, name)` | Return the JSON Schema for the serialized graph, including its x-graaf rules. |
-| `engine.IsIdentifier(ctx, name, opts)` | Check whether a name can be written as one Graaf identifier. |
-| `engine.ResolveField(ctx, field, opts)` | Resolve a field name or alias to its compact declaration, if it has one. |
-| `engine.IsReserved(ctx, field, key, opts)` | Check whether metadata would overwrite a required part of a field declaration. |
-| `engine.SupportsDot(ctx, kind, opts)` | Check whether a named arrow can use the source.kind spelling. |
-| `engine.CheckEndpoints(ctx, kind, sourceKind, targetKind, opts)` | Check a named arrow's endpoint constraints. Check the full graph for host-specific rules. |
-| `engine.SuggestEdges(ctx, sourceKind, targetKind, opts)` | List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open. |
-| `engine.Expected(ctx, source, opts)` | Suggest what can follow the text up to the cursor. An absent result means no suggestion. |
-| `engine.Parse(ctx, source, opts)` | Read a graph with reference and policy checks. The selected schema must match the header. |
-| `engine.ParseWithSpans(ctx, source, opts)` | Read a graph with a source map. All ranges count UTF-8 bytes and exclude the end. |
-| `engine.SyntaxAt(ctx, source, index, opts)` | Look up a key, group or type declaration at its starting UTF-8 byte offset. |
-| `engine.Check(ctx, graph, opts)` | Return the graph after rechecking the caller's changes. |
-| `engine.EdgeSpans(ctx, source, edges, opts)` | Find UTF-8 byte ranges for the arrows of a path in this source revision. |
-| `engine.NodeAt(ctx, graph, index, opts)` | Return the node ID at a zero-based position or no ID for a missing position. |
-| `engine.Format(ctx, graph, opts)` | Write formatted Graaf text after checking the graph. Use an edit to keep comments. |
-| `engine.NodeText(ctx, node, opts)` | Format one node declaration without surrounding indentation. |
-| `engine.EdgeText(ctx, edge, opts)` | Format a single arrow with its endpoints and metadata. |
-| `engine.DataText(ctx, value, opts)` | Write a literal value using Graaf string escaping and record syntax. |
-| `engine.Edit(ctx, source, edits, opts)` | Apply changes together against the original text. A failure returns no partial document. |
-| `engine.Preview(ctx, source, graph, opts)` | Preview a replacement graph. Review the text before saving if is_rewrite is true. |
-| `engine.FieldPath(ctx, parts, opts)` | Encode literal keys and list indices as a single source map path. |
-| `engine.Requirement(ctx, node, outcome, opts)` | Make a checked node.outcome reference from two Graaf identifiers. |
-| `engine.RequirementParts(ctx, reference, opts)` | Split a checked requirement into its node ID and outcome name. |
-| `engine.Outcomes(ctx, graph, opts)` | List possible results for each arrow. An unknown result is null and a structural link has no results. |
-| `engine.IndexBytes(ctx, graph, opts)` | Count the bytes used by the Rust adjacency index for this graph. |
-| `engine.ReachabilityFrom(ctx, graph, root, opts)` | Find a tree that reaches every node from the root ID. A disconnected node is an error. |
-| `engine.VerifyReachability(ctx, graph, root, tree, opts)` | Check a reachability certificate against the current graph and root ID. |
-| `engine.Compare(ctx, graph, after, renames, claims, opts)` | Compare checked revisions. Supply ID renames explicitly and ask the same policy questions of both graphs. |
-| `engine.CompareBy(ctx, graph, after, identity, opts)` | Pair nodes by a unique string at a JSON pointer such as /meta/key in each node. |
-| `engine.NodeIndex(ctx, graph, node, opts)` | Look up the zero-based declaration position of a node ID. |
-| `engine.Successors(ctx, graph, node, opts)` | List outgoing arrows in source order. Parallel arrows keep separate indices. |
-| `engine.Predecessors(ctx, graph, node, opts)` | List incoming arrows in source order, including their original indices. |
-| `engine.ReachableFrom(ctx, graph, start, opts)` | List all nodes reachable from the starting ID, including the start. |
-| `engine.ShortestPath(ctx, graph, start, target, opts)` | Find a shortest path between two node IDs. The result is absent if no path exists. |
-| `engine.Dominates(ctx, graph, start, checkpoint, target, opts)` | Check whether the target is reachable and every path from the start visits the checkpoint. |
-| `engine.SimplePaths(ctx, graph, start, target, maxEdges, limit, opts)` | List simple paths up to the requested length and count. Each path visits a node at most once. |
-| `engine.BackEdges(ctx, graph, root, opts)` | List depth-first back edges by index. Visit the root first, then the remaining components. |
-| `engine.Cycle(ctx, graph, opts)` | Return one directed cycle, or no path when the graph is acyclic. |
-| `engine.TopologicalOrder(ctx, graph, opts)` | Return every node in topological order or a cycle and the field where it closes. |
-| `engine.StronglyConnectedComponents(ctx, graph, opts)` | Group nodes that can reach one another. Isolated nodes form their own groups. |
-| `engine.Prove(ctx, graph, claim, opts)` | Return a policy decision with evidence or a counterexample. Arrival claims require the full graph. |
+Queries take node IDs. Node and edge positions start at zero and follow declaration order.
+A selection narrows the current view. An empty list keeps no arrows.
+Positions in paths still refer to the original graph.
+
+### Read and write
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `graaf::expected` | `engine.Expected(ctx, prefix, opts)` | Suggest what can follow the text up to the cursor. An absent result means no suggestion. |
+| `graaf::from_file` | `engine.FromFile(ctx, path, opts)` | Read a UTF-8 file and check it against the graph schema. |
+| `graaf::from_str` | `engine.FromStr(ctx, source, opts)` | Read a graph with reference and policy checks. The selected schema must match the header. |
+| `graaf::from_str_at` | `engine.FromStrAt(ctx, path, source, opts)` | Read a named string and keep its path in diagnostics. |
+| `graaf::from_str_with_spans` | `engine.FromStrWithSpans(ctx, source, opts)` | Read a graph with a source map. All ranges count UTF-8 bytes and exclude the end. |
+| `graaf::schema_for!` | `engine.SchemaFor(ctx, name)` | Return the registered vocabulary, field names and rules without reading a graph. |
+| `graaf::to_string` | `engine.ToString(ctx, graph, opts)` | Write formatted Graaf text after checking the graph. Use an edit to keep comments. |
+| `graaf::to_writer` | `engine.ToWriter(ctx, writer, graph, opts)` | Check and format the whole graph before writing any text. |
+| `Registry::schemas` | `engine.Schemas(ctx)` | List the graph schemas registered by this host. |
+| `graaf_schemars::schema_for` | `engine.Schemars().SchemaFor(ctx, name)` | Return the JSON Schema for the serialized graph, including its x-graaf rules. |
+| `graaf_schema::is_identifier` | `engine.Schema().IsIdentifier(ctx, name, opts)` | Check whether a name can be written as one Graaf identifier. |
+| `graaf_format::data_text` | `engine.Format().DataText(ctx, value, opts)` | Write a literal value using Graaf string escaping and record syntax. |
+| `graaf_format::edge_text` | `engine.Format().EdgeText(ctx, edge, opts)` | Format a single arrow with its endpoints and metadata. |
+| `graaf_format::node_text` | `engine.Format().NodeText(ctx, node, opts)` | Format one node declaration without surrounding indentation. |
+| `graaf_format::with_syntax` | `engine.Format().WithSyntax(ctx, source, opts)` | Read the checked graph, field ranges and syntax together. |
+
+### Inspect a schema
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `Schema::suggest_edges` | `schema.SuggestEdges(ctx, sourceKind, targetKind)` | List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open. |
+| `FieldSet::resolve` | `fields.Resolve(ctx, field)` | Resolve a field name or alias to its compact declaration, if it has one. |
+| `Declaration::is_reserved` | `declaration.IsReserved(ctx, key)` | Check whether metadata would overwrite a required part of a field declaration. |
+| `EdgeVariant::accepts_source` | `variant.AcceptsSource(ctx, sourceKind)` | Check whether an arrow may leave a node of this kind. |
+| `EdgeVariant::accepts_target` | `variant.AcceptsTarget(ctx, targetKind)` | Check whether an arrow may enter a node of this kind. |
+| `EdgeVariant::check` | `variant.Check(ctx, sourceKind, targetKind)` | Check a named arrow's endpoint constraints. Check the full graph for host-specific rules. |
+| `EdgeVariant::supports_dot` | `variant.SupportsDot(ctx)` | Check whether a named arrow can use the source.kind spelling. |
+| `Segment::ends` | `segment.Ends(ctx, engine, path, opts)` | Check whether this segment ends a field path. |
+| `Segment::path` | `engine.Segment().Path(ctx, parts, opts)` | Encode literal keys and list indices as a single source map path. |
+| `Segment::push` | `segment.Push(ctx, engine, path, opts)` | Append a literal key or index and return the resulting path. |
+| `Requirement::from_str` | `engine.RequirementFromStr(ctx, reference, opts)` | Split a checked requirement into its node ID and outcome name. |
+| `Requirement::new` | `engine.NewRequirement(ctx, node, outcome, opts)` | Make a checked node.outcome reference from two Graaf identifiers. |
+| `Requirement::node` | `fact.Node()` | The ID of the node that produces the required result. |
+| `Requirement::port` | `fact.Port()` | The result required from the latest visit to the producer. |
+| `Requirements::from_str` | `engine.RequirementsFromStr(ctx, value, opts)` | Read one checked requirement for use as a scalar or in a conjunction. |
+
+### Query a checked graph
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `Checked::edge_indices` | `checked.EdgeIndices()` | Visit edge positions in declaration order, including parallel edges. |
+| `Checked::graph` | `checked.Graph()` | Get a copy you can edit without changing the checked graph. |
+| `Checked::index_bytes` | `checked.IndexBytes(ctx)` | Count the bytes used by the Rust adjacency index for this graph. |
+| `Checked::links_from` | `checked.LinksFrom(ctx, position)` | Given a node position, return target positions and arrow positions. |
+| `Checked::new` | `engine.NewChecked(ctx, graph, opts)` | Check the supplied graph and return a checked snapshot. |
+| `Checked::node_at` | `checked.NodeAt(ctx, index)` | Return the node ID at a zero-based position or no ID for a missing position. |
+| `Checked::node_indices` | `checked.NodeIndices()` | Visit node positions in declaration order, including isolated nodes. |
+| `Checked::outgoing` | `checked.Outgoing(ctx, source)` | Visit `(target_position, edge)` pairs in declaration order. |
+| `Checked::reachability_from` | `checked.ReachabilityFrom(ctx, root)` | Find a tree that reaches every node from the root ID. A disconnected node is an error. |
+| `Analyze::analysis` | `checked.Analysis()` | Create a view over every node and edge. |
+| `GraphSchema::outcomes` | `checked.Outcomes(ctx)` | List possible outcomes per arrow. An unknown result has no value. |
+| `Analysis::back_edges` | `view.BackEdges(ctx, root)` | List depth-first back edges by index. Visit the root first, then the remaining components. |
+| `Analysis::cycle` | `view.Cycle(ctx)` | Return one directed cycle, or no path when the graph is acyclic. |
+| `Analysis::dominates` | `view.Dominates(ctx, start, checkpoint, target)` | Check whether the target is reachable and every path from the start visits the checkpoint. |
+| `Analysis::node` | `view.Node(ctx, id)` | Look up a node ID and return its zero-based position. |
+| `Analysis::predecessors` | `view.Predecessors(ctx, target)` | Given a node ID, return source IDs and arrow positions in declaration order. |
+| `Analysis::prove` | `view.Prove(ctx, claim)` | Return a policy decision with evidence or a counterexample. Arrival claims require the full graph. |
+| `Analysis::reachable_from` | `view.ReachableFrom(ctx, start)` | List all nodes reachable from the starting ID, including the start. |
+| `Analysis::select` | `view.Select(indices)` | Keep only matching edges in a new view. All nodes remain present. |
+| `Analysis::shortest_path` | `view.ShortestPath(ctx, start, target)` | Find a shortest path between two node IDs. The result is absent if no path exists. |
+| `Analysis::simple_paths` | `view.SimplePaths(ctx, start, target, maxEdges, limit)` | List simple paths up to the requested length and count. Each path visits a node at most once. |
+| `Analysis::strongly_connected_components` | `view.StronglyConnectedComponents(ctx)` | Group nodes that can reach one another. Isolated nodes form their own groups. |
+| `Analysis::successors` | `view.Successors(ctx, sourceID)` | Given a node ID, return target IDs and arrow positions in declaration order. |
+| `Analysis::topological_order` | `view.TopologicalOrder(ctx)` | Return every node in topological order or a cycle and the field where it closes. |
+| `Reachability::verify` | `tree.Verify(ctx, checked, root)` | Check a reachability certificate against the current graph and root ID. |
+| `Path::edge_spans` | `path.EdgeSpans(ctx, doc)` | Find UTF-8 byte ranges for the arrows of a path in this source revision. |
+
+### Edit a document
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `Document::checked` | `doc.Checked()` | Get the graph checked against this revision’s text. |
+| `Document::edge` | `doc.Edge(index)` | Select the edge at a zero-based position in declaration order. |
+| `Document::edit` | `doc.Edit()` | Start a batch of edits to this revision. |
+| `Document::has_comments` | `doc.HasComments()` | Whether a full rewrite could remove authored comments. |
+| `Document::into_parts` | `doc.IntoParts()` | Get the source, checked graph and locations together. |
+| `Document::locations` | `doc.Locations()` | Map serialized paths to UTF-8 byte ranges in `source`. |
+| `Document::parse` | `engine.ParseDocument(ctx, document, source, opts)` | Read a document into an editable revision. |
+| `Document::preview` | `doc.Preview(ctx, target)` | Preview a checked replacement. Inspect a full rewrite before saving. |
+| `Document::source` | `doc.Source()` | Return the exact text of this revision, including comments and line endings. |
+| `Edit::apply` | `edit.Apply(ctx)` | Apply the queued edits together and check the new revision. |
+| `Edit::connect` | `edit.Connect(edge)` | Append a connection, keeping any existing parallel edges. |
+| `Edit::disconnect` | `edit.Disconnect(occurrence)` | Remove the selected connection and split its chain if necessary. |
+| `Edit::insert` | `edit.Insert(node)` | Append a node declaration. |
+| `Edit::insert_between` | `edit.InsertBetween(occurrence, node, left, right)` | Split one edge by inserting a node and two typed connections. |
+| `Edit::remove` | `edit.Remove(id)` | Remove a node declaration by ID. |
+| `Edit::rename` | `edit.Rename(old, replacement)` | Rename a node and its entry, endpoint and requirement references. |
+| `Edit::replace_edge` | `edit.ReplaceEdge(occurrence, edge)` | Change the endpoints, kind or data of the selected connection. |
+| `Edit::set` | `edit.Set(path, value)` | Replace a data value at a path in the serialized graph. |
+| `Preview::is_rewrite` | `preview.IsRewrite()` | Return `true` if applying this preview can replace layout and drop comments. |
+| `Preview::source` | `preview.Source()` | Return the candidate text for display or comparison with the original. |
+| `Syntax::declaration` | `syntax.Declaration(ctx, typeStart)` | Find a compact declaration by the byte position of its type token. |
+| `Syntax::group_key` | `syntax.GroupKey(ctx, brace)` | Locate a short declaration group's name from its opening brace. Comments or whitespace can separate the two. |
+| `Syntax::key_for` | `syntax.KeyFor(ctx, valueStart)` | Locate the key of a value starting at this byte. |
+
+### Compare revisions
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `diff::compare` | `engine.Diff().Compare(ctx, before, after, renames, claims)` | Compare checked revisions. Supply ID renames explicitly and ask the same policy questions of both graphs. |
+| `diff::compare_by` | `engine.Diff().CompareBy(ctx, before, after, identity)` | Pair nodes by a unique string at a JSON pointer such as /meta/key in each node. |
+| `diff::Comparison::changes` | `comparison.Changes` | Get the changes in report order. |
+| `diff::Comparison::is_empty` | `comparison.IsEmpty` | Return whether the data and all policy statuses are unchanged. |
+| `diff::Comparison::policies` | `comparison.Policies` | Get both decisions for every claim in the comparison. |
+| `diff::Policy::changed` | `policy.Changed()` | Return whether the `Status` variant differs between revisions. |
 
 [Writing Graaf](https://github.com/bosun-ai/graaf-lang/blob/main/docs/format.md) · [Package guide](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md) · [MIT license](https://github.com/bosun-ai/graaf-lang/blob/main/LICENSE)

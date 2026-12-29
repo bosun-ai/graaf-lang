@@ -12,61 +12,68 @@ class GraafTest < Minitest::Test
   def test_the_installed_gem_reads_both_graph_families
     assert_equal %w[Graph Dag Multigraph], Graaf.schemas
     {"Dag" => "publish", "Multigraph" => "network"}.each do |schema, file|
-      graph = Graaf.load_file("#{FIXTURES}/#{file}.graaf", schema: schema)
+      graph = Graaf.from_file("#{FIXTURES}/#{file}.graaf", schema: schema).graph
       assert_equal JSON.parse(File.read("#{FIXTURES}/#{file}.json")), graph
-      text = Graaf.format(graph, schema: schema)
-      assert_equal graph, Graaf.parse(text, schema: schema)
+      text = Graaf.to_string(graph, schema: schema)
+      assert_equal graph, Graaf.from_str(text, schema: schema).graph
     end
-    graph = Graaf.load_file("#{FIXTURES}/required.graaf", schema: "Dag")
+    graph = Graaf.from_file("#{FIXTURES}/required.graaf", schema: "Dag").graph
     assert_equal ["a.pass", "b.fail"], graph["nodes"][2]["requires"]
   end
 
   def test_the_caller_chooses_the_schema_and_completions_come_from_it
-    assert_raises(Graaf::Error) { Graaf.parse(SOURCE) }
-    assert Graaf.schema("Dag")["rules"]["acyclic"]
-    assert_equal "Dag", Graaf.json_schema("Dag")["x-graaf"]["name"]
+    assert_raises(Graaf::Error) { Graaf.from_str(SOURCE) }
+    assert Graaf.schema_for("Dag").rules["acyclic"]
+    assert_equal "Dag", Graaf::Schemars.schema_for("Dag")["x-graaf"]["name"]
     assert_equal %w[pass fail fallback], Graaf.expected("Dag { a: Node a -fa", **DAG)["names"]
-    assert_equal %w[link], Graaf.suggest_edges(schema: "Multigraph").map { |edge| edge["name"] }
+    assert_equal %w[link], Graaf.schema_for("Multigraph").suggest_edges.map(&:name)
     assert_nil Graaf.expected('Graph { a: Data("')
   end
 
   def test_analysis_and_policies_share_original_arrow_positions
-    graph = Graaf.parse(SOURCE, **DAG)
-    path = Graaf.shortest_path(graph, "review", "publish", **DAG)
-    assert_equal ["review", "publish"], path["nodes"]
-    assert_equal [0], path["edges"]
-    assert_nil Graaf.shortest_path(graph, "review", "publish", selection: [1], **DAG)
-    tree = Graaf.reachability_from(graph, "review", **DAG)
-    assert Graaf.verify_reachability(graph, "review", tree, **DAG)
-    refute Graaf.verify_reachability(graph, "review", {"tree_edges" => [1, 1]}, **DAG)
+    checked = Graaf.from_str(SOURCE, **DAG)
+    view = checked.analysis
+    path = view.shortest_path("review", "publish")
+    assert_equal ["review", "publish"], path.nodes
+    assert_equal [0], path.edges
+    assert_nil view.select([1]).shortest_path("review", "publish")
+    tree = checked.reachability_from("review")
+    assert tree.verify(checked, "review")
+    refute Graaf::Reachability.new([1, 1]).verify(checked, "review")
     claim = {"kind" => "arrival", "at" => "publish", "requires" => "review.pass"}
-    assert_equal "proven", Graaf.prove(graph, claim, **DAG)["status"]
-    assert_equal "unsupported", Graaf.prove(graph, claim, selection: [0], **DAG)["status"]
-    assert Graaf.compare(graph, graph, claims: [claim], **DAG)["is_empty"]
+    assert_equal "proven", view.prove(claim)["status"]
+    assert_equal "unsupported", view.select([0]).prove(claim)["status"]
+    report = Graaf::Diff.compare(checked, checked, claims: [claim])
+    assert report.is_empty
+    refute report.policies.first.changed
   end
 
   def test_edits_preserve_comments_and_graph_errors_use_original_bytes
     text = "// 🚀\r\n#{SOURCE}"
-    doc = Graaf.parse_with_spans(text, **DAG)
-    assert doc["has_comments"]
-    start, stop = doc["locations"]["nodes[1].requires"]
+    doc = Graaf::Document.parse(DAG[:document], text, schema: "Dag")
+    assert doc.has_comments
+    start, stop = doc.locations["nodes[1].requires"]
     assert_equal "review.pass", text.byteslice(start...stop)
-    edits = [{"op" => "rename", "from" => "review", "to" => "audit"}]
-    assert_equal text.gsub("review", "audit"), Graaf.edit(text, edits, **DAG)
-    assert_equal text, Graaf.preview(text, doc["graph"], **DAG)["source"]
-    error = assert_raises(Graaf::Error) { Graaf.parse(text.sub("-> explain", "-> explain -> publish"), **DAG) }
+    edit = doc.edit
+    edit.rename("review", "audit")
+    assert_equal text.gsub("review", "audit"), edit.apply.source
+    preview = doc.preview(doc.checked.graph)
+    assert_equal text, preview.source
+    refute preview.is_rewrite
+    error = assert_raises(Graaf::Error) { Graaf.from_str(text.sub("-> explain", "-> explain -> publish"), **DAG) }
     assert_equal "paths/ship.graaf", error.document
     assert_equal "nodes[1].requires", error.path
     assert_equal [start, stop], error.span
     assert_equal 2, error.route.length
-    doc["graph"]["edges"][0]["to"] = "missing"
-    error = assert_raises(Graaf::Error) { Graaf.check(doc["graph"], **DAG) }
+    graph = doc.checked.graph
+    graph["edges"][0]["to"] = "missing"
+    error = assert_raises(Graaf::Error) { Graaf::Checked.new(graph, **DAG) }
     assert_equal "edges[0].to", error.path
     assert_nil error.span
   end
 
   def test_duplicate_arrows_report_both_locations
-    error = assert_raises(Graaf::Error) { Graaf.parse("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", **DAG) }
+    error = assert_raises(Graaf::Error) { Graaf.from_str("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", **DAG) }
     assert_equal "edges[0].to", error.conflict["path"]
     refute_equal error.span, error.conflict["span"]
   end
@@ -76,69 +83,162 @@ class GraafTest < Minitest::Test
       file = File.join(dir, "bad.graaf")
       prefix = "// 🚀\r\nGraph { entry: a a: Node "
       File.binwrite(file, prefix + "\xff}")
-      error = assert_raises(Graaf::Error) { Graaf.load_file(file) }
+      error = assert_raises(Graaf::Error) { Graaf.from_file(file) }
       assert_equal file, error.document
       assert_equal "$", error.path
       assert_equal [prefix.bytesize, prefix.bytesize + 1], error.span
       missing = File.join(dir, "missing.graaf")
-      assert_equal missing, assert_raises(Graaf::Error) { Graaf.load_file(missing) }.document
+      assert_equal missing, assert_raises(Graaf::Error) { Graaf.from_file(missing) }.document
     end
   end
 
   def test_json_numbers_and_null_are_preserved
-    graph = Graaf.parse("Graph { entry: a a: Data(18446744073709551615) b: Data(null) a -> b }")
+    graph = Graaf.from_str("Graph { entry: a a: Data(18446744073709551615) b: Data(null) a -> b }").graph
     assert_equal 2**64 - 1, graph["nodes"][0]["kind"]["Data"]
     assert_equal({"Data" => nil}, graph["nodes"][1]["kind"])
     graph["meta"] = {"x" => Float::NAN}
-    assert_raises(Graaf::Error) { Graaf.format(graph) }
+    assert_raises(Graaf::Error) { Graaf.to_string(graph) }
   end
 
   def test_calls_can_share_the_compiled_reader
     jobs = 4.times.map do |i|
-      Thread.new { Graaf.parse("Graph { entry: n#{i} n#{i}: Node }").fetch("entry") }
+      Thread.new { Graaf.from_str("Graph { entry: n#{i} n#{i}: Node }").graph.fetch("entry") }
     end
     assert_equal %w[n0 n1 n2 n3], jobs.map(&:value)
   end
 
   def test_queries_and_changes_keep_the_checked_revisions_positions
-    graph = Graaf.parse(SOURCE, **DAG)
-    assert_equal graph, Graaf.check(graph, **DAG)
-    assert_operator Graaf.index_bytes(graph, **DAG), :>, 0
-    assert_equal "publish", Graaf.node_at(graph, 1, **DAG)
-    assert_equal 1, Graaf.node_index(graph, "publish", **DAG)
-    assert_equal [["pass"], ["fail"]], Graaf.outcomes(graph, **DAG)
-    assert_equal %w[review publish explain], Graaf.reachable_from(graph, "review", **DAG)
-    assert_equal({"node" => "explain", "edge" => 1}, Graaf.successors(graph, "review", **DAG).last)
-    assert_equal [{"node" => "review", "edge" => 0}], Graaf.predecessors(graph, "publish", **DAG)
-    assert Graaf.dominates(graph, "review", "review", "publish", **DAG)
-    assert_nil Graaf.cycle(graph, **DAG)
-    assert_empty Graaf.back_edges(graph, "review", **DAG)
-    assert_equal 3, Graaf.strongly_connected_components(graph, **DAG).size
-    assert_equal "review", Graaf.topological_order(graph, **DAG)["order"].first
-    path = Graaf.simple_paths(graph, "review", "publish", 1, 1, **DAG).first
-    start, stop = Graaf.edge_spans(SOURCE, path["edges"], **DAG).first
+    checked = Graaf.from_str(SOURCE, **DAG)
+    view = checked.analysis
+    assert_equal checked.graph, Graaf::Checked.new(checked.graph, **DAG).graph
+    assert_operator checked.index_bytes, :>, 0
+    assert_equal "publish", checked.node_at(1)
+    assert_equal 1, view.node("publish")
+    assert_equal [["pass"], ["fail"]], checked.outcomes
+    assert_equal %w[review publish explain], view.reachable_from("review")
+    assert_equal({"node" => "explain", "edge" => 1}, view.successors("review").last)
+    assert_equal [{"node" => "review", "edge" => 0}], view.predecessors("publish")
+    assert view.dominates("review", "review", "publish")
+    assert_nil view.cycle
+    assert_empty view.back_edges("review")
+    assert_equal 3, view.strongly_connected_components.size
+    assert_equal "review", view.topological_order["order"].first
+    path = view.simple_paths("review", "publish", 1, 1).first
+    start, stop = path.edge_spans(Graaf::Document.parse(DAG[:document], SOURCE, schema: "Dag")).first
     assert_equal "review -pass-> publish", SOURCE.byteslice(start...stop)
-    assert_equal 'nodes[1]["x.y"]', Graaf.field_path(["nodes", 1, "x.y"])
-    assert_equal "review.pass", Graaf.requirement("review", "pass")
-    assert Graaf.compare_by(graph, graph, "/id", **DAG)["is_empty"]
+    assert_equal 'nodes[1]["x.y"]', Graaf::Segment.path(["nodes", 1, "x.y"])
+    assert_equal "review.pass", Graaf::Requirement.new("review", "pass")
+    assert Graaf::Diff.compare_by(checked, checked, "/id").is_empty
+  end
+
+  def test_keeps_the_checked_graph_and_revision_private
+    doc = Graaf::Document.parse(DAG[:document], SOURCE, schema: "Dag")
+    raw = doc.checked.graph
+    raw["edges"][0]["to"].replace("missing")
+    assert_equal "publish", doc.checked.graph["edges"][0]["to"]
+    checked, spans = Graaf.from_str_with_spans(SOURCE, **DAG)
+    assert_equal doc.locations, spans
+    assert_equal checked.graph, Graaf.from_str_at(DAG[:document], SOURCE, schema: "Dag").graph
+    view = checked.analysis
+    assert_empty view.select([0]).select([1]).successors("review")
+    assert_equal ["publish"], view.select { |e| e["on"] == "pass" }.successors("review").map { |l| l["node"] }
+    other = Graaf::Document.parse(DAG[:document], SOURCE, schema: "Dag")
+    error = assert_raises(Graaf::Error) { other.edit.disconnect(doc.edge(0)) }
+    assert_equal "edges[0]", error.path
+    assert_equal DAG[:document], error.document
+    %i[parse check compare request prove].each { |name| refute_respond_to Graaf, name }
   end
 
   def test_editors_can_locate_and_print_fragments
-    doc = Graaf.parse_with_spans(SOURCE, **DAG)
-    start, stop = doc["arrows"][0]
+    checked, locations, syntax = Graaf::Format.with_syntax(SOURCE, **DAG)
+    start, stop = syntax.arrows[0]
     assert_equal "-pass->", SOURCE.byteslice(start...stop)
-    at = Graaf.syntax_at(SOURCE, doc["locations"]["nodes[1].label"].first, **DAG)
-    left, right = at.fetch("key")
+    left, right = syntax.key_for(locations["nodes[1].label"].first)
     assert_equal "label", SOURCE.byteslice(left...right)
-    assert_equal "review: Node", Graaf.node_text(doc["graph"]["nodes"][0])
-    assert_equal "review -fail-> explain", Graaf.edge_text(doc["graph"]["edges"][1])
-    assert_equal "null", Graaf.data_text(nil)
-    assert Graaf.is_identifier("ship-2")
-    assert_nil Graaf.resolve_field("limits")
-    error = assert_raises(Graaf::Error) { Graaf.is_reserved("bad", "type") }
-    assert_equal "field", error.path
-    refute Graaf.supports_dot("link", schema: "Multigraph")
-    assert_equal "outcome", Graaf.check_endpoints("pass", "Node", "Data")["role"]
-    assert_equal({"node" => "review", "outcome" => "pass"}, Graaf.requirement_parts("review.pass"))
+    assert_equal "review: Node", Graaf::Format.node_text(checked.graph["nodes"][0])
+    assert_equal "review -fail-> explain", Graaf::Format.edge_text(checked.graph["edges"][1])
+    assert_equal "null", Graaf::Format.data_text(nil)
+    assert Graaf::Schema.is_identifier("ship-2")
+    assert_nil Graaf.schema_for.fields.resolve("limits")
+    refute Graaf.schema_for("Multigraph").ports.first.supports_dot
+    port = Graaf.schema_for.ports.first
+    assert port.supports_dot
+    assert port.accepts_source("Node")
+    assert port.accepts_target("Data")
+    port.check("Node", "Data")
+    fact = Graaf::Requirement.from_str("review.pass")
+    assert_equal ["review", "pass"], [fact.node, fact.port]
+  end
+
+  def test_a_writer_only_receives_checked_graphs
+    require "stringio"
+
+    checked = Graaf.from_str(SOURCE, **DAG)
+    writer = StringIO.new
+    Graaf.to_writer(writer, checked.graph, **DAG)
+    assert_equal checked.graph, Graaf.from_str(writer.string, **DAG).graph
+    field = Graaf::Segment.new("owner.name")
+    key = field.push("nodes[0]")
+    assert_equal 'nodes[0]["owner.name"]', key
+    assert field.ends(key)
+    assert_equal "review.pass", Graaf::Requirements.from_str("review.pass")
+    bad = checked.graph
+    bad["edges"][0]["to"] = "missing"
+    writer = StringIO.new
+    error = assert_raises(Graaf::Error) { Graaf.to_writer(writer, bad, **DAG) }
+    assert_equal "edges[0].to", error.path
+    assert_empty writer.string
+    assert_equal [0, 1, 2], checked.node_indices.to_a
+    assert_equal [0, 1], checked.edge_indices.to_a
+    assert_equal checked.graph["edges"].each_with_index.map { |edge, i| [i + 1, edge] }, checked.outgoing(0)
+    assert_equal [1, 2], checked.links_from(0).map { |link| link["node"] }
+  end
+
+  def test_reference_calls_are_public_under_the_documented_owner
+    owners = {
+      "checked" => Graaf::Checked, "view" => Graaf::Analysis, "path" => Graaf::Path,
+      "doc" => Graaf::Document, "edit" => Graaf::Edit, "preview" => Graaf::Preview,
+      "syntax" => Graaf::Format::Syntax, "tree" => Graaf::Reachability,
+      "segment" => Graaf::Segment, "fact" => Graaf::Requirement,
+      "schema" => Graaf::Schema, "fields" => Graaf::FieldSet, "variant" => Graaf::EdgeVariant,
+      "declaration" => Graaf::Declaration, "comparison" => Graaf::Diff::Comparison,
+      "policy" => Graaf::Diff::Policy
+    }
+    root = Gem.loaded_specs["graaf-lang"]&.full_gem_path || File.expand_path("..", __dir__)
+    readme = File.read(File.join(root, "README.md"), encoding: "UTF-8")
+    calls = readme.scan(/^\| `[^`]+` \| `([^`]+)`/).flatten
+    assert_includes calls, "view.prove(claim)"
+    calls.each do |call|
+      path, args = call.delete_suffix(")").split("(")
+      owner, name = path.split(".")
+      if owner.start_with?("Graaf")
+        mod = owner.split("::").drop(1).reduce(Graaf) { |scope, part| scope.const_get(part, false) }
+        assert_respond_to mod, name, call
+      else
+        assert owners.fetch(owner).public_method_defined?(name), call
+      end
+      refute_match(/[*=]/, args.to_s)
+    end
+  end
+
+  def test_literal_segments_and_checked_facts_can_be_used_in_an_edit
+    doc = Graaf::Document.parse("ship.graaf", SOURCE, schema: "Dag")
+    path = [Graaf::Segment.new("nodes"), 1, "label"]
+    assert_equal "nodes[1].label", Graaf::Segment.path(path)
+    edit = doc.edit
+    edit.set(path, "Ship")
+    assert_equal "Ship", edit.apply.checked.graph.fetch("nodes")[1]["label"]
+
+    graph = doc.checked.graph
+    graph.fetch("nodes")[1]["requires"] = Graaf::Requirement.new("review", "pass")
+    assert_equal doc.checked.graph, Graaf::Checked.new(graph, schema: "Dag").graph
+
+    # Traversal cannot return the arrays inside a checked graph.
+    [doc.checked.node_indices, doc.checked.edge_indices].each do |indices|
+      result = indices.each { |i| i }
+      result.clear if result.is_a?(Array)
+    end
+    assert_equal 3, doc.checked.graph["nodes"].size
+    assert_equal 2, doc.checked.graph["edges"].size
   end
 end

@@ -1,11 +1,10 @@
-use graaf::Expected;
 use serde::Serialize;
 
 /// What can follow a Graaf prefix at the cursor.
 #[derive(Serialize)]
 #[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub(crate) enum Hint<'a> {
+pub(crate) enum Expected<'a> {
     /// A node variant, or the value of an ordinary root field.
     NodeKind {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -30,18 +29,18 @@ pub(crate) enum Hint<'a> {
     Value { path: String },
 }
 
-impl<'a> From<Expected<'a>> for Hint<'a> {
-    fn from(hint: Expected<'a>) -> Self {
+impl<'a> From<graaf::Expected<'a>> for Expected<'a> {
+    fn from(hint: graaf::Expected<'a>) -> Self {
         match hint {
-            Expected::NodeKind { field } => Self::NodeKind { field },
-            Expected::Requirement(nodes) => Self::Requirement { nodes },
-            Expected::Outcome => Self::Outcome { names: None },
-            Expected::Outcomes(names) => Self::Outcome { names: Some(names) },
-            Expected::Port => Self::Port,
-            Expected::EdgeKind(names) => Self::EdgeKind { names },
-            Expected::FieldType(field) => Self::FieldType { field },
-            Expected::Key { path, excluded } => Self::Key { path, excluded },
-            Expected::Value(path) => Self::Value { path },
+            graaf::Expected::NodeKind { field } => Self::NodeKind { field },
+            graaf::Expected::Requirement(nodes) => Self::Requirement { nodes },
+            graaf::Expected::Outcome => Self::Outcome { names: None },
+            graaf::Expected::Outcomes(names) => Self::Outcome { names: Some(names) },
+            graaf::Expected::Port => Self::Port,
+            graaf::Expected::EdgeKind(names) => Self::EdgeKind { names },
+            graaf::Expected::FieldType(field) => Self::FieldType { field },
+            graaf::Expected::Key { path, excluded } => Self::Key { path, excluded },
+            graaf::Expected::Value(path) => Self::Value { path },
         }
     }
 }

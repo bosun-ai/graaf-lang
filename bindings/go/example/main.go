@@ -25,24 +25,35 @@ func main() {
     start -> review -> ship
     start -> ship
 }`
-	opts := graaf.Options{Schema: "Dag"}
-	graph, err := engine.Parse(ctx, text, opts)
+	opts := graaf.Options{Schema: graaf.SchemaNameDag}
+	doc, err := engine.ParseDocument(ctx, "release.graaf", text, opts)
 	if err != nil {
 		log.Fatal(err)
 	}
-	claim := graaf.Claim{Kind: "checkpoint", From: "start", Through: "review", To: "ship"}
-	verdict, err := engine.Prove(ctx, graph, claim, opts)
+	claim := graaf.Claim{Kind: graaf.ClaimKindCheckpoint, From: "start", Through: "review", To: "ship"}
+	verdict, err := doc.Checked().Analysis().Prove(ctx, claim)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if verdict.Status == "counterexample" {
+	if verdict.Status == graaf.VerdictStatusCounterexample {
 		fmt.Println(strings.Join(verdict.Trace.Path.Nodes, " -> "))
 	}
 
-	opts.Selection = []int{0, 1}
-	selected, err := engine.Prove(ctx, graph, claim, opts)
+	arrow, err := doc.Edge(2)
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println(selected.Status)
+	edit := doc.Edit()
+	if err := edit.Disconnect(arrow); err != nil {
+		log.Fatal(err)
+	}
+	fixed, err := edit.Apply(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	verdict, err = fixed.Checked().Analysis().Prove(ctx, claim)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(verdict.Status)
 }

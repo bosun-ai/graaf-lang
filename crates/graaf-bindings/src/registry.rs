@@ -115,6 +115,17 @@ impl<const N: usize> Registry<N> {
         Self(types)
     }
 
+    /// List the registered schema names in the order supplied to [`graphs!`](crate::graphs).
+    ///
+    /// ```
+    /// let empty = graaf_bindings::Registry::new([]);
+    /// assert!(empty.schemas().is_empty());
+    /// ```
+    #[must_use]
+    pub fn schemas(&self) -> [&'static str; N] {
+        self.0.each_ref().map(|graph| graph.name)
+    }
+
     /// Describe the functions, arguments, results and diagnostics of this registry.
     ///
     /// Package generators use this contract. Each schema registered with
@@ -147,7 +158,7 @@ impl<const N: usize> Registry<N> {
     /// Use `schemas` to list names. For a particular `schema`, use `schema`
     /// to inspect it, `parse` or `expected` with a `source` string, or `format`
     /// with a `graph` value. Pass additional named arguments in `args`,
-    /// for example `{"op":"successors","schema":"Map","graph":...,"args":{"node":"lake"}}`.
+    /// for example `{"op":"successors","schema":"Map","graph":...,"args":{"source_id":"lake"}}`.
     /// Supplying `document` names the input for diagnostics.
     /// No operation opens a file.
     ///
@@ -176,10 +187,7 @@ impl<const N: usize> Registry<N> {
         let request = Request::read(input)?;
         if request.op == crate::api::CATALOG {
             request.finish()?;
-            return Request::reply(
-                request.document(),
-                &self.0.each_ref().map(|g| g.name).as_slice(),
-            );
+            return Request::reply(request.document(), &self.schemas().as_slice());
         }
         let mut matches = self
             .0

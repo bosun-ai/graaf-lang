@@ -79,7 +79,7 @@ cargo add serde --features derive
 | Go | `github.com/bosun-ai/graaf-lang/bindings/go` | [Embedded WASI module](docs/bindings.md#go) |
 | Ruby | `graaf-lang` • require `graaf` | [Ruby hashes and RBS signatures](docs/bindings.md#ruby) |
 
-These packages use the Rust reader with the [`Multigraph`, `Graph` and `Dag` schemas](docs/bindings.md#the-shipped-graphs). Try finding a shortcut around a required review in [Python](bindings/python/README.md), [TypeScript](bindings/typescript/README.md), [Go](bindings/go/README.md) or [Ruby](bindings/ruby/README.md). Each package includes generated types, operations and the guides. The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
+The packages follow the [Rust API](docs/bindings.md#start-from-the-rust-api). Read a checked graph, ask its analysis view about a path, then edit the source document. Try finding a shortcut around a required review in [Rust](bindings/src/catalog/checkpoint.rs), [Python](bindings/python/README.md), [TypeScript](bindings/typescript/README.md), [Go](bindings/go/README.md) or [Ruby](bindings/ruby/README.md). Each package includes generated types, operations and the guides. The Rust crate has no dependency on these runtimes. See [local builds](docs/bindings.md) for the commands to use before a registry release.
 
 ## A network with cycles
 

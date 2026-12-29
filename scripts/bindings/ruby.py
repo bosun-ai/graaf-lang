@@ -1,6 +1,6 @@
 """Ruby module methods and RBS signatures from the same argument lists."""
 
-from contract import GENERATED, Types, alternatives, choices, fields, snake, summary
+from contract import GENERATED, Types, alternatives, fields, snake, summary
 
 
 class Ruby(Types):
@@ -25,50 +25,109 @@ class Ruby(Types):
         return "{ " + ", ".join(members) + " }"
 
 
+def params(api, op, *, editing=False):
+    """Emit the same receiver and arguments for implementations and signatures."""
+    types = Ruby()
+    for key, node in op.required:
+        if key == "graph" and op.owner in ("Analysis", "Checked", "GraphSchema"):
+            continue
+        name, kind = key, types.render(node)
+        if editing:
+            name = {"from": "old", "to": "replacement", "index": "occurrence"}.get(key, key)
+            if key == "index":
+                kind = "Occurrence"
+            elif key == "path":
+                kind = "Array[segment | Segment]"
+            elif isinstance(node, dict) and "$ref" in node:
+                type_name = node["$ref"].split("/")[-1]
+                if type_name in api.families:
+                    kind = types.union([snake(v) for v in api.families[type_name].values()])
+        if " | " in kind:
+            kind = f"({kind})"
+        value = "index(occurrence)" if editing and key == "index" else name
+        yield name, f"{kind} {name}", f"{key}: {value}"
+
+
+def method(indent, name, args, doc, result, body, signatures):
+    yield f"{indent}# {doc}"
+    if signatures:
+        sig = ", ".join(ty for _, ty, _ in args)
+        yield f"{indent}def {name}: ({sig}) -> {result}\n"
+    else:
+        params = ", ".join(key for key, _, _ in args)
+        yield f"{indent}def {name}" + (f"({params})" if params else "")
+        yield f"{indent}  {body}"
+        yield f"{indent}end\n"
+
+
+def owners(api, signatures):
+    types = Ruby()
+    for scope, owner in (("", "graaf"), ("module Format", "graaf_format"),
+                         ("class Schema", "graaf_schema"), ("module Schemars", "graaf_schemars"),
+                         ("class Analysis", "Analysis"), ("class Edit", "Edit"),
+                         ("class Checked", "Checked")):
+        if scope:
+            yield f"  {scope}"
+        indent = "    " if scope else "  "
+        methods = api.edits if owner == "Edit" else api.methods(owner)
+        if owner == "graaf":
+            methods += api.methods("Registry")
+        if owner == "Checked":
+            methods += api.methods("GraphSchema")
+        for op in methods:
+            if op.name in {"schema", "parse", "parse_with_spans", "syntax_at", "check", "reachability_from"}:
+                continue
+            args = list(params(api, op, editing=owner == "Edit"))
+            extra = "".join(f", {value}" for _, _, value in args)
+            name = op.method
+            result = "void" if owner == "Edit" else types.render(op.result)
+            if owner == "Edit":
+                body = f'push(op: "{name}"{extra})'
+            elif owner == "Analysis" and (paths := api.paths(op.result)):
+                body = f'query("{op.name}"{extra}, paths: {paths!r})'
+            elif owner in ("Analysis", "Checked"):
+                body = f'query("{op.name}"{extra})'
+            else:
+                name = "self." + name
+                if op.name == "json_schema":
+                    args = [(f'name = "{api.default}"', "?schema_name name", "schema: name")]
+                    extra = ", schema: name"
+                elif op.name != "schemas":
+                    args.extend([(f'schema: "{api.default}"', "?schema: schema_name", ""),
+                                 ('document: "<memory>"', "?document: String", "")])
+                    extra += ", schema: schema, document: document"
+                body = f'Host.request("{op.name}"{extra})'
+            yield from method(indent, name, args, op.doc, result, body, signatures)
+        if scope:
+            yield "  end\n"
+
+    for record in ("Schema", "EdgeVariant", "Declaration"):
+        yield f"  class {record}"
+        for key, node, opt in fields(api.types[record]):
+            if record == "Schema" and key in ("fields", "ports"):
+                continue
+            if doc := summary(api.types[record]["properties"][key]):
+                yield f"    # {doc}"
+            if signatures:
+                ty = types.render(node)
+                yield f"    def {key}: () -> {types.optional(ty) if opt else ty}"
+            else:
+                yield f'    def {key} = @data["{key}"]'
+        yield "  end\n"
+
+
 def generate(api):
     yield "# frozen_string_literal: true"
     yield f"# {GENERATED}\n"
     yield "module Graaf"
-    for op in api.operations:
-        yield f"  # {op.doc}"
-        if op.name == "schemas":
-            yield "  def self.schemas"
-            yield '    request("schemas")'
-        elif op.name in ("schema", "json_schema"):
-            yield f'  def self.{op.name}(name = "{api.default}")'
-            yield f'    request("{op.name}", schema: name)'
-        else:
-            params = [name for name, _ in op.required]
-            params += [f"{name}: nil" for name, _ in op.optional]
-            params += [f'schema: "{api.default}"', 'document: "<memory>"']
-            data = [f"{k}: {k}" for k, _ in op.args]
-            yield f"  def self.{op.name}({', '.join(params)})"
-            yield f'    request("{op.name}", schema: schema, document: document, {", ".join(data)})'
-        yield "  end\n"
+    path = api.types["Path"]
+    yield f"  # {summary(path)}"
+    yield "  Path = Data.define(" + ", ".join(f":{k}" for k, _, _ in fields(path)) + ") do"
+    yield "    # Locate each arrow in the original document, in traversal order."
+    yield "    def edge_spans(doc) = doc.edge_spans(edges)"
+    yield "  end\n"
+    yield from owners(api, False)
     yield "end"
-
-
-def methods(api, op):
-    types = Ruby()
-    output = types.render(op.result)
-    if op.name == "schemas":
-        yield f"() -> {output}"
-    elif op.name in ("schema", "json_schema"):
-        yield f"(?schema_name name) -> {output}"
-    else:
-        def signature(schema, result):
-            args = [f"{types.render(v)} {k}" for k, v in op.required]
-            args += [f"?{k}: ({types.render(v)})?" for k, v in op.optional]
-            args += [schema, "?document: String"]
-            if " | " in result:
-                result = f"({result})"
-            return f"({', '.join(args)}) -> {result}"
-
-        if "by_schema" in op.result:
-            for names, item in choices(op.result):
-                selector = "?schema" if api.default in names else "schema"
-                yield signature(f"{selector}: {types.render({'enum': names})}", types.render(item))
-        yield signature("?schema: schema_name", output)
 
 
 def signatures(api):
@@ -77,12 +136,21 @@ def signatures(api):
     yield "module Graaf"
     yield "  type json = nil | bool | Integer | Float | String | Array[json] | Hash[String, json]\n"
     for name, node in api.types.items():
+        if name == "Path":
+            yield "  type path = Path"
+            yield "  class Path < Data"
+            for key, field, _ in fields(node):
+                yield f"    attr_reader {key}: {types.render(field)}"
+            yield "    def edge_spans: (Document doc) -> Array[span]"
+            yield "  end"
+            continue
+        if name.startswith(("Located", "Edit", "StructuralEdit")) or name in (
+                "Diagnostic", "RequirementParts", "DeclaredMap", "Token", "Preview", "Reachability"):
+            continue
         if doc := summary(node):
             yield f"  # {doc}"
         variants = alternatives(node)
         rendered = [types.render(item) for item in variants]
         yield f"  type {snake(name)} = " + "\n    | ".join(rendered) + "\n"
-    for op in api.operations:
-        yield f"  # {op.doc}"
-        yield f"  def self.{op.name}: " + "\n    | ".join(methods(api, op)) + "\n"
+    yield from owners(api, True)
     yield "end"

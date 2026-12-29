@@ -12,10 +12,19 @@ pub(crate) struct Path<'a> {
 /// One adjacent node and the arrow that reaches it.
 #[derive(Serialize)]
 #[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "generate", schemars(rename = "Neighbor"))]
 pub(crate) struct Link<'a> {
     node: &'a str,
     edge: usize,
+}
+
+/// A neighbor and arrow given as positions in their original collections.
+#[derive(Serialize)]
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
+pub(crate) struct IndexedLink {
+    /// Position of the target in the node collection.
+    pub node: usize,
+    /// Position of the arrow in the edge collection.
+    pub edge: usize,
 }
 
 /// Either every node in topological order or a cycle that prevents such an order.

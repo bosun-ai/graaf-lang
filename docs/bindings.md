@@ -35,7 +35,7 @@ Select the schema in the caller. The document header must match. This keeps a fi
 - Put a record in the graph's `meta:` field. Nodes accept `with { label: "…", meta: { … } }`. Edge records take the same two optional fields directly after the target.
 - The execution graph has `entry`, `nodes` and `edges` in declaration order. A node has `id`, `kind` and optional `requires` such as `review.pass` or `[a.pass, b.fail]`. A kind is `"Node"` or `{"Data": value}`. An edge has `from`, `to` and an optional `on` condition. An omitted `on` stays omitted. An empty metadata record is omitted when writing.
 
-The returned values are ordinary editable data. Each formatter decodes and checks that data again. Once a caller edits a value, the original successful read says nothing about the edited graph. The formatter drops comments and may join adjacent arrows into chains.
+Get ordinary editable data with `checked.graph()`. The formatter checks that data again, drops comments and may join adjacent arrows into chains.
 
 ### Structural links
 
@@ -53,57 +53,75 @@ Multigraph {
 
 Select `Multigraph` in the caller to load [this code index](../bindings/fixtures/network.graaf). It permits isolated nodes, self-loops and repeated connections. A plain arrow and `-link->` both represent structural relationships. Use labels for the domain name and metadata for individual observations. The document omits an entry point and has no outcomes or requirements.
 
-`Graph` and `Dag` accept `requires [a.pass, b.fail]` as well as a scalar. Python, TypeScript and Ruby expose a string or a nonempty list. Go keeps `Node.Requires` for a single fact and `Node.RequiresAll` for a list. A duplicate diagnostic includes the earlier position in `conflict` alongside the primary path and range.
+`Graph` and `Dag` accept `requires [a.pass, b.fail]` as well as a scalar. Python, TypeScript and Ruby expose a string or a nonempty list. Go uses one `Node.Requires` slice and writes a single fact as a scalar. A duplicate diagnostic includes the earlier position in `conflict` alongside the primary path and range.
 
-## Choose the operation
+## Start from the Rust API
 
-The names here follow Python and Ruby. TypeScript uses `shortestPath` and Go uses `engine.ShortestPath` for `shortest_path`. In every language, choose the schema in the caller and pass it again on subsequent calls. Node arguments are IDs. Positions start at zero and follow declaration order.
+A graph you can edit and a graph you can trust have different jobs. `from_str` returns a `Checked` value. Ask this value for an `analysis()` to run queries. Ask it for `graph()` to get a copy you can change. Use `Checked.new` to check that copy or `to_string` to check it and write fresh text.
 
-| Question | Where to start |
-| --- | --- |
-| What can I write here? | `schemas` lists the available schemas. `schema` describes their vocabulary. `json_schema` describes the serialized data. `expected` and `suggest_edges` narrow the suggestions. |
-| Is the document valid? | `parse` reads a document. `check` rechecks a value after you edit it. `format` checks it and writes fresh text. |
-| Where did this value come from? | `parse_with_spans` returns the graph, field locations, body, arrow and comment ranges. `syntax_at` finds the key or declaration at a byte offset. `field_path` encodes literal keys and indices. `edge_spans` maps a path's arrow indices back to text. |
-| Can I print a fragment? | `node_text`, `edge_text` and `data_text` render a single declaration, arrow or literal. |
-| Which names can I use? | `is_identifier` checks the spelling. `check_endpoints` checks the two kinds for a named arrow. `supports_dot` checks its short syntax. For compact declarations, `resolve_field` looks up a map and `is_reserved` checks a metadata key. |
-| How can I keep comments? | `edit` applies a batch to the original source. `preview` compares a proposed graph with that source and flags a full rewrite. |
-| Which arrows touch a node? | `node_at` and `node_index` convert between positions and IDs. `successors` and `predecessors` return the neighbor ID and the index into `edges` for each arrow. `index_bytes` measures Rust's adjacency storage. |
-| Where can I go? | `reachable_from` includes the start. `shortest_path` finds one route. `simple_paths` takes a maximum edge count per path and a result limit. `dominates` checks a checkpoint on every path to a reachable target. |
-| Can I order these nodes? | `topological_order` returns an order or a cycle. `cycle`, `back_edges` and `strongly_connected_components` help explain loops. |
-| Can I check the evidence? | `reachability_from` needs every node to be reachable. Pass its tree to `verify_reachability` with the same graph and root. `prove` decides a policy. `outcomes` lists possible results per edge. `requirement` constructs a checked reference and `requirement_parts` splits one. |
-| What changed? | `compare` takes optional renames and claims. `compare_by` pairs nodes by a unique string at a JSON pointer such as `/meta/key`. |
+When comments or exact positions matter, start with `Document.parse`. A document keeps the source, the checked graph and the locations together. `doc.edit()` collects changes. `edit.apply()` checks them together and returns a new document. The original stays available even if an edit fails.
 
-### Follow a path back to the source
+See the [Rust example](../bindings/src/catalog/checkpoint.rs) and its counterparts in the four package READMEs. The public names follow the Rust module or type that owns each operation. Free functions in companion crates live under `format`, `schema` or `schemars`. The Rust `diff` module stays together.
+
+| Rust | Python | TypeScript | Go | Ruby |
+| --- | --- | --- | --- | --- |
+| `graaf::from_str` | `graaf.from_str` | `graaf.fromStr` | `engine.FromStr` | `Graaf.from_str` |
+| `Document::parse` | `graaf.Document.parse` | `graaf.Document.parse` | `engine.ParseDocument` | `Graaf::Document.parse` |
+| `Analyze::analysis` | `checked.analysis()` | `checked.analysis()` | `checked.Analysis()` | `checked.analysis` |
+| `Analysis::prove` | `view.prove` | `view.prove` | `view.Prove` | `view.prove` |
+| `Document::edit` | `doc.edit()` | `doc.edit()` | `doc.Edit()` | `doc.edit` |
+| `Edit::disconnect` | `edit.disconnect` | `edit.disconnect` | `edit.Disconnect` | `edit.disconnect` |
+| `graaf::diff::compare` | `graaf.diff.compare` | `graaf.diff.compare` | `engine.Diff().Compare` | `Graaf::Diff.compare` |
+| `graaf_format::node_text` | `graaf.format.node_text` | `graaf.format.nodeText` | `engine.Format().NodeText` | `Graaf::Format.node_text` |
+| `graaf_schemars::schema_for` | `graaf.schemars.schema_for` | `graaf.schemars.schemaFor` | `engine.Schemars().SchemaFor` | `Graaf::Schemars.schema_for` |
+
+Pass a schema when you read a document or check a plain record. A checked graph, analysis, document or edit already knows its schema and document name. In Go an engine owns the compiled reader. Pass a context to methods that run it.
+
+### Trace one of two parallel arrows
 
 ```python
 import graaf_lang as graaf
 
 text = "Graph { entry: a a: Node b: Node a -> b a -fail-> b }"
-graph = graaf.parse(text)
-path = graaf.shortest_path(graph, "a", "b", selection=[1])
-assert path is not None and path["edges"] == [1]
-start, end = graaf.edge_spans(text, path["edges"])[0]
-assert b"-fail->" in text.encode("utf-8")[start:end]
+doc = graaf.Document.parse("routes.graaf", text)
+checked = doc.checked()
+view = checked.analysis().select([1])
+path = view.shortest_path("a", "b")
+assert path is not None and path.edges == [1]
+start, end = path.edge_spans(doc)[0]
+assert b"-fail->" in doc.source().encode()[start:end]
 ```
 
-An [analysis](analysis.md) selection keeps all nodes and only the specified arrows. Omit it for all arrows. An empty list keeps none. Even when two arrows have the same endpoints, their indices refer to distinct occurrences in the original graph. Resolve positions against the same source revision. After any edit, parse the new text again for fresh positions.
+There are three ways to refer to something in this graph.
 
-A [policy](queries.md) can return evidence, a counterexample, an unreachable target or an unsupported model. For example, a requirement about every arrival needs the full graph. Selecting a subset could hide an arrival. For a structural graph, `outcomes` returns an empty list for each link. A route with an unknown outcome has a null entry instead.
+- Use a **node ID** such as `"a"` in a query. `view.successors("a")` gives the neighboring IDs and original arrow positions.
+- Use a **node position** to inspect the index. `view.node("a")` gives `0`. `checked.node_at(0)` gives `"a"`. `checked.links_from(0)` pairs target positions with arrow positions. `checked.outgoing(0)` pairs target positions with the actual edge records.
+- Use an **arrow position** to distinguish the two arrows. `doc.edge(1)` gives an occurrence for the second one. It belongs to this document only. Get fresh occurrences after each edit.
 
-### Change a document
+All positions start at zero and follow declaration order. An [analysis](analysis.md) selection keeps every node and narrows the current set of arrows. The empty list keeps none. You can also filter with a predicate, a Ruby block or Go's `SelectFunc`. The paths you get back still refer to the full graph.
 
-Use a list of [edits](editing.md) to apply several changes together. Each item has an `op` tag and the fields below. The reader checks the final document and returns either the complete text or an error. `node` and `edge` records use the same shapes as the parsed graph.
+### Change the graph and check its policies
 
-| `op` | Fields |
-| --- | --- |
-| `rename` | `from`, `to` |
-| `set` | `path` such as `["nodes", 0, "meta", "a.b"]` and `value`. A literal key may contain dots. |
-| `insert` / `remove` | `node` to add, or `id` to remove |
-| `connect` / `disconnect` | `edge` to add, or `index` to remove |
-| `replace_edge` | `index`, `edge` |
-| `insert_between` | `index`, the new `node` and its `left` and `right` edges |
+Continue with the document above.
 
-Use `preview` when you already have the entire replacement graph. If `is_rewrite` is true, review the new text before saving it. A full rewrite can drop comments. [Compare](differences.md) the two parsed values to see how the change affects the graph and its policies.
+```python
+edit = doc.edit()
+edit.disconnect(doc.edge(1))
+fixed = edit.apply()
+assert len(fixed.checked().analysis().successors("a")) == 1
+assert len(doc.checked().graph()["edges"]) == 2
+
+comparison = graaf.diff.compare(doc.checked(), fixed.checked())
+assert not comparison.is_empty()
+```
+
+Each edit refers to the original source. Two edits that touch the same bytes can conflict. To rename `b` after disconnecting its arrow, start a new batch with `fixed.edit()`.
+
+Use [edits](editing.md) to rename, insert or remove nodes, set a value, connect or disconnect nodes, replace one edge or insert a node between two others. `edit.set(["nodes", 0, "meta", "a.b"], value)` treats `"a.b"` as a single key. If you have an entire replacement graph, call `doc.preview(target)` and inspect the candidate text. A full rewrite can drop comments.
+
+A [policy](queries.md) can return evidence, a counterexample, an unreachable target or an unsupported model. For example, checking every arrival needs the full graph. Selecting a subset could hide an arrival. For a structural graph, `checked.outcomes()` gives an empty list for each link. A route with an unknown outcome has a null entry instead.
+
+Pass claims and explicit ID renames to [`diff.compare`](differences.md) to see how a change affects those policies. `diff.compare_by` matches nodes by a unique string at a JSON pointer such as `/meta/key`. Each policy result has a before and after decision. `changed()` reports whether their statuses differ.
 
 ## Python
 
@@ -116,13 +134,14 @@ python -m pip install .
 ```python
 import graaf_lang as graaf
 
-graph = graaf.load("bindings/fixtures/publish.graaf", schema="Dag")
+checked = graaf.from_file("bindings/fixtures/publish.graaf", schema="Dag")
+graph = checked.graph()
 assert graph["nodes"][1]["requires"] == "review.pass"
-text = graaf.dumps(graph, schema="Dag")
-assert graaf.loads(text, schema="Dag") == graph
+text = graaf.to_string(graph, schema="Dag")
+assert graaf.from_str(text, schema="Dag").graph() == graph
 ```
 
-`load(path)` reads UTF-8 bytes, preserving CRLF offsets. `loads(source, document="ship.graaf")` accepts memory input. Both accept the keyword `schema`. The PyO3 module releases the interpreter while Rust handles a request. Typed dictionaries and `py.typed` ship in the wheel. `GraafError` is a `ValueError`.
+`from_file(path)` reads UTF-8 bytes, preserving CRLF offsets. `from_str(source, document="ship.graaf")` accepts memory input. Both accept the keyword `schema`. The PyO3 module releases the interpreter while Rust handles a request. The wheel includes typed dictionaries and `py.typed`. It uses `typing-extensions` for optional keys on Python 3.10+. `GraafError` is a `ValueError`.
 
 For a local wheel and source archive, install Maturin 1.17.1 and run `maturin build --release --out dist` and `maturin sdist --out dist`. Install one into a clean environment and run `python -m unittest discover -s bindings/python/tests`.
 
@@ -133,14 +152,14 @@ The all-feature Rust tests link a Python interpreter. If a Python version manage
 The ESM package runs in Node 22+ and modern browsers. It includes WebAssembly and TypeScript declarations. The Node entry reads the adjacent module from disk. Browsers fetch it once using top-level await. Keep the emitted `.wasm` file next to the JavaScript or let your bundler handle its relative URL. Serve it as `application/wasm`.
 
 ```ts
-import { parse, format, type Options } from "graaf-lang";
+import * as graaf from "graaf-lang";
 
-const options: Options = { schema: "Dag", document: "example.graaf" };
-const graph = parse("Dag { entry: a a: Node b: Node a -> b }", options);
-console.log(format(graph, options));
+const options = { schema: "Dag", document: "example.graaf" } as const;
+const checked = graaf.fromStr("Dag { entry: a a: Node b: Node a -> b }", options);
+console.log(checked.analysis().shortestPath("a", "b")?.nodes);
 ```
 
-`parse` and `format` throw `GraafError` on failure. JavaScript numbers cannot represent every Graaf integer. The adapter rejects non-finite numbers and integers outside the safe range. Store exact large identifiers as strings.
+Use `await graaf.fromFile(file, options)` with a browser `File`. The Node entry also accepts a path or file URL. `await graaf.toWriter(writer, graph, options)` accepts a writer with a `write(text)` method. Catch `GraafError` for document failures. JavaScript numbers cannot represent every Graaf integer. The adapter rejects non-finite numbers and integers outside the safe range. Store exact large identifiers as strings.
 
 Build from the checkout with Node, npm, stable Rust and the **same version** of `wasm-bindgen-cli` as `wasm-bindgen` in the workspace lockfile. The following commands use jq.
 
@@ -178,13 +197,13 @@ func main() {
     defer engine.Close(ctx)
 
     opts := graaf.Options{Schema: "Dag", Document: "example.graaf"}
-    graph, err := engine.Parse(ctx, "Dag { entry: a a: Node b: Node a -> b }", opts)
+    checked, err := engine.FromStr(ctx, "Dag { entry: a a: Node b: Node a -> b }", opts)
     if err != nil { log.Fatal(err) }
-    fmt.Println(graph.Edges[0].To)
+    fmt.Println(checked.Graph().Edges[0].To)
 }
 ```
 
-`engine.Format(ctx, graph, opts)` returns checked text. Use `errors.As` with `*graaf.Error` for graph failures. A zero `graaf.Kind` means `Node`. Set `Kind.Data` to a `json.RawMessage` for `Data(value)`. Metadata values also preserve their JSON bytes.
+`engine.ToString(ctx, graph, opts)` returns checked text. Use `errors.As` with `*graaf.Error` for graph failures. For policy checks, use the generated `graaf.ClaimKindCheckpoint` and `graaf.VerdictStatusProven` constants. A zero `graaf.NodeKind` means `Node`. Set `Kind.Data` to a `json.RawMessage` for `Data(value)`. Metadata values also preserve their JSON bytes.
 
 Use Go 1.25 or later. From a source checkout, generate the embedded reader once before working in the module. Rerun generation when Rust changes.
 
@@ -215,18 +234,18 @@ ruby example.rb
 ```ruby
 require "graaf"
 
-graph = Graaf.parse("Dag { entry: a a: Node b: Node a -> b }", schema: "Dag")
-puts Graaf.shortest_path(graph, "a", "b", schema: "Dag").fetch("nodes").join(" -> ")
+checked = Graaf.from_str("Dag { entry: a a: Node b: Node a -> b }", schema: "Dag")
+puts checked.analysis.shortest_path("a", "b").nodes.join(" -> ")
 ```
 
-`Graaf.load_file(path)` reads a local file. Graphs and results are hashes with string keys. The gem ships RBS signatures in `sig/`. Rescue `Graaf::Error` to inspect a failure. From `bindings/ruby`, run `sh test-package.sh ./graaf-lang-*.gem` to test an archive in a temporary gem directory with the locked dependencies. The gem compiles the embedded WASI reader once and gives each call fresh memory and streams.
+`Graaf.from_file(path)` reads a local file. `checked.graph` returns a hash with string keys. The gem ships RBS signatures in `sig/`. Rescue `Graaf::Error` to inspect a failure. From `bindings/ruby`, run `sh test-package.sh ./graaf-lang-*.gem` to test an archive in a temporary gem directory with the locked dependencies. The suite runs with the RBS checker on real calls to the installed gem. The gem compiles the embedded WASI reader once and gives each call fresh memory and streams.
 
 ## Diagnostics and completion
 
 | Operation | Python | TypeScript | Go | Ruby |
 | --- | --- | --- | --- | --- |
 | Enumerate compiled schemas | `schemas()` | `schemas()` | `engine.Schemas(ctx)` | `Graaf.schemas` |
-| Read vocabulary and rules | `schema("Dag")` | `schema("Dag")` | `engine.Schema(ctx, "Dag")` | `Graaf.schema("Dag")` |
+| Read vocabulary and rules | `schema_for("Dag")` | `schemaFor("Dag")` | `engine.SchemaFor(ctx, "Dag")` | `Graaf.schema_for("Dag")` |
 | Ask what goes at the cursor | `expected(prefix, schema="Dag")` | `expected(prefix, options)` | `engine.Expected(ctx, prefix, opts)` | `Graaf.expected(prefix, schema: "Dag")` |
 
 For `Dag { entry: a a: Node b: Node requires a.` the hint is `outcome`. For `Dag { entry: a a: Node a -fa` the hint is `{"kind":"edgeKind","names":["pass","fail","fallback"]}`. Filter these names by the unfinished word in the editor. A restricted outcome hint also includes `names`. Other categories are `nodeKind`, `requirement`, `port` (older dot syntax) and `fieldType`. A `nodeKind` hint for `check: ` includes `"field":"check"` so a host can suggest values for a root field with that name. Explicit `node check: ` only asks for node kinds. A custom Rust map can return `{"kind":"fieldType","field":"limits"}`. The `schema.fields` object gives each map's declaration keys. A `requirement` hint includes the node IDs declared so far. A `key` hint includes `path` and `excluded` for field suggestions inside a record. A `value` hint includes the Serde `path` of the value. The absence of a hint is `None`, `null` or `nil`. See [completion semantics](format.md#completing-a-document).
@@ -263,24 +282,35 @@ A request has `op`, `schema` and an optional `document`. Text goes in `source`, 
 }
 ```
 
-For JSON Schema export, enable the `schema` feature on `graaf-bindings`, derive `schemars::JsonSchema` on the graph and its records, and register `graphs![described; Release, Metro]`. With `generate` enabled, `Registry::contract()` describes the typed operations for those registrations. A custom distribution can replace [the packaged registry](../bindings/src/catalog.rs), regenerate its interface and rebuild the adapters. Check custom Serde representations and naming conventions against the language generators.
+For JSON Schema export, enable the `schema` feature on `graaf-bindings`, derive `schemars::JsonSchema` on the graph and its records, and register `graphs![described; Release, Metro]`. With `generate` enabled, `Registry::contract()` describes the typed operations for those registrations. For a custom distribution, start with [the packaged registry](../bindings/src/catalog.rs). Adapt the generators and any language-specific encodings to your records, then regenerate, rebuild and test. The included generators target the three shipped schemas.
 
-### What stays in Rust
+### What crosses the language boundary
 
-The packages exchange owned values as JSON and recheck mutable graphs on each call. The [native measurements](benchmarks.md) exclude that cost. Borrowed views, Rust derives, host callbacks and the `petgraph` adapter live in Rust. Use arrays for indexed access, edge selections for filtered traversals and native file APIs for I/O. Use the Rust streaming writer when a complete output string would be too large.
+The adapters own their data. They send JSON-compatible values to Rust, which checks graph inputs again before answering queries. A checked value keeps a snapshot in the calling language. It does not keep a borrowed Rust index alive. The [native measurements](benchmarks.md) exclude transfer and reconstruction. Use Rust for repeated traversals that need a shared in-memory index or for streaming large graphs. The package writers format the full text before writing it.
+
+Node and edge indices travel as zero-based positions. Queries use IDs so callers can refer to nodes across revisions. Paths carry IDs and original arrow positions, and accept a document to locate those arrows. Use `graph()` to get an independent copy where Rust can borrow a graph or consume it with `into_inner`. Read record fields directly for IDs, endpoints and requirements.
+
+The low-level `graaf_contracts` calls take Rust ID and adjacency callbacks. Reading a checked graph runs those requirement checks. Use an arrival claim on `analysis()` to query an individual fact.
+
+Rust owns the derives, custom rule and identity callbacks, diagnostic constructors, host registration and the `petgraph` adapter. Application code can still call the rules compiled into its reader. A caller cannot send executable code in a graph.
 
 ## Regenerate the packages
 
-Run these commands at the repository root with stable Rust, Python 3.11+ and `gofmt` available.
+Run these commands at the repository root. Generation uses stable Rust, Python 3.11+ with pip 25.1+, Node 22+, npm and `gofmt`. Use a virtual environment. The packages ship their generated files, so installing a package never runs the type generators.
 
 ```sh
-python3 scripts/bindings/generate.py
-python3 scripts/bindings/generate.py --check
+python -m pip install --group generate
+npm ci --ignore-scripts --prefix bindings/typescript
+python scripts/bindings/generate.py
+python scripts/bindings/generate.py --check
 ```
 
-[The Rust operation list](../crates/graaf-bindings/src/api.rs) defines dispatch, argument and return types, and the short help for each call. Schemars describes those types and the Serde records in the registry. Run `cargo run --locked -p graaf-packages --features generate --bin graaf-api` to inspect that description.
+1. Start with the public Rust method, its Rustdoc and a high-level test. [The source reader](../bindings/src/rust_api.rs) uses `syn` to read exported functions, traits and methods, including feature-gated APIs. It reads source before macro expansion.
+2. For a new operation that calls Rust, add the owner, arguments, result and short help in [the Rust registry](../crates/graaf-bindings/src/api.rs). Schemars describes each registered schema and its Serde records. Run `cargo run --locked -p graaf-packages --features generate --bin graaf-api` to inspect both the operation contract and the Rust inventory.
+3. [Record generation](../scripts/bindings/records.py) names the JSON values, byte spans and variants in the schema. [datamodel-code-generator](https://github.com/datamodel-code-generator/datamodel-code-generator) writes Python `TypedDict` definitions. [json-schema-to-typescript](https://github.com/bcherny/json-schema-to-typescript) writes the TypeScript declarations. The Go and Ruby generators use the same Rust contract for named Go types, variant constants and RBS signatures. Go keeps payloads as `json.RawMessage`. Ruby exposes the same string keys as Serde.
+4. [The generator](../scripts/bindings/generate.py) also writes dispatch calls, analysis and edit methods, and reference tables. [The inventory check](../scripts/bindings/reference.py) requires a place for each Rust method. It accounts for local methods, simple fields and Rust-specific hooks. The adapters handle loading, files, checked values, revision identity and language-specific encodings.
+5. To change a README example, edit its runnable file and regenerate. CI checks the generated files, exercises the examples and looks up the documented methods in the packages. Archive checks compare each included guide with `docs/`.
 
-[The generator](../scripts/bindings/generate.py) writes the public calls, types and README examples and tables. Edit the language's example file to change a snippet. Package builds copy the Markdown guides directly from `docs/`. The handwritten parts handle loading Rust or WebAssembly, language-specific errors, files and value encodings. CI checks for stale files and runs the examples against the packages.
 
 ## Cargo features
 

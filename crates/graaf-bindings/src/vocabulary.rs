@@ -17,13 +17,13 @@ pub(crate) fn arrow(
 /// The input and output names of a map that accepts compact field declarations.
 #[derive(Serialize)]
 #[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
-pub(crate) struct DeclaredField {
+pub(crate) struct DeclaredMap {
     input: &'static str,
     output: &'static str,
     declaration: &'static Declaration,
 }
 
-impl From<&graaf_schema::DeclaredMap> for DeclaredField {
+impl From<&graaf_schema::DeclaredMap> for DeclaredMap {
     fn from(map: &graaf_schema::DeclaredMap) -> Self {
         Self {
             input: map.input,

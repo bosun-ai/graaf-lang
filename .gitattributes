@@ -1,5 +1,7 @@
 bindings/python/graaf_lang/_api.py linguist-generated=true
+bindings/python/graaf_lang/_models.py linguist-generated=true
 bindings/typescript/src/api.ts linguist-generated=true
+bindings/typescript/src/index.ts linguist-generated=true
 bindings/go/api_generated.go linguist-generated=true
 bindings/ruby/lib/graaf/api.rb linguist-generated=true
 bindings/ruby/sig/api.rbs linguist-generated=true

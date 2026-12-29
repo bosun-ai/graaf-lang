@@ -7,5 +7,140 @@ module Graaf
     attr_reader conflict: conflict?
   end
 
-  def self.load_file: (String path, ?schema: schema_name) -> (graph | dag | multigraph)
+  type source_map = Hash[String, span]
+  type graph_value = graph | dag | multigraph
+
+  def self.from_str: (String source, ?schema: schema_name, ?document: String) -> Checked
+  def self.from_str_at: (String document, String source, ?schema: schema_name) -> Checked
+  def self.from_file: (String path, ?schema: schema_name) -> Checked
+  def self.from_str_with_spans: (String source, ?schema: schema_name, ?document: String) -> [Checked, source_map]
+  def self.schema_for: (?schema_name name) -> Schema
+
+  class Checked
+    def initialize: (graph_value graph, ?schema: schema_name, ?document: String) -> void
+    attr_reader schema: schema_name
+    attr_reader document: String
+    def graph: () -> graph_value
+    def analysis: () -> Analysis
+    def node_indices: () -> Enumerator[Integer, Range[Integer]]
+    def edge_indices: () -> Enumerator[Integer, Range[Integer]]
+    def outgoing: (Integer source) -> Array[[Integer, edge | structural_edge]]
+    def reachability_from: (String root) -> Reachability
+  end
+
+  class Reachability
+    def initialize: (Array[Integer] tree_edges) -> void
+    attr_reader tree_edges: Array[Integer]
+    def verify: (Checked checked, String root) -> bool
+  end
+
+  class Analysis
+    def select: (Array[Integer] indices) -> Analysis
+              | () { (edge | structural_edge) -> bool } -> Analysis
+  end
+
+  class Requirement < String
+    def initialize: (String node, String outcome) -> void
+    def self.from_str: (String reference) -> Requirement
+    def node: () -> String
+    def port: () -> String
+  end
+
+  def self.to_writer: (_Writer writer, graph_value graph, ?schema: schema_name, ?document: String) -> void
+  interface _Writer
+    def write: (String) -> Integer
+  end
+
+  module Requirements
+    def self.from_str: (String value) -> requirements
+  end
+
+  class Segment
+    def initialize: (segment value) -> void
+    def self.path: (Array[segment | Segment] parts) -> String
+    def push: (String path) -> String
+    def ends: (String path) -> bool
+  end
+
+  class Document
+    def self.parse: (String document, String source, ?schema: schema_name) -> Document
+    attr_reader source: String
+    attr_reader checked: Checked
+    def locations: () -> source_map
+    def has_comments: () -> bool
+    def into_parts: () -> [String, Checked, source_map]
+    def syntax: () -> Format::Syntax
+    def edge_spans: (Array[Integer] edges) -> Array[span]
+    def edge: (Integer index) -> Occurrence
+    def edit: () -> Edit
+    def preview: (graph_value target) -> Preview
+  end
+
+  class Occurrence
+  end
+
+  class Preview < Data
+    attr_reader source: String
+    attr_reader is_rewrite: bool
+  end
+
+  class Edit
+    def apply: () -> Document
+  end
+
+  module Format
+    def self.with_syntax: (String source, ?schema: schema_name, ?document: String) -> [Checked, source_map, Syntax]
+    class Syntax
+      attr_reader body: span
+      attr_reader arrows: Array[span]
+      attr_reader comments: Array[span]
+      def key_for: (Integer index) -> span?
+      def group_key: (Integer index) -> span?
+      def declaration: (Integer index) -> declaration?
+    end
+  end
+
+  module Diff
+    class Policy < Data
+      attr_reader claim: claim
+      attr_reader before: status
+      attr_reader after: status
+      def changed: () -> bool
+    end
+
+    class Comparison
+      attr_reader changes: Array[change]
+      attr_reader policies: Array[Policy]
+      attr_reader is_empty: bool
+      def to_s: () -> String
+    end
+
+    def self.compare: (Checked before, Checked after, ?renames: Array[rename]?, ?claims: Array[claim]?) -> Comparison
+    def self.compare_by: (Checked before, Checked after, String identity) -> Comparison
+  end
+
+  class Schema
+    attr_reader fields: FieldSet
+    attr_reader ports: Array[EdgeVariant]
+    def suggest_edges: (?source_kind: String?, ?target_kind: String?) -> Array[EdgeVariant]
+  end
+
+  class EdgeVariant
+    def supports_dot: () -> bool
+    def check: (String source_kind, String target_kind) -> void
+  end
+
+  class FieldSet < Hash[String, Declaration]
+    def resolve: (String field) -> DeclaredMap?
+  end
+
+  class DeclaredMap < Data
+    attr_reader input: String
+    attr_reader output: String
+    attr_reader declaration: Declaration
+  end
+
+  class Declaration
+    def is_reserved: (String key) -> bool
+  end
 end

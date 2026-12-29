@@ -11,7 +11,7 @@ test -z "$(tree)"
 common=$(printf '%s\n' graaf-bindings graaf-lang schemars serde serde_json)
 test "$(tree --features go)" = "$(printf '%s\n' "$common" thiserror | LC_ALL=C sort)"
 test "$(tree --features ruby)" = "$(tree --features go)"
-test "$(tree --features generate)" = "$common"
+test "$(tree --features generate)" = "$(printf '%s\n' "$common" syn thiserror | LC_ALL=C sort)"
 test "$(tree --features python)" = "$(printf '%s\n' "$common" pyo3 | LC_ALL=C sort)"
 test "$(tree --features typescript)" = "$(printf '%s\n' "$common" wasm-bindgen | LC_ALL=C sort)"
 

@@ -149,3 +149,20 @@ fn the_registered_host_decides_arrow_constraints_and_field_names_for_editors() {
         serde_json::from_value(token("{\n        width")["ok"]["group_key"].clone()).unwrap();
     assert_eq!(&source[start..end], "limits");
 }
+
+#[test]
+fn each_arrow_can_explain_which_endpoint_kinds_it_accepts() {
+    let check = |op, key: &str, kind| {
+        call(&json!({
+            "op":op, "schema":"Codebase",
+            "args":{"kind":"declares", (key):kind}
+        }))
+    };
+    for (op, key, yes, no) in [
+        ("accepts_source", "source_kind", "File", "Symbol"),
+        ("accepts_target", "target_kind", "Symbol", "File"),
+    ] {
+        assert_eq!(check(op, key, yes)["ok"], true);
+        assert_eq!(check(op, key, no)["ok"], false);
+    }
+}

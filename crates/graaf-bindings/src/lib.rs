@@ -8,7 +8,7 @@ mod api;
 mod comparison;
 mod diagnostic;
 mod document;
-mod hints;
+mod expected;
 mod policy;
 mod queries;
 mod registry;

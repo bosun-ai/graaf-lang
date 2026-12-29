@@ -88,7 +88,7 @@ fn analysis_keeps_parallel_edge_positions_and_can_select_one_occurrence() {
     );
     let query = |op, args| run("Multigraph", op, json!({"graph":network, "args":args}));
     assert_eq!(
-        query("successors", json!({"node":"app"})),
+        query("successors", json!({"source_id":"app"})),
         json!([{"node":"parse","edge":0},{"node":"parse","edge":1}])
     );
     assert_eq!(
@@ -311,4 +311,87 @@ fn explicit_renames_and_host_identities_are_distinct_from_replacing_a_node() {
     };
     assert_eq!(changes("/meta/key")["is_empty"], true);
     assert_eq!(changes("/id")["is_empty"], false);
+}
+
+#[cfg(feature = "generate")]
+#[test]
+fn the_rust_public_api_places_methods_on_the_same_owners_in_every_package() {
+    let contract = GRAPHS.contract();
+    let definitions = &contract["$defs"];
+    assert_eq!(definitions["Link"]["required"], json!(["node", "edge"]));
+    assert!(definitions["Connection_Relation"]["properties"]["from"].is_object());
+    assert!(definitions["Expected"]["oneOf"].is_array());
+    assert!(definitions["Comparison"]["properties"]["changes"].is_object());
+    for schema in contract["graphs"].as_array().unwrap() {
+        let ops = schema["operations"].as_array().unwrap();
+        let rust = |name| {
+            ops.iter().find(|op| op["name"] == name).unwrap()["rust"]
+                .as_str()
+                .unwrap()
+        };
+        assert_eq!(rust("parse"), "graaf::from_str");
+        assert_eq!(rust("format"), "graaf::to_string");
+        assert_eq!(rust("suggest_edges"), "Schema::suggest_edges");
+        assert_eq!(rust("accepts_source"), "EdgeVariant::accepts_source");
+        assert_eq!(rust("accepts_target"), "EdgeVariant::accepts_target");
+        assert_eq!(rust("edge_spans"), "Path::edge_spans");
+        assert_eq!(rust("reachability_from"), "Checked::reachability_from");
+        assert_eq!(rust("shortest_path"), "Analysis::shortest_path");
+        assert_eq!(rust("prove"), "Analysis::prove");
+        assert_eq!(rust("edit"), "Document::edit");
+        assert_eq!(rust("compare"), "diff::compare");
+        assert_eq!(rust("compare_by"), "diff::compare_by");
+        let paths: std::collections::BTreeSet<_> =
+            ops.iter().map(|op| op["rust"].as_str().unwrap()).collect();
+        assert_eq!(paths.len(), ops.len());
+    }
+}
+
+#[test]
+fn literal_path_parts_and_required_results_keep_their_rust_meaning() {
+    let append = |segment: Value| {
+        run(
+            "Graph",
+            "push",
+            json!({"args":{"segment":segment,"path":"nodes[1]"}}),
+        )
+    };
+    assert_eq!(append(json!("a.b")), r#"nodes[1]["a.b"]"#);
+    assert_eq!(append(json!(2)), "nodes[1][2]");
+    let ends = |segment: &str| {
+        run(
+            "Graph",
+            "ends",
+            json!({"args":{"segment":segment,"path":"nodes[1].kind"}}),
+        )
+    };
+    assert_eq!(ends("kind"), true);
+    assert_eq!(ends("ind"), false);
+    assert_eq!(
+        run(
+            "Graph",
+            "requirements",
+            json!({"args":{"value":"review.pass"}})
+        ),
+        "review.pass"
+    );
+    let err = request("Graph", "requirements", json!({"args":{"value":"review."}}));
+    assert_eq!(err["error"]["document"], FILE);
+    assert_eq!(err["error"]["path"], "requires");
+}
+
+#[test]
+fn outgoing_links_keep_the_target_position_separate_from_the_arrow_index() {
+    let links = |position| {
+        run(
+            "Dag",
+            "links_from",
+            json!({
+                "graph":graph(), "args":{"position":position}
+            }),
+        )
+    };
+    assert_eq!(links(0), json!([{"node":1,"edge":0},{"node":2,"edge":1}]));
+    assert_eq!(links(1), json!([]));
+    assert_eq!(links(9), json!([]));
 }

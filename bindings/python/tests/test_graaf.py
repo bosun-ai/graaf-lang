@@ -14,28 +14,28 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 
 class PackageTests(unittest.TestCase):
     def test_graphs_outside_the_execution_model_and_multi_fact_orders(self):
-        graph = graaf.load(FIXTURES / "network.graaf", schema="Multigraph")
+        graph = graaf.from_file(FIXTURES / "network.graaf", schema="Multigraph").graph()
         self.assertEqual(graph, json.loads((FIXTURES / "network.json").read_text()))
-        text = graaf.dumps(graph, schema="Multigraph")
-        self.assertEqual(graaf.loads(text, schema="Multigraph"), graph)
-        self.assertIsNone(graaf.schema("Multigraph")["entry"])
-        flow = graaf.load(FIXTURES / "required.graaf", schema="Dag")
+        text = graaf.to_string(graph, schema="Multigraph")
+        self.assertEqual(graaf.from_str(text, schema="Multigraph").graph(), graph)
+        self.assertIsNone(graaf.schema_for("Multigraph").entry)
+        flow = graaf.from_file(FIXTURES / "required.graaf", schema="Dag").graph()
         self.assertEqual(flow["nodes"][2]["requires"], ["a.pass", "b.fail"])
-        self.assertEqual(graaf.loads(graaf.dumps(flow, schema="Dag"), schema="Dag"), flow)
+        self.assertEqual(graaf.from_str(graaf.to_string(flow, schema="Dag"), schema="Dag").graph(), flow)
         with self.assertRaises(graaf.GraafError) as caught:
-            graaf.loads("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", schema="Dag")
+            graaf.from_str("Dag { entry: a a: Node b: Node a -> b a -fail-> b }", schema="Dag")
         self.assertEqual(caught.exception.conflict["path"], "edges[0].to")
         self.assertNotEqual(caught.exception.span, caught.exception.conflict["span"])
 
     def test_graph_round_trip_through_an_installed_wheel(self):
-        graph = graaf.load(FILE, schema="Dag")
+        graph = graaf.from_file(FILE, schema="Dag").graph()
         self.assertEqual(graph, GRAPH)
-        self.assertEqual(graaf.loads(graaf.dumps(graph, schema="Dag"), schema="Dag"), graph)
-        self.assertEqual(graaf.format(graph, schema="Dag"), graaf.dumps(graph, schema="Dag"))
+        self.assertEqual(graaf.from_str(graaf.to_string(graph, schema="Dag"), schema="Dag").graph(), graph)
+        self.assertEqual(graaf.from_str_at(str(FILE), SOURCE, schema="Dag").graph(), graph)
         self.assertEqual(graaf.schemas(), ["Graph", "Dag", "Multigraph"])
-        self.assertTrue(graaf.schema("Dag")["rules"]["acyclic"])
-        self.assertEqual(graaf.schema("Dag")["fields"], {})
-        self.assertFalse(graaf.schema()["rules"]["acyclic"])
+        self.assertTrue(graaf.schema_for("Dag").rules["acyclic"])
+        self.assertEqual(graaf.schema_for("Dag").fields, {})
+        self.assertFalse(graaf.schema_for().rules["acyclic"])
         self.assertEqual(graaf.expected("Dag { entry: a a: Node b: Node requires a.", schema="Dag"), {"kind": "outcome"})
         self.assertEqual(graaf.expected("Graph { check: "), {"kind": "nodeKind", "field": "check"})
         self.assertEqual(graaf.expected("Graph { node check: "), {"kind": "nodeKind"})
@@ -48,15 +48,15 @@ class PackageTests(unittest.TestCase):
         self.assertIsNone(graaf.expected('Graph { a: Data("'))
 
     def test_edge_vocabulary_comes_from_the_host(self):
-        edges = graaf.schema()["ports"]
-        self.assertEqual([edge["role"] for edge in edges], ["outcome", "outcome", "route"])
-        self.assertEqual(edges[0]["payload"], "unit")
-        self.assertEqual(edges[0]["from"], [])
+        edges = graaf.schema_for().ports
+        self.assertEqual([edge.role for edge in edges], ["outcome", "outcome", "route"])
+        self.assertEqual(edges[0].payload, "unit")
+        self.assertEqual(edges[0].from_, [])
         self.assertEqual(graaf.expected("Graph { a: Node a -fa"), {
             "kind": "edgeKind", "names": ["pass", "fail", "fallback"]
         })
-        old = graaf.loads("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }")
-        self.assertIn("a -pass-> b -fail-> c", graaf.dumps(old))
+        old = graaf.from_str("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }").graph()
+        self.assertIn("a -pass-> b -fail-> c", graaf.to_string(old))
 
     def test_errors_identify_the_file_and_the_failing_route_in_utf8_bytes(self):
         source = SOURCE.replace("Publish", "🚀").replace("-> explain", "-> explain -> publish")
@@ -65,7 +65,7 @@ class PackageTests(unittest.TestCase):
             source = source.replace("\n", "\r\n")
             file.write_bytes(source.encode("utf-8"))
             with self.assertRaises(graaf.GraafError) as raised:
-                graaf.load(file, schema="Dag")
+                graaf.from_file(file, schema="Dag")
         error = raised.exception
         self.assertEqual(error.document, str(file))
         self.assertEqual(error.path, "nodes[1].requires")
@@ -75,22 +75,22 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(source.encode()[slice(*error.span)], b"review.pass")
 
     def test_format_checks_edits_and_rejects_non_json_numbers(self):
-        graph = graaf.loads(SOURCE, schema="Dag")
+        graph = graaf.from_str(SOURCE, schema="Dag").graph()
         graph["edges"][1]["to"] = "missing"
         with self.assertRaises(graaf.GraafError) as raised:
-            graaf.dumps(graph, schema="Dag", document="edits.graaf")
+            graaf.to_string(graph, schema="Dag", document="edits.graaf")
         self.assertEqual(raised.exception.document, "edits.graaf")
         self.assertEqual(raised.exception.path, "edges[1].to")
         with self.assertRaises(graaf.GraafError):
-            graaf.dumps({**graph, "meta": {"x": float("inf")}})
+            graaf.to_string({**graph, "meta": {"x": float("inf")}})
 
     def test_host_schema_cannot_be_weakened_by_input(self):
         source = "Graph { entry: id id: Node id -> id }"
-        self.assertEqual(graaf.loads(source)["entry"], "id")
+        self.assertEqual(graaf.from_str(source).graph()["entry"], "id")
         with self.assertRaises(graaf.GraafError):
-            graaf.loads(source, schema="Dag")
+            graaf.from_str(source, schema="Dag")
         with self.assertRaises(graaf.GraafError):
-            graaf.loads(source.replace("Graph", "Dag"), schema="Dag")
+            graaf.from_str(source.replace("Graph", "Dag"), schema="Dag")
 
     def test_file_errors_keep_the_original_bytes_and_document(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -98,94 +98,166 @@ class PackageTests(unittest.TestCase):
             prefix = 'Graph { entry: a a: Data("🚀\ufffd'.encode("utf-8")
             file.write_bytes(prefix + b'\xff") }')
             with self.assertRaises(graaf.GraafError) as raised:
-                graaf.load(file)
+                graaf.from_file(file)
             self.assertEqual(raised.exception.document, str(file))
             self.assertEqual(raised.exception.path, "$")
             self.assertEqual(raised.exception.span, (len(prefix), len(prefix) + 1))
         with self.assertRaises(graaf.GraafError) as raised:
-            graaf.load("invalid\0file")
+            graaf.from_file("invalid\0file")
         self.assertEqual(raised.exception.document, "invalid\0file")
 
     def test_graph_errors_always_retain_the_original_path(self):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "missing.graaf"
             with self.assertRaises(graaf.GraafError) as raised:
-                graaf.load(file)
+                graaf.from_file(file)
             self.assertEqual(raised.exception.document, str(file))
             self.assertEqual(raised.exception.path, "$")
         with self.assertRaises(graaf.GraafError) as raised:
-            graaf.loads("Graph { entry: a a: Node a -> typo }", document="demo.graaf")
+            graaf.from_str("Graph { entry: a a: Node a -> typo }", document="demo.graaf")
         self.assertIn("demo.graaf: edges[0].to", str(raised.exception))
         self.assertEqual(str(raised.exception).count("demo.graaf"), 1)
 
     def test_json_numbers_and_null_survive_the_python_boundary(self):
         source = "Graph { entry: x x: Data(18446744073709551615) y: Data(null) x -> y }"
-        graph = graaf.loads(source)
+        graph = graaf.from_str(source).graph()
         self.assertEqual(graph["nodes"][0]["kind"], {"Data": 2**64 - 1})
         self.assertEqual(graph["nodes"][1]["kind"], {"Data": None})
-        self.assertEqual(graaf.loads(graaf.dumps(graph)), graph)
+        self.assertEqual(graaf.from_str(graaf.to_string(graph)).graph(), graph)
 
     def test_analysis_keeps_ids_and_edge_positions_through_the_native_module(self):
-        opts = {"schema": "Dag"}
-        doc = graaf.parse_with_spans(SOURCE, **opts)
-        self.assertEqual(doc["graph"], GRAPH)
-        self.assertEqual(graaf.check(GRAPH, **opts), GRAPH)
-        self.assertTrue(graaf.json_schema("Dag")["x-graaf"]["rules"]["acyclic"])
-        self.assertEqual(graaf.suggest_edges(**opts), graaf.schema("Dag")["ports"])
-        self.assertEqual(graaf.node_at(GRAPH, 1, **opts), "publish")
-        self.assertEqual(graaf.node_index(GRAPH, "publish", **opts), 1)
-        self.assertGreater(graaf.index_bytes(GRAPH, **opts), 0)
-        self.assertEqual(graaf.outcomes(GRAPH, **opts), [["pass"], ["fail"]])
-        self.assertEqual(graaf.reachable_from(GRAPH, "review", **opts), ["review", "publish", "explain"])
-        self.assertEqual(graaf.successors(GRAPH, "review", **opts)[1], {"node": "explain", "edge": 1})
-        self.assertEqual(graaf.predecessors(GRAPH, "publish", **opts), [{"node": "review", "edge": 0}])
-        path = graaf.shortest_path(GRAPH, "review", "publish", **opts)
-        self.assertEqual(graaf.simple_paths(GRAPH, "review", "publish", 1, 1, **opts), [path])
-        self.assertTrue(graaf.dominates(GRAPH, "review", "review", "publish", **opts))
-        self.assertIsNone(graaf.shortest_path(GRAPH, "review", "publish", selection=[], **opts))
-        spans = graaf.edge_spans(SOURCE, path["edges"], **opts)
-        self.assertEqual(spans, [doc["locations"]["edges[0]"]])
+        checked, locations = graaf.from_str_with_spans(SOURCE, schema="Dag")
+        self.assertEqual(checked.graph(), GRAPH)
+        self.assertTrue(graaf.schemars.schema_for("Dag")["x-graaf"]["rules"]["acyclic"])
+        schema = graaf.schema_for("Dag")
+        self.assertEqual(schema.suggest_edges(), schema.ports)
+        self.assertEqual(checked.node_at(1), "publish")
+        view = checked.analysis()
+        self.assertEqual(view.node("publish"), 1)
+        self.assertGreater(checked.index_bytes(), 0)
+        self.assertEqual(checked.outcomes(), [["pass"], ["fail"]])
+        self.assertEqual(view.reachable_from("review"), ["review", "publish", "explain"])
+        self.assertEqual(view.successors("review")[1], {"node": "explain", "edge": 1})
+        self.assertEqual(view.predecessors("publish"), [{"node": "review", "edge": 0}])
+        path = view.shortest_path("review", "publish")
+        self.assertEqual(view.simple_paths("review", "publish", 1, 1), [path])
+        self.assertTrue(view.dominates("review", "review", "publish"))
+        self.assertIsNone(view.select([]).shortest_path("review", "publish"))
+        self.assertEqual(view.select(lambda edge: edge.get("on") == "pass").successors("review"),
+                         [{"node": "publish", "edge": 0}])
+        self.assertEqual(view.select([0]).select([1]).successors("review"), [])
+        doc = graaf.Document.parse(str(FILE), SOURCE, schema="Dag")
+        self.assertEqual(doc.locations(), locations)
+        spans = path.edge_spans(doc)
+        self.assertEqual(spans, doc.edge_spans(path.edges))
+        self.assertEqual(path.nodes, ["review", "publish"])
+        self.assertEqual(spans, [locations["edges[0]"]])
         self.assertEqual(SOURCE.encode()[slice(*spans[0])], b"review -pass-> publish")
-        self.assertEqual(graaf.topological_order(GRAPH, **opts)["order"][0], "review")
-        self.assertEqual(len(graaf.strongly_connected_components(GRAPH, **opts)), 3)
-        self.assertEqual(graaf.back_edges(GRAPH, "review", **opts), [])
-        self.assertIsNone(graaf.cycle(GRAPH, **opts))
+        self.assertEqual(view.topological_order()["order"][0], "review")
+        self.assertEqual(len(view.strongly_connected_components()), 3)
+        self.assertEqual(view.back_edges("review"), [])
+        self.assertIsNone(view.cycle())
 
     def test_edits_and_policy_evidence_cross_the_native_boundary(self):
-        opts = {"schema": "Dag"}
-        tree = graaf.reachability_from(GRAPH, "review", **opts)
-        self.assertTrue(graaf.verify_reachability(GRAPH, "review", tree, **opts))
-        self.assertFalse(graaf.verify_reachability(GRAPH, "review", {"tree_edges": [1, 1]}, **opts))
-        fact = graaf.requirement("review", "pass")
+        checked = graaf.Checked.new(GRAPH, schema="Dag")
+        tree = checked.reachability_from("review")
+        self.assertTrue(tree.verify(checked, "review"))
+        self.assertFalse(graaf.Reachability([1, 1]).verify(checked, "review"))
+        fact = graaf.Requirement.new("review", "pass")
         claim = {"kind": "arrival", "at": "publish", "requires": fact}
-        self.assertEqual(graaf.prove(GRAPH, claim, **opts)["evidence"]["trace"]["outcomes"], ["pass"])
-        self.assertEqual(graaf.prove(GRAPH, claim, selection=[0], **opts)["status"], "unsupported")
-        self.assertEqual(graaf.field_path(["nodes", 1, "x.y"]), 'nodes[1]["x.y"]')
+        view = checked.analysis()
+        self.assertEqual(view.prove(claim)["evidence"]["trace"]["outcomes"], ["pass"])
+        self.assertEqual(view.select([0]).prove(claim)["status"], "unsupported")
+        self.assertEqual(graaf.Segment.path(["nodes", 1, "x.y"]), 'nodes[1]["x.y"]')
         source = "// 🚀\r\n" + SOURCE
-        updated = graaf.edit(source, [{"op": "set", "path": ["nodes", 1, "label"], "value": "Ship"}], **opts)
-        self.assertEqual(updated, source.replace("Publish", "Ship"))
-        after = graaf.parse(updated, **opts)
-        self.assertEqual(graaf.preview(source, after, **opts), {"source": updated, "is_rewrite": False})
-        report = graaf.compare(GRAPH, after, claims=[claim], **opts)
-        self.assertEqual(report["policies"][0]["after"]["status"], "proven")
-        self.assertEqual(graaf.compare_by(GRAPH, after, "/id", **opts)["changes"], report["changes"])
+        doc = graaf.Document.parse(str(FILE), source, schema="Dag")
+        self.assertTrue(doc.has_comments())
+        edit = doc.edit()
+        edit.set(["nodes", 1, "label"], "Ship")
+        after = edit.apply()
+        self.assertEqual(after.source(), source.replace("Publish", "Ship"))
+        preview = doc.preview(after.checked().graph())
+        self.assertFalse(preview.is_rewrite())
+        self.assertEqual(preview.source(), after.source())
+        report = graaf.diff.compare(checked, after.checked(), claims=[claim])
+        self.assertEqual(report.policies()[0].after["status"], "proven")
+        self.assertFalse(report.policies()[0].changed())
+        self.assertFalse(report.is_empty())
+        by_id = graaf.diff.compare_by(checked, after.checked(), "/id")
+        self.assertEqual(by_id.changes(), report.changes())
+
+    def test_checked_data_and_edits_are_confined_to_one_revision(self):
+        doc = graaf.Document.parse(str(FILE), SOURCE, schema="Dag")
+        raw = doc.checked().graph()
+        raw["edges"][0]["to"] = "missing"
+        self.assertEqual(doc.checked().graph(), GRAPH)
+        with self.assertRaises(graaf.GraafError):
+            graaf.Checked.new(raw, schema="Dag")
+        old = doc.edge(0)
+        other = graaf.Document.parse(str(FILE), SOURCE, schema="Dag")
+        with self.assertRaises(graaf.GraafError) as caught:
+            other.edit().disconnect(old)
+        self.assertEqual(caught.exception.document, str(FILE))
+        self.assertEqual(caught.exception.path, "edges[0]")
+        self.assertFalse(hasattr(graaf, "prove"))
+        self.assertFalse(hasattr(graaf, "compare"))
 
     def test_editors_can_locate_and_print_fragments(self):
-        doc = graaf.parse_with_spans(SOURCE, schema="Dag")
-        self.assertIsInstance(doc["body"], tuple)
-        start, stop = doc["arrows"][0]
+        checked, fields, syntax = graaf.format.with_syntax(SOURCE, schema="Dag")
+        self.assertIsInstance(syntax.body, tuple)
+        start, stop = syntax.arrows[0]
         self.assertEqual(SOURCE.encode()[start:stop], b"-pass->")
-        at = graaf.syntax_at(SOURCE, doc["locations"]["nodes[1].label"][0], schema="Dag")
-        self.assertIsInstance(at["key"], tuple)
-        self.assertEqual(SOURCE.encode()[slice(*at["key"])], b"label")
-        self.assertEqual(graaf.node_text(doc["graph"]["nodes"][0]), "review: Node")
-        self.assertEqual(graaf.edge_text(doc["graph"]["edges"][1]), "review -fail-> explain")
-        self.assertEqual(graaf.data_text(None), "null")
-        self.assertTrue(graaf.is_identifier("ship-2"))
-        self.assertIsNone(graaf.resolve_field("limits"))
+        at = syntax.key_for(fields["nodes[1].label"][0])
+        self.assertIsInstance(at, tuple)
+        self.assertEqual(SOURCE.encode()[slice(*at)], b"label")
+        self.assertEqual(graaf.format.node_text(checked.graph()["nodes"][0]), "review: Node")
+        self.assertEqual(graaf.format.edge_text(checked.graph()["edges"][1]), "review -fail-> explain")
+        self.assertEqual(graaf.format.data_text(None), "null")
+        self.assertTrue(graaf.schema.is_identifier("ship-2"))
+        self.assertIsNone(graaf.schema_for().fields.resolve("limits"))
+        self.assertFalse(graaf.schema_for("Multigraph").ports[0].supports_dot())
+        port = graaf.schema_for().ports[0]
+        self.assertTrue(port.supports_dot())
+        self.assertTrue(port.accepts_source("Node"))
+        self.assertTrue(port.accepts_target("Data"))
+        port.check("Node", "Data")
+        fact = graaf.Requirement.from_str("review.pass")
+        self.assertEqual((fact.node(), fact.port()), ("review", "pass"))
+
+    def test_write_only_a_checked_graph_and_keep_literal_keys(self):
+        import io
+
+        checked = graaf.from_file(FILE, schema="Dag")
+        output = io.StringIO()
+        graaf.to_writer(output, checked.graph(), schema="Dag")
+        self.assertEqual(graaf.from_str(output.getvalue(), schema="Dag").graph(), GRAPH)
+        field = graaf.Segment("owner.name")
+        key = field.push("nodes[0]")
+        self.assertEqual(key, 'nodes[0]["owner.name"]')
+        self.assertTrue(field.ends(key))
+        self.assertFalse(graaf.Segment("name").ends(key))
+        self.assertEqual(graaf.Requirements.from_str("review.pass"), "review.pass")
+        bad = checked.graph()
+        bad["edges"][0]["to"] = "missing"
+        sink = io.StringIO()
         with self.assertRaises(graaf.GraafError) as caught:
-            graaf.is_reserved("bad", "type")
-        self.assertEqual(caught.exception.path, "field")
-        self.assertFalse(graaf.supports_dot("link", schema="Multigraph"))
-        self.assertEqual(graaf.check_endpoints("pass", "Node", "Data")["role"], "outcome")
-        self.assertEqual(graaf.requirement_parts("review.pass"), {"node": "review", "outcome": "pass"})
+            graaf.to_writer(sink, bad, schema="Dag", document=str(FILE))
+        self.assertEqual(caught.exception.document, str(FILE))
+        self.assertEqual(caught.exception.path, "edges[0].to")
+        self.assertEqual(sink.getvalue(), "")
+        self.assertEqual(list(checked.node_indices()), [0, 1, 2])
+        self.assertEqual(list(checked.edge_indices()), [0, 1])
+        self.assertEqual(checked.outgoing(0), list(enumerate(GRAPH["edges"], start=1)))
+        self.assertEqual(checked.links_from(0), [{"node": 1, "edge": 0}, {"node": 2, "edge": 1}])
+
+    def test_literal_segments_and_checked_facts_are_inputs_to_edits(self):
+        doc = graaf.Document.parse("example.graaf", "Graph { entry: a a: Node with { label: \"a\" } }")
+        path = [graaf.Segment("nodes"), 0, "label"]
+        self.assertEqual(graaf.Segment.path(path), "nodes[0].label")
+        edit = doc.edit()
+        edit.set(path, "Start")
+        updated = edit.apply().checked().graph()
+        self.assertEqual(updated["nodes"][0]["label"], "Start")
+        updated["nodes"].append({"id": "b", "kind": "Node", "requires": graaf.Requirement.new("a", "pass")})
+        updated["edges"].append({"from": "a", "to": "b"})
+        self.assertEqual(graaf.Checked.new(updated).graph()["nodes"][1]["requires"], "a.pass")

@@ -31,7 +31,8 @@ def check(path: Path) -> None:
         with zipfile.ZipFile(path) as wheel:
             files = wheel.namelist()
             assert "graaf_lang/py.typed" in files
-            assert "graaf_lang/_api.py" in files
+            for module in (ROOT / "bindings/python/graaf_lang").glob("*.py"):
+                assert f"graaf_lang/{module.name}" in files, module.name
             guides(wheel.read, "graaf_lang")
             metadata = wheel.read(f"graaf_lang-{VERSION}.dist-info/METADATA").decode("utf-8")
             readme("python", message_from_string(metadata).get_payload())
@@ -42,7 +43,9 @@ def check(path: Path) -> None:
             data = gem.extractfile("data.tar.gz").read()
         with tarfile.open(fileobj=BytesIO(data), mode="r:gz") as archive:
             files = archive.getnames()
-            for item in ("lib/graaf/graaf.wasm", "lib/graaf/api.rb", "lib/graaf.rb",
+            for module in (ROOT / "bindings/ruby/lib/graaf").glob("*.rb"):
+                assert f"lib/graaf/{module.name}" in files, module.name
+            for item in ("lib/graaf/graaf.wasm", "lib/graaf.rb",
                          "sig/api.rbs", "sig/graaf.rbs", "README.md"):
                 assert item in files
             readme("ruby", archive.extractfile("README.md").read().decode("utf-8"))
@@ -57,8 +60,11 @@ def check(path: Path) -> None:
                 package = json.load(archive.extractfile("package/package.json"))
                 assert package["name"] == "graaf-lang" and package["version"] == VERSION
                 assert "package/dist/native_bg.wasm" in files
-                for item in ("index", "api", "runtime"):
-                    assert f"package/dist/{item}.d.ts" in files
+                for module in (ROOT / "bindings/typescript/src").glob("*.ts"):
+                    if not module.name.endswith(".d.ts"):
+                        assert f"package/dist/{module.stem}.js" in files, module.name
+                        assert f"package/dist/{module.stem}.d.ts" in files, module.name
+                assert "package/dist/native.d.ts" not in files
                 readme("typescript", archive.extractfile("package/README.md").read().decode("utf-8"))
                 guides(lambda name: archive.extractfile(name).read(), "package/dist")
             elif path.suffix == ".crate":

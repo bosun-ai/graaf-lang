@@ -12,9 +12,25 @@ type ArrivalStates struct {
 	Present bool `json:"present"`
 }
 
+// ChangeKind identifies the change of a Change.
+type ChangeKind string
+
+const ChangeKindRename ChangeKind = "rename"
+const ChangeKindField ChangeKind = "field"
+const ChangeKindNode ChangeKind = "node"
+const ChangeKindEdge ChangeKind = "edge"
+const ChangeKindReorder ChangeKind = "reorder"
+
+// ChangeOperation identifies the operation of a Change.
+type ChangeOperation string
+
+const ChangeOperationAdded ChangeOperation = "added"
+const ChangeOperationRemoved ChangeOperation = "removed"
+const ChangeOperationUpdated ChangeOperation = "updated"
+
 // Change — One difference between two revisions.
 type Change struct {
-	Change string `json:"change"`
+	Change ChangeKind `json:"change"`
 	// Node ID in the earlier revision.
 	From string `json:"from,omitempty"`
 	// Node ID in the later revision.
@@ -26,8 +42,8 @@ type Change struct {
 	// Earlier value. no value means the field was absent.
 	Before json.RawMessage `json:"before,omitempty"`
 	// Node ID after applying renames, or the key supplied by `compare_by`.
-	ID        string `json:"id,omitempty"`
-	Operation string `json:"operation,omitempty"`
+	ID        string          `json:"id,omitempty"`
+	Operation ChangeOperation `json:"operation,omitempty"`
 	// Position in the later collection.
 	Index *int `json:"index,omitempty"`
 	// Added record.
@@ -44,9 +60,17 @@ type Change struct {
 	BeforeIndices []int `json:"before_indices,omitempty"`
 }
 
+// ClaimKind identifies the kind of a Claim.
+type ClaimKind string
+
+const ClaimKindReachable ClaimKind = "reachable"
+const ClaimKindCheckpoint ClaimKind = "checkpoint"
+const ClaimKindAcyclic ClaimKind = "acyclic"
+const ClaimKindArrival ClaimKind = "arrival"
+
 // Claim — A policy supplied to `prove`, independent of the document.
 type Claim struct {
-	Kind string `json:"kind"`
+	Kind ClaimKind `json:"kind"`
 	// Starting node ID.
 	From string `json:"from,omitempty"`
 	// Node ID to reach.
@@ -57,6 +81,14 @@ type Claim struct {
 	At string `json:"at,omitempty"`
 	// Result that must hold each time the target is reached.
 	Requires Requirement `json:"requires,omitempty"`
+}
+
+// Comparison — Changes, policy decisions and a readable summary from the same comparison.
+type Comparison struct {
+	Changes  []Change `json:"changes"`
+	Policies []Policy `json:"policies"`
+	Summary  string   `json:"summary"`
+	IsEmpty  bool     `json:"is_empty"`
 }
 
 // Conflict — The first occurrence of a duplicate, with its path and byte range when known.
@@ -76,17 +108,18 @@ type Edge struct {
 	// Application data keyed by field name.
 	Meta map[string]json.RawMessage `json:"meta,omitempty"`
 	// Explicit arrow kind. A plain arrow uses the schema default.
-	On Port `json:"on,omitempty"`
+	On EdgeKind `json:"on,omitempty"`
 }
 
-// Link uses the shared Edge representation. Options selects the schema.
-type Link = Edge
+// StructuralEdge uses the shared Edge representation. Options selects the schema.
+type StructuralEdge = Edge
 
 // Dag uses the shared Graph representation. Options selects the schema.
 type Dag = Graph
 
 // Declaration — The serialized members represented by the three parts of a declaration.
 type Declaration struct {
+	origin schemaOrigin
 	// Serialized field for the type name, such as `Pixels`.
 	Type string `json:"type"`
 	// Boolean field set to `true` for a bare type and `false` for `?` or `=`.
@@ -95,8 +128,8 @@ type Declaration struct {
 	Default string `json:"default"`
 }
 
-// DeclaredField — The input and output names of a map that accepts compact field declarations.
-type DeclaredField struct {
+// DeclaredMap — The input and output names of a map that accepts compact field declarations.
+type DeclaredMap struct {
 	Input       string      `json:"input"`
 	Output      string      `json:"output"`
 	Declaration Declaration `json:"declaration"`
@@ -112,15 +145,23 @@ type Error struct {
 	Conflict *Conflict `json:"conflict,omitempty"`
 }
 
-// EdgeRole — What a named connection contributes to a graph.
-type EdgeRole = string
+// EdgeKind — The execution arrow kinds accepted by Graph and Dag.
+type EdgeKind string
 
-const EdgeRoleRelation = "relation"
-const EdgeRoleRoute = "route"
-const EdgeRoleOutcome = "outcome"
+const EdgeKindPass EdgeKind = "pass"
+const EdgeKindFail EdgeKind = "fail"
+const EdgeKindFallback EdgeKind = "fallback"
+
+// EdgeRole — What a named connection contributes to a graph.
+type EdgeRole string
+
+const EdgeRoleRelation EdgeRole = "relation"
+const EdgeRoleRoute EdgeRole = "route"
+const EdgeRoleOutcome EdgeRole = "outcome"
 
 // EdgeVariant — One enum variant. Empty endpoint lists allow any kind on that side.
 type EdgeVariant struct {
+	origin schemaOrigin
 	// Name written on the arrow, for example `declares`.
 	Name string `json:"name"`
 	// Serialized enum tag, which can differ from `name`.
@@ -141,35 +182,44 @@ type EdgeVariant struct {
 	RouteOnly bool `json:"route_only,omitempty"`
 }
 
-// StructuralEdit uses the shared Edit representation. Options selects the schema.
-type StructuralEdit = Edit
+// EvidenceKind identifies the kind of a Evidence.
+type EvidenceKind string
 
-// Edit — A change to the original document. Edge indices refer to arrows in source order.
-type Edit struct {
-	Op    string          `json:"op"`
-	From  string          `json:"from,omitempty"`
-	To    string          `json:"to,omitempty"`
-	Path  []Part          `json:"path,omitempty"`
-	Value json.RawMessage `json:"value,omitempty"`
-	Node  *Node           `json:"node,omitempty"`
-	ID    string          `json:"id,omitempty"`
-	Edge  *Edge           `json:"edge,omitempty"`
-	Index *int            `json:"index,omitempty"`
-	Left  *Edge           `json:"left,omitempty"`
-	Right *Edge           `json:"right,omitempty"`
-}
-
-// Entity uses the shared Node representation. Options selects the schema.
-type Entity = Node
+const EvidenceKindPath EvidenceKind = "path"
+const EvidenceKindCheckpoint EvidenceKind = "checkpoint"
+const EvidenceKindOrder EvidenceKind = "order"
+const EvidenceKindArrival EvidenceKind = "arrival"
 
 // Evidence — Evidence supporting a particular proven claim.
 type Evidence struct {
-	Kind    string          `json:"kind"`
+	Kind    EvidenceKind    `json:"kind"`
 	Path    *Path           `json:"path,omitempty"`
 	Without []string        `json:"without,omitempty"`
 	Order   []string        `json:"order,omitempty"`
 	Trace   *Trace          `json:"trace,omitempty"`
 	States  []ArrivalStates `json:"states,omitempty"`
+}
+
+// ExpectedKind identifies the kind of a Expected.
+type ExpectedKind string
+
+const ExpectedKindNodeKind ExpectedKind = "nodeKind"
+const ExpectedKindRequirement ExpectedKind = "requirement"
+const ExpectedKindOutcome ExpectedKind = "outcome"
+const ExpectedKindPort ExpectedKind = "port"
+const ExpectedKindEdgeKind ExpectedKind = "edgeKind"
+const ExpectedKindFieldType ExpectedKind = "fieldType"
+const ExpectedKindKey ExpectedKind = "key"
+const ExpectedKindValue ExpectedKind = "value"
+
+// Expected — What can follow a Graaf prefix at the cursor.
+type Expected struct {
+	Kind     ExpectedKind `json:"kind"`
+	Field    string       `json:"field,omitempty"`
+	Nodes    []string     `json:"nodes,omitempty"`
+	Names    []string     `json:"names,omitempty"`
+	Path     string       `json:"path,omitempty"`
+	Excluded []string     `json:"excluded,omitempty"`
 }
 
 // Graph — A graph with an entry point, ordered nodes and directed arrows.
@@ -184,21 +234,40 @@ type Graph struct {
 	Meta map[string]json.RawMessage `json:"meta,omitempty"`
 }
 
-// Hint — What can follow a Graaf prefix at the cursor.
-type Hint struct {
-	Kind     string   `json:"kind"`
-	Field    string   `json:"field,omitempty"`
-	Nodes    []string `json:"nodes,omitempty"`
-	Names    []string `json:"names,omitempty"`
-	Path     string   `json:"path,omitempty"`
-	Excluded []string `json:"excluded,omitempty"`
+// IndexedLink — A neighbor and arrow given as positions in their original collections.
+type IndexedLink struct {
+	// Position of the target in the node collection.
+	Node int `json:"node"`
+	// Position of the arrow in the edge collection.
+	Edge int `json:"edge"`
 }
 
-// LocatedDag uses the shared LocatedGraph representation. Options selects the schema.
-type LocatedDag = LocatedGraph
+// Kind — A variant in the language and its Serde field on the wire.
+type Kind struct {
+	// Name that follows the colon in a node declaration.
+	Name string `json:"name"`
+	// Serde tag used to encode the variant.
+	Field string `json:"field"`
+	// Whether this variant takes no payload.
+	Unit bool `json:"unit"`
+	// Shape of the data after the name.
+	Payload Payload `json:"payload"`
+	// Alternative tags accepted by Serde when reading this variant.
+	Aliases []string `json:"aliases,omitempty"`
+	// Help text taken from the Rust variant’s documentation.
+	Description string `json:"description,omitempty"`
+	// Compatibility flag. A derived node kind always sets this to `false`.
+	RouteOnly bool `json:"route_only,omitempty"`
+}
 
-// LocatedGraph — A graph and byte positions from one checked revision.
-type LocatedGraph struct {
+// Link — One adjacent node and the arrow that reaches it.
+type Link struct {
+	Node string `json:"node"`
+	Edge int    `json:"edge"`
+}
+
+// locatedGraph — A graph and byte positions from one checked revision.
+type locatedGraph struct {
 	Graph Graph `json:"graph"`
 	// Serialized paths mapped to half-open UTF-8 byte ranges.
 	Locations map[string]Span `json:"locations"`
@@ -212,30 +281,21 @@ type LocatedGraph struct {
 	HasComments bool `json:"has_comments"`
 }
 
-// LocatedMultigraph uses the shared LocatedGraph representation. Options selects the schema.
-type LocatedMultigraph = LocatedGraph
-
 // Multigraph uses the shared Graph representation. Options selects the schema.
 type Multigraph = Graph
-
-// Neighbor — One adjacent node and the arrow that reaches it.
-type Neighbor struct {
-	Node string `json:"node"`
-	Edge int    `json:"edge"`
-}
 
 // Node — A node with optional metadata and required results.
 type Node struct {
 	// Unique node ID used in arrows and requirements.
 	ID string `json:"id"`
 	// Node variant and its payload.
-	Kind Kind `json:"kind"`
+	Kind NodeKind `json:"kind"`
 	// Optional display name.
 	Label *string `json:"label,omitempty"`
 	// Application data keyed by field name.
-	Meta        map[string]json.RawMessage `json:"meta,omitempty"`
-	Requires    string                     `json:"requires,omitempty"`
-	RequiresAll []string                   `json:"-"`
+	Meta map[string]json.RawMessage `json:"meta,omitempty"`
+	// Facts that must hold on every arrival at this node.
+	Requires Requirements `json:"requires,omitempty"`
 }
 
 // Order — Either every node in topological order or a cycle that prevents such an order.
@@ -252,11 +312,11 @@ type Path struct {
 }
 
 // Payload — Shape of the value supplied with a node or edge kind.
-type Payload = string
+type Payload string
 
-const PayloadUnit = "unit"
-const PayloadNewtype = "newtype"
-const PayloadRecord = "record"
+const PayloadUnit Payload = "unit"
+const PayloadNewtype Payload = "newtype"
+const PayloadRecord Payload = "record"
 
 // Policy — The same external claim is evaluated on both graphs, even after a rename.
 type Policy struct {
@@ -268,15 +328,8 @@ type Policy struct {
 	After Status `json:"after"`
 }
 
-// Port — The execution arrow kinds accepted by Graph and Dag.
-type Port = string
-
-const PortPass = "pass"
-const PortFail = "fail"
-const PortFallback = "fallback"
-
-// Preview — A checked candidate document. Review a rewrite before saving it.
-type Preview struct {
+// preview — A checked candidate document. Review a rewrite before saving it.
+type preview struct {
 	Source string `json:"source"`
 	// True if the requested graph needed a full format and reparse.
 	IsRewrite bool `json:"is_rewrite"`
@@ -288,9 +341,9 @@ type Reachability struct {
 }
 
 // Relation — The arrow kinds accepted by Multigraph.
-type Relation = string
+type Relation = EdgeKind
 
-const RelationLink = "link"
+const RelationLink Relation = "link"
 
 // Rename — An explicit node ID change from one checked revision to the next.
 type Rename struct {
@@ -298,19 +351,11 @@ type Rename struct {
 	To   string `json:"to"`
 }
 
-// Report — Changes, policy decisions and a readable summary from the same comparison.
-type Report struct {
-	Changes  []Change `json:"changes"`
-	Policies []Policy `json:"policies"`
-	Summary  string   `json:"summary"`
-	IsEmpty  bool     `json:"is_empty"`
-}
-
 // Requirement — The latest result required on every arrival at a node.
-type Requirement = string
+type Requirement string
 
-// RequirementParts — The producer ID and outcome name in a checked requirement.
-type RequirementParts struct {
+// requirementParts — The producer ID and outcome name in a checked requirement.
+type requirementParts struct {
 	Node    string `json:"node"`
 	Outcome string `json:"outcome"`
 }
@@ -333,6 +378,7 @@ type Rules struct {
 
 // Schema — The field names, allowed variants and rules of one graph type.
 type Schema struct {
+	origin schemaOrigin
 	// Name before the opening brace, such as `Metro` in `Metro { ... }`.
 	Name SchemaName `json:"name"`
 	// Serialized field that stores the starting node ID, if declared.
@@ -346,7 +392,7 @@ type Schema struct {
 	// Field containing the node kind, or no value for a flattened enum.
 	Action *string `json:"action"`
 	// Node variants available after the colon in a declaration.
-	Kinds []Variant `json:"kinds"`
+	Kinds []Kind `json:"kinds"`
 	// Edge field that stores the source ID.
 	From string `json:"from"`
 	// Edge field that stores the target ID.
@@ -364,7 +410,7 @@ type Schema struct {
 	// Graph fields to print after the connections.
 	Footer []string `json:"footer"`
 	// Type-directed syntax for data in ordinary graph fields.
-	Fields map[string]Declaration `json:"fields"`
+	Fields FieldSet `json:"fields"`
 	// The host accepts an untagged string condition in the edge record.
 	AllowsCustom bool `json:"allows_custom,omitempty"`
 	// Effective kind name for a plain arrow, if a default is declared.
@@ -373,9 +419,18 @@ type Schema struct {
 	Requires string `json:"requires,omitempty"`
 }
 
+// StatusKind identifies the status of a Status.
+type StatusKind string
+
+const StatusKindProven StatusKind = "proven"
+const StatusKindCounterexample StatusKind = "counterexample"
+const StatusKindUnreachable StatusKind = "unreachable"
+const StatusKindUnsupported StatusKind = "unsupported"
+const StatusKindInvalid StatusKind = "invalid"
+
 // Status — Evidence for a lost guarantee uses the positions of that revision. Only a proven status satisfies a mandatory policy.
 type Status struct {
-	Status string `json:"status"`
+	Status StatusKind `json:"status"`
 	// Node IDs in traversal order, including repeated visits.
 	Nodes []string `json:"nodes,omitempty"`
 	// Edge positions in this revision, in traversal order.
@@ -388,8 +443,11 @@ type Status struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Token — Source keys and compact declaration fields for a token at a specific byte offset.
-type Token struct {
+// StructuralNode uses the shared Node representation. Options selects the schema.
+type StructuralNode = Node
+
+// token — Source keys and compact declaration fields for a token at a specific byte offset.
+type token struct {
 	// Key for a value that starts here.
 	Key *Span `json:"key"`
 	// Group name when the position points at the opening brace of a group.
@@ -404,39 +462,29 @@ type Trace struct {
 	Outcomes []*string `json:"outcomes"`
 }
 
-// Variant — A variant in the language and its Serde field on the wire.
-type Variant struct {
-	// Name that follows the colon in a node declaration.
-	Name string `json:"name"`
-	// Serde tag used to encode the variant.
-	Field string `json:"field"`
-	// Whether this variant takes no payload.
-	Unit bool `json:"unit"`
-	// Shape of the data after the name.
-	Payload Payload `json:"payload"`
-	// Alternative tags accepted by Serde when reading this variant.
-	Aliases []string `json:"aliases,omitempty"`
-	// Help text taken from the Rust variant’s documentation.
-	Description string `json:"description,omitempty"`
-	// Compatibility flag. A derived node kind always sets this to `false`.
-	RouteOnly bool `json:"route_only,omitempty"`
-}
+// VerdictStatus identifies the status of a Verdict.
+type VerdictStatus string
+
+const VerdictStatusProven VerdictStatus = "proven"
+const VerdictStatusCounterexample VerdictStatus = "counterexample"
+const VerdictStatusUnreachable VerdictStatus = "unreachable"
+const VerdictStatusUnsupported VerdictStatus = "unsupported"
 
 // Verdict — A policy decision with evidence, a failing trace or the reason no proof was possible.
 type Verdict struct {
-	Status   string    `json:"status"`
-	Evidence *Evidence `json:"evidence,omitempty"`
-	Trace    *Trace    `json:"trace,omitempty"`
-	Path     string    `json:"path,omitempty"`
-	Reason   string    `json:"reason,omitempty"`
+	Status   VerdictStatus `json:"status"`
+	Evidence *Evidence     `json:"evidence,omitempty"`
+	Trace    *Trace        `json:"trace,omitempty"`
+	Path     string        `json:"path,omitempty"`
+	Reason   string        `json:"reason,omitempty"`
 }
 
 // SchemaName — A schema registered in this package.
-type SchemaName = string
+type SchemaName string
 
-const SchemaNameGraph = "Graph"
-const SchemaNameDag = "Dag"
-const SchemaNameMultigraph = "Multigraph"
+const SchemaNameGraph SchemaName = "Graph"
+const SchemaNameDag SchemaName = "Dag"
+const SchemaNameMultigraph SchemaName = "Multigraph"
 
 // Span — A pair of UTF-8 byte offsets with an exclusive end.
 type Span [2]int
@@ -446,212 +494,266 @@ func (e *Engine) Schemas(ctx context.Context) ([]SchemaName, error) {
 	return call[[]SchemaName](ctx, e, request{Op: "schemas"})
 }
 
-// Schema returns the registered vocabulary, field names and rules without reading a graph.
-func (e *Engine) Schema(ctx context.Context, name string) (Schema, error) {
+func (e *Engine) schema(ctx context.Context, name SchemaName) (Schema, error) {
 	return call[Schema](ctx, e, request{Op: "schema", Options: Options{Schema: name}})
 }
 
-// JSONSchema returns the JSON Schema for the serialized graph, including its x-graaf rules.
-func (e *Engine) JSONSchema(ctx context.Context, name string) (map[string]json.RawMessage, error) {
-	return call[map[string]json.RawMessage](ctx, e, request{Op: "json_schema", Options: Options{Schema: name}})
+// SchemaFor returns the JSON Schema for the serialized graph, including its x-graaf rules.
+func (s Schemars) SchemaFor(ctx context.Context, name SchemaName) (map[string]json.RawMessage, error) {
+	return call[map[string]json.RawMessage](ctx, s.engine, request{Op: "json_schema", Options: Options{Schema: name}})
 }
 
 // IsIdentifier checks whether a name can be written as one Graaf identifier.
-func (e *Engine) IsIdentifier(ctx context.Context, name string, options Options) (bool, error) {
-	return call[bool](ctx, e, request{Op: "is_identifier", Options: options, Args: map[string]any{"name": name}})
+func (s Vocabulary) IsIdentifier(ctx context.Context, name string, options Options) (bool, error) {
+	return call[bool](ctx, s.engine, request{Op: "is_identifier", Options: options, Args: map[string]any{"name": name}})
 }
 
-// ResolveField resolves a field name or alias to its compact declaration, if it has one.
-func (e *Engine) ResolveField(ctx context.Context, field string, options Options) (*DeclaredField, error) {
-	return call[*DeclaredField](ctx, e, request{Op: "resolve_field", Options: options, Args: map[string]any{"field": field}})
+func (e *Engine) resolveField(ctx context.Context, field string, options Options) (*DeclaredMap, error) {
+	return call[*DeclaredMap](ctx, e, request{Op: "resolve_field", Options: options, Args: map[string]any{"field": field}})
 }
 
-// IsReserved checks whether metadata would overwrite a required part of a field declaration.
-func (e *Engine) IsReserved(ctx context.Context, field string, key string, options Options) (bool, error) {
+func (e *Engine) isReserved(ctx context.Context, field string, key string, options Options) (bool, error) {
 	return call[bool](ctx, e, request{Op: "is_reserved", Options: options, Args: map[string]any{"field": field, "key": key}})
 }
 
-// SupportsDot checks whether a named arrow can use the source.kind spelling.
-func (e *Engine) SupportsDot(ctx context.Context, kind string, options Options) (bool, error) {
+func (e *Engine) acceptsSource(ctx context.Context, kind string, sourceKind string, options Options) (bool, error) {
+	return call[bool](ctx, e, request{Op: "accepts_source", Options: options, Args: map[string]any{"kind": kind, "source_kind": sourceKind}})
+}
+
+func (e *Engine) acceptsTarget(ctx context.Context, kind string, targetKind string, options Options) (bool, error) {
+	return call[bool](ctx, e, request{Op: "accepts_target", Options: options, Args: map[string]any{"kind": kind, "target_kind": targetKind}})
+}
+
+func (e *Engine) supportsDot(ctx context.Context, kind string, options Options) (bool, error) {
 	return call[bool](ctx, e, request{Op: "supports_dot", Options: options, Args: map[string]any{"kind": kind}})
 }
 
-// CheckEndpoints checks a named arrow's endpoint constraints. Check the full graph for host-specific rules.
-func (e *Engine) CheckEndpoints(ctx context.Context, kind string, sourceKind string, targetKind string, options Options) (EdgeVariant, error) {
+func (e *Engine) checkEndpoints(ctx context.Context, kind string, sourceKind string, targetKind string, options Options) (EdgeVariant, error) {
 	return call[EdgeVariant](ctx, e, request{Op: "check_endpoints", Options: options, Args: map[string]any{"kind": kind, "source_kind": sourceKind, "target_kind": targetKind}})
 }
 
-// SuggestEdges lists arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open.
-func (e *Engine) SuggestEdges(ctx context.Context, sourceKind *string, targetKind *string, options Options) ([]EdgeVariant, error) {
+func (e *Engine) suggestEdges(ctx context.Context, sourceKind *string, targetKind *string, options Options) ([]EdgeVariant, error) {
 	return call[[]EdgeVariant](ctx, e, request{Op: "suggest_edges", Options: options, Args: map[string]any{"source_kind": sourceKind, "target_kind": targetKind}})
 }
 
 // Expected suggests what can follow the text up to the cursor. An absent result means no suggestion.
-func (e *Engine) Expected(ctx context.Context, source string, options Options) (*Hint, error) {
-	return call[*Hint](ctx, e, request{Op: "expected", Source: &source, Options: options})
+func (e *Engine) Expected(ctx context.Context, source string, options Options) (*Expected, error) {
+	return call[*Expected](ctx, e, request{Op: "expected", Source: &source, Options: options})
 }
 
-// Parse reads a graph with reference and policy checks. The selected schema must match the header.
-func (e *Engine) Parse(ctx context.Context, source string, options Options) (Graph, error) {
+func (e *Engine) parse(ctx context.Context, source string, options Options) (Graph, error) {
 	return call[Graph](ctx, e, request{Op: "parse", Source: &source, Options: options})
 }
 
-// ParseWithSpans reads a graph with a source map. All ranges count UTF-8 bytes and exclude the end.
-func (e *Engine) ParseWithSpans(ctx context.Context, source string, options Options) (LocatedGraph, error) {
-	return call[LocatedGraph](ctx, e, request{Op: "parse_with_spans", Source: &source, Options: options})
+func (e *Engine) parseWithSpans(ctx context.Context, source string, options Options) (locatedGraph, error) {
+	return call[locatedGraph](ctx, e, request{Op: "parse_with_spans", Source: &source, Options: options})
 }
 
-// SyntaxAt looks up a key, group or type declaration at its starting UTF-8 byte offset.
-func (e *Engine) SyntaxAt(ctx context.Context, source string, index int, options Options) (Token, error) {
-	return call[Token](ctx, e, request{Op: "syntax_at", Source: &source, Options: options, Args: map[string]any{"index": index}})
+func (e *Engine) syntaxAt(ctx context.Context, source string, index int, options Options) (token, error) {
+	return call[token](ctx, e, request{Op: "syntax_at", Source: &source, Options: options, Args: map[string]any{"index": index}})
 }
 
-// Check returns the graph after rechecking the caller's changes.
-func (e *Engine) Check(ctx context.Context, graph Graph, options Options) (Graph, error) {
+func (e *Engine) check(ctx context.Context, graph Graph, options Options) (Graph, error) {
 	return call[Graph](ctx, e, request{Op: "check", Graph: &graph, Options: options})
 }
 
-// EdgeSpans finds UTF-8 byte ranges for the arrows of a path in this source revision.
-func (e *Engine) EdgeSpans(ctx context.Context, source string, edges []int, options Options) ([]Span, error) {
+func (e *Engine) edgeSpans(ctx context.Context, source string, edges []int, options Options) ([]Span, error) {
 	return call[[]Span](ctx, e, request{Op: "edge_spans", Source: &source, Options: options, Args: map[string]any{"edges": list(edges)}})
 }
 
 // NodeAt returns the node ID at a zero-based position or no ID for a missing position.
-func (e *Engine) NodeAt(ctx context.Context, graph Graph, index int, options Options) (*string, error) {
-	return call[*string](ctx, e, request{Op: "node_at", Graph: &graph, Options: options, Args: map[string]any{"index": index}})
+func (c *Checked) NodeAt(ctx context.Context, index int) (*string, error) {
+	return call[*string](ctx, c.engine, request{Op: "node_at", Options: c.options, Graph: &c.graph, Args: map[string]any{"index": index}})
 }
 
-// Format writes formatted Graaf text after checking the graph. Use an edit to keep comments.
-func (e *Engine) Format(ctx context.Context, graph Graph, options Options) (string, error) {
+// LinksFrom looks up the original target and arrow positions from a node position.
+func (c *Checked) LinksFrom(ctx context.Context, position int) ([]IndexedLink, error) {
+	return call[[]IndexedLink](ctx, c.engine, request{Op: "links_from", Options: c.options, Graph: &c.graph, Args: map[string]any{"position": position}})
+}
+
+// ToString writes formatted Graaf text after checking the graph. Use an edit to keep comments.
+func (e *Engine) ToString(ctx context.Context, graph Graph, options Options) (string, error) {
 	return call[string](ctx, e, request{Op: "format", Graph: &graph, Options: options})
 }
 
 // NodeText formats one node declaration without surrounding indentation.
-func (e *Engine) NodeText(ctx context.Context, node Node, options Options) (string, error) {
-	return call[string](ctx, e, request{Op: "node_text", Options: options, Args: map[string]any{"node": node}})
+func (s Formatter) NodeText(ctx context.Context, node Node, options Options) (string, error) {
+	return call[string](ctx, s.engine, request{Op: "node_text", Options: options, Args: map[string]any{"node": node}})
 }
 
 // EdgeText formats a single arrow with its endpoints and metadata.
-func (e *Engine) EdgeText(ctx context.Context, edge Edge, options Options) (string, error) {
-	return call[string](ctx, e, request{Op: "edge_text", Options: options, Args: map[string]any{"edge": edge}})
+func (s Formatter) EdgeText(ctx context.Context, edge Edge, options Options) (string, error) {
+	return call[string](ctx, s.engine, request{Op: "edge_text", Options: options, Args: map[string]any{"edge": edge}})
 }
 
 // DataText writes a literal value using Graaf string escaping and record syntax.
-func (e *Engine) DataText(ctx context.Context, value json.RawMessage, options Options) (string, error) {
-	return call[string](ctx, e, request{Op: "data_text", Options: options, Args: map[string]any{"value": value}})
+func (s Formatter) DataText(ctx context.Context, value json.RawMessage, options Options) (string, error) {
+	return call[string](ctx, s.engine, request{Op: "data_text", Options: options, Args: map[string]any{"value": value}})
 }
 
-// Edit applies changes together against the original text. A failure returns no partial document.
-func (e *Engine) Edit(ctx context.Context, source string, edits []Edit, options Options) (string, error) {
-	return call[string](ctx, e, request{Op: "edit", Source: &source, Options: options, Args: map[string]any{"edits": list(edits)}})
+func (e *Engine) preview(ctx context.Context, source string, graph Graph, options Options) (preview, error) {
+	return call[preview](ctx, e, request{Op: "preview", Source: &source, Graph: &graph, Options: options})
 }
 
-// Preview previews a replacement graph. Review the text before saving if is_rewrite is true.
-func (e *Engine) Preview(ctx context.Context, source string, graph Graph, options Options) (Preview, error) {
-	return call[Preview](ctx, e, request{Op: "preview", Source: &source, Graph: &graph, Options: options})
+// Path encodes literal keys and list indices as a single source map path.
+func (s Segments) Path(ctx context.Context, parts []Segment, options Options) (string, error) {
+	return call[string](ctx, s.engine, request{Op: "field_path", Options: options, Args: map[string]any{"parts": list(parts)}})
 }
 
-// FieldPath encodes literal keys and list indices as a single source map path.
-func (e *Engine) FieldPath(ctx context.Context, parts []Part, options Options) (string, error) {
-	return call[string](ctx, e, request{Op: "field_path", Options: options, Args: map[string]any{"parts": list(parts)}})
+func (e *Engine) push(ctx context.Context, segment Segment, path string, options Options) (string, error) {
+	return call[string](ctx, e, request{Op: "push", Options: options, Args: map[string]any{"segment": segment, "path": path}})
 }
 
-// Requirement makes a checked node.outcome reference from two Graaf identifiers.
-func (e *Engine) Requirement(ctx context.Context, node string, outcome string, options Options) (Requirement, error) {
+func (e *Engine) ends(ctx context.Context, segment Segment, path string, options Options) (bool, error) {
+	return call[bool](ctx, e, request{Op: "ends", Options: options, Args: map[string]any{"segment": segment, "path": path}})
+}
+
+// RequirementsFromStr reads one checked requirement for use as a scalar or in a conjunction.
+func (e *Engine) RequirementsFromStr(ctx context.Context, value string, options Options) (Requirements, error) {
+	return call[Requirements](ctx, e, request{Op: "requirements", Options: options, Args: map[string]any{"value": value}})
+}
+
+// NewRequirement makes a checked node.outcome reference from two Graaf identifiers.
+func (e *Engine) NewRequirement(ctx context.Context, node string, outcome string, options Options) (Requirement, error) {
 	return call[Requirement](ctx, e, request{Op: "requirement", Options: options, Args: map[string]any{"node": node, "outcome": outcome}})
 }
 
-// RequirementParts splits a checked requirement into its node ID and outcome name.
-func (e *Engine) RequirementParts(ctx context.Context, reference Requirement, options Options) (RequirementParts, error) {
-	return call[RequirementParts](ctx, e, request{Op: "requirement_parts", Options: options, Args: map[string]any{"reference": reference}})
+func (e *Engine) requirementParts(ctx context.Context, reference Requirement, options Options) (requirementParts, error) {
+	return call[requirementParts](ctx, e, request{Op: "requirement_parts", Options: options, Args: map[string]any{"reference": reference}})
 }
 
 // Outcomes lists possible results for each arrow. An unknown result is null and a structural link has no results.
-func (e *Engine) Outcomes(ctx context.Context, graph Graph, options Options) ([][]string, error) {
-	return call[[][]string](ctx, e, request{Op: "outcomes", Graph: &graph, Options: options})
+func (c *Checked) Outcomes(ctx context.Context) ([][]string, error) {
+	return call[[][]string](ctx, c.engine, request{Op: "outcomes", Options: c.options, Graph: &c.graph})
 }
 
 // IndexBytes counts the bytes used by the Rust adjacency index for this graph.
-func (e *Engine) IndexBytes(ctx context.Context, graph Graph, options Options) (int, error) {
-	return call[int](ctx, e, request{Op: "index_bytes", Graph: &graph, Options: options})
+func (c *Checked) IndexBytes(ctx context.Context) (int, error) {
+	return call[int](ctx, c.engine, request{Op: "index_bytes", Options: c.options, Graph: &c.graph})
 }
 
 // ReachabilityFrom finds a tree that reaches every node from the root ID. A disconnected node is an error.
-func (e *Engine) ReachabilityFrom(ctx context.Context, graph Graph, root string, options Options) (Reachability, error) {
-	return call[Reachability](ctx, e, request{Op: "reachability_from", Graph: &graph, Options: options, Args: map[string]any{"root": root}})
+func (c *Checked) ReachabilityFrom(ctx context.Context, root string) (Reachability, error) {
+	return call[Reachability](ctx, c.engine, request{Op: "reachability_from", Options: c.options, Graph: &c.graph, Args: map[string]any{"root": root}})
 }
 
-// VerifyReachability checks a reachability certificate against the current graph and root ID.
-func (e *Engine) VerifyReachability(ctx context.Context, graph Graph, root string, tree Reachability, options Options) (bool, error) {
+func (e *Engine) verifyReachability(ctx context.Context, graph Graph, root string, tree Reachability, options Options) (bool, error) {
 	return call[bool](ctx, e, request{Op: "verify_reachability", Graph: &graph, Options: options, Args: map[string]any{"root": root, "tree": tree}})
 }
 
-// Compare compares checked revisions. Supply ID renames explicitly and ask the same policy questions of both graphs.
-func (e *Engine) Compare(ctx context.Context, graph Graph, after Graph, renames []Rename, claims []Claim, options Options) (Report, error) {
-	return call[Report](ctx, e, request{Op: "compare", Graph: &graph, Options: options, Args: map[string]any{"after": normalize(after), "renames": renames, "claims": claims}})
+func (e *Engine) compare(ctx context.Context, graph Graph, after Graph, renames []Rename, claims []Claim, options Options) (Comparison, error) {
+	return call[Comparison](ctx, e, request{Op: "compare", Graph: &graph, Options: options, Args: map[string]any{"after": after, "renames": renames, "claims": claims}})
 }
 
-// CompareBy pairs nodes by a unique string at a JSON pointer such as /meta/key in each node.
-func (e *Engine) CompareBy(ctx context.Context, graph Graph, after Graph, identity string, options Options) (Report, error) {
-	return call[Report](ctx, e, request{Op: "compare_by", Graph: &graph, Options: options, Args: map[string]any{"after": normalize(after), "identity": identity}})
+func (e *Engine) compareBy(ctx context.Context, graph Graph, after Graph, identity string, options Options) (Comparison, error) {
+	return call[Comparison](ctx, e, request{Op: "compare_by", Graph: &graph, Options: options, Args: map[string]any{"after": after, "identity": identity}})
 }
 
-// NodeIndex looks up the zero-based declaration position of a node ID.
-func (e *Engine) NodeIndex(ctx context.Context, graph Graph, node string, options Options) (int, error) {
-	return call[int](ctx, e, request{Op: "node_index", Graph: &graph, Options: options, Args: map[string]any{"node": node, "selection": options.Selection}})
+// Node looks up the zero-based declaration position of a node ID.
+func (v Analysis) Node(ctx context.Context, id string) (int, error) {
+	return query[int](ctx, v, "node", map[string]any{"id": id})
 }
 
 // Successors lists outgoing arrows in source order. Parallel arrows keep separate indices.
-func (e *Engine) Successors(ctx context.Context, graph Graph, node string, options Options) ([]Neighbor, error) {
-	return call[[]Neighbor](ctx, e, request{Op: "successors", Graph: &graph, Options: options, Args: map[string]any{"node": node, "selection": options.Selection}})
+func (v Analysis) Successors(ctx context.Context, sourceID string) ([]Link, error) {
+	return query[[]Link](ctx, v, "successors", map[string]any{"source_id": sourceID})
 }
 
 // Predecessors lists incoming arrows in source order, including their original indices.
-func (e *Engine) Predecessors(ctx context.Context, graph Graph, node string, options Options) ([]Neighbor, error) {
-	return call[[]Neighbor](ctx, e, request{Op: "predecessors", Graph: &graph, Options: options, Args: map[string]any{"node": node, "selection": options.Selection}})
+func (v Analysis) Predecessors(ctx context.Context, target string) ([]Link, error) {
+	return query[[]Link](ctx, v, "predecessors", map[string]any{"target": target})
 }
 
 // ReachableFrom lists all nodes reachable from the starting ID, including the start.
-func (e *Engine) ReachableFrom(ctx context.Context, graph Graph, start string, options Options) ([]string, error) {
-	return call[[]string](ctx, e, request{Op: "reachable_from", Graph: &graph, Options: options, Args: map[string]any{"start": start, "selection": options.Selection}})
+func (v Analysis) ReachableFrom(ctx context.Context, start string) ([]string, error) {
+	return query[[]string](ctx, v, "reachable_from", map[string]any{"start": start})
 }
 
 // ShortestPath finds a shortest path between two node IDs. The result is absent if no path exists.
-func (e *Engine) ShortestPath(ctx context.Context, graph Graph, start string, target string, options Options) (*Path, error) {
-	return call[*Path](ctx, e, request{Op: "shortest_path", Graph: &graph, Options: options, Args: map[string]any{"start": start, "target": target, "selection": options.Selection}})
+func (v Analysis) ShortestPath(ctx context.Context, start string, target string) (*Path, error) {
+	return query[*Path](ctx, v, "shortest_path", map[string]any{"start": start, "target": target})
 }
 
 // Dominates checks whether the target is reachable and every path from the start visits the checkpoint.
-func (e *Engine) Dominates(ctx context.Context, graph Graph, start string, checkpoint string, target string, options Options) (bool, error) {
-	return call[bool](ctx, e, request{Op: "dominates", Graph: &graph, Options: options, Args: map[string]any{"start": start, "checkpoint": checkpoint, "target": target, "selection": options.Selection}})
+func (v Analysis) Dominates(ctx context.Context, start string, checkpoint string, target string) (bool, error) {
+	return query[bool](ctx, v, "dominates", map[string]any{"start": start, "checkpoint": checkpoint, "target": target})
 }
 
 // SimplePaths lists simple paths up to the requested length and count. Each path visits a node at most once.
-func (e *Engine) SimplePaths(ctx context.Context, graph Graph, start string, target string, maxEdges int, limit int, options Options) ([]Path, error) {
-	return call[[]Path](ctx, e, request{Op: "simple_paths", Graph: &graph, Options: options, Args: map[string]any{"start": start, "target": target, "max_edges": maxEdges, "limit": limit, "selection": options.Selection}})
+func (v Analysis) SimplePaths(ctx context.Context, start string, target string, maxEdges int, limit int) ([]Path, error) {
+	return query[[]Path](ctx, v, "simple_paths", map[string]any{"start": start, "target": target, "max_edges": maxEdges, "limit": limit})
 }
 
 // BackEdges lists depth-first back edges by index. Visit the root first, then the remaining components.
-func (e *Engine) BackEdges(ctx context.Context, graph Graph, root string, options Options) ([]int, error) {
-	return call[[]int](ctx, e, request{Op: "back_edges", Graph: &graph, Options: options, Args: map[string]any{"root": root, "selection": options.Selection}})
+func (v Analysis) BackEdges(ctx context.Context, root string) ([]int, error) {
+	return query[[]int](ctx, v, "back_edges", map[string]any{"root": root})
 }
 
 // Cycle returns one directed cycle, or no path when the graph is acyclic.
-func (e *Engine) Cycle(ctx context.Context, graph Graph, options Options) (*Path, error) {
-	return call[*Path](ctx, e, request{Op: "cycle", Graph: &graph, Options: options, Args: map[string]any{"selection": options.Selection}})
+func (v Analysis) Cycle(ctx context.Context) (*Path, error) {
+	return query[*Path](ctx, v, "cycle", map[string]any{})
 }
 
 // TopologicalOrder returns every node in topological order or a cycle and the field where it closes.
-func (e *Engine) TopologicalOrder(ctx context.Context, graph Graph, options Options) (Order, error) {
-	return call[Order](ctx, e, request{Op: "topological_order", Graph: &graph, Options: options, Args: map[string]any{"selection": options.Selection}})
+func (v Analysis) TopologicalOrder(ctx context.Context) (Order, error) {
+	return query[Order](ctx, v, "topological_order", map[string]any{})
 }
 
 // StronglyConnectedComponents groups nodes that can reach one another. Isolated nodes form their own groups.
-func (e *Engine) StronglyConnectedComponents(ctx context.Context, graph Graph, options Options) ([][]string, error) {
-	return call[[][]string](ctx, e, request{Op: "strongly_connected_components", Graph: &graph, Options: options, Args: map[string]any{"selection": options.Selection}})
+func (v Analysis) StronglyConnectedComponents(ctx context.Context) ([][]string, error) {
+	return query[[][]string](ctx, v, "strongly_connected_components", map[string]any{})
 }
 
 // Prove returns a policy decision with evidence or a counterexample. Arrival claims require the full graph.
-func (e *Engine) Prove(ctx context.Context, graph Graph, claim Claim, options Options) (Verdict, error) {
-	return call[Verdict](ctx, e, request{Op: "prove", Graph: &graph, Options: options, Args: map[string]any{"claim": claim, "selection": options.Selection}})
+func (v Analysis) Prove(ctx context.Context, claim Claim) (Verdict, error) {
+	return query[Verdict](ctx, v, "prove", map[string]any{"claim": claim})
+}
+
+// Rename updates the node ID and references to it.
+func (e *Edit) Rename(old string, replacement string) error {
+	return e.push(map[string]any{"op": "rename", "from": old, "to": replacement})
+}
+
+// Set replaces the value at a sequence of literal keys and list indices.
+func (e *Edit) Set(path []Segment, value json.RawMessage) error {
+	return e.push(map[string]any{"op": "set", "path": list(path), "value": value})
+}
+
+// Insert adds a node record.
+func (e *Edit) Insert(node Node) error {
+	return e.push(map[string]any{"op": "insert", "node": node})
+}
+
+// Remove deletes a node by ID.
+func (e *Edit) Remove(id string) error {
+	return e.push(map[string]any{"op": "remove", "id": id})
+}
+
+// Connect adds an arrow.
+func (e *Edit) Connect(edge Edge) error {
+	return e.push(map[string]any{"op": "connect", "edge": edge})
+}
+
+// Disconnect removes one occurrence, even between parallel edges.
+func (e *Edit) Disconnect(occurrence Occurrence) error {
+	if err := e.check(occurrence); err != nil {
+		return err
+	}
+	return e.push(map[string]any{"op": "disconnect", "index": occurrence.index})
+}
+
+// ReplaceEdge changes one arrow.
+func (e *Edit) ReplaceEdge(occurrence Occurrence, edge Edge) error {
+	if err := e.check(occurrence); err != nil {
+		return err
+	}
+	return e.push(map[string]any{"op": "replace_edge", "index": occurrence.index, "edge": edge})
+}
+
+// InsertBetween splits one arrow into two through a new node.
+func (e *Edit) InsertBetween(occurrence Occurrence, node Node, left Edge, right Edge) error {
+	if err := e.check(occurrence); err != nil {
+		return err
+	}
+	return e.push(map[string]any{"op": "insert_between", "index": occurrence.index, "node": node, "left": left, "right": right})
 }

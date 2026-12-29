@@ -15,6 +15,7 @@ pyo3 = { version = "0.30.1", features = ["abi3-py310"], optional = true }
 schemars = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+syn = { version = "2", default-features = false, features = ["full", "parsing"], optional = true }
 thiserror = { version = "2", optional = true }
 wasm-bindgen = { version = "0.2.131", optional = true }
 
@@ -32,7 +33,7 @@ typescript = ["catalog", "dep:wasm-bindgen"]
 go = ["wasi"]
 ruby = ["wasi"]
 wasi = ["catalog", "dep:thiserror"]
-generate = ["catalog", "graaf-bindings/generate"]
+generate = ["catalog", "graaf-bindings/generate", "dep:syn", "dep:thiserror"]
 
 [[bin]]
 name = "graaf-wasi"

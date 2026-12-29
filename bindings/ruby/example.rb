@@ -10,14 +10,15 @@ source = <<~GRAAF
       start -> ship
   }
 GRAAF
-graph = Graaf.parse(source, schema: "Dag")
+doc = Graaf::Document.parse("release.graaf", source, schema: "Dag")
 claim = {"kind" => "checkpoint", "from" => "start", "through" => "review", "to" => "ship"}
-verdict = Graaf.prove(graph, claim, schema: "Dag")
+verdict = doc.checked.analysis.prove(claim)
 if verdict["status"] == "counterexample"
-  puts verdict.dig("trace", "path", "nodes").join(" -> ")
+  start, stop = verdict.dig("trace", "path").edge_spans(doc).first
+  puts doc.source.byteslice(start...stop)
 end
 
-edits = [{"op" => "disconnect", "index" => 2}]
-fixed = Graaf.edit(source, edits, schema: "Dag")
-checked = Graaf.parse(fixed, schema: "Dag")
-puts Graaf.prove(checked, claim, schema: "Dag")["status"]
+edit = doc.edit
+edit.disconnect(doc.edge(2))
+fixed = edit.apply
+puts fixed.checked.analysis.prove(claim)["status"]

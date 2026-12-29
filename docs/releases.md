@@ -26,6 +26,8 @@ Run the [development checks](../AGENTS.md) and [binding tests](bindings.md). In 
 ```sh
 cargo package --workspace --locked --exclude graaf-benchmarks --exclude graaf-packages
 python3 scripts/check-archives.py target/package/*.crate
+python3 -m pip install --group generate
+npm ci --ignore-scripts --prefix bindings/typescript
 python3 scripts/bindings/generate.py --check
 cargo publish --workspace --locked --dry-run
 actionlint

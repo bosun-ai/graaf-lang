@@ -1,5 +1,5 @@
 use crate::diagnostic::Diagnostic;
-use graaf::{Declaration, Document, EditError, GraphSchema, Segment};
+use graaf::{Declaration, Document, EditError, GraphSchema, Segment as RustSegment};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -95,18 +95,22 @@ impl<G: GraphSchema> From<graaf::Preview<G>> for Preview {
 #[derive(Deserialize)]
 #[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
 #[serde(untagged)]
-pub(crate) enum Part {
+pub(crate) enum Segment {
     Key(String),
     Index(usize),
 }
 
-pub(crate) fn segments(path: &[Part]) -> Vec<Segment<'_>> {
-    path.iter()
-        .map(|part| match part {
-            Part::Key(key) => Segment::Key(key),
-            Part::Index(index) => Segment::Index(*index),
-        })
-        .collect()
+impl Segment {
+    pub fn borrowed(&self) -> RustSegment<'_> {
+        match self {
+            Self::Key(key) => RustSegment::Key(key),
+            Self::Index(index) => RustSegment::Index(*index),
+        }
+    }
+}
+
+pub(crate) fn segments(path: &[Segment]) -> Vec<RustSegment<'_>> {
+    path.iter().map(Segment::borrowed).collect()
 }
 
 /// A change to the original document. Edge indices refer to arrows in source order.
@@ -118,7 +122,7 @@ pub(crate) enum Edit<N, E> {
     /// Update the node ID and references to it.
     Rename { from: String, to: String },
     /// Replace the value at a sequence of literal keys and list indices.
-    Set { path: Vec<Part>, value: Value },
+    Set { path: Vec<Segment>, value: Value },
     /// Add a node record.
     Insert { node: N },
     /// Delete a node by ID.
@@ -178,7 +182,10 @@ pub(crate) fn edge_spans<G: GraphSchema>(
     edges
         .iter()
         .map(|&index| {
-            let key = Segment::path(&[Segment::Field(G::SCHEMA.edges), Segment::Index(index)]);
+            let key = RustSegment::path(&[
+                RustSegment::Field(G::SCHEMA.edges),
+                RustSegment::Index(index),
+            ]);
             let span = doc
                 .locations()
                 .get(&key)

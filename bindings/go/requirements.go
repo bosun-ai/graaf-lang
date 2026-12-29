@@ -5,44 +5,36 @@ import (
 	"fmt"
 )
 
-// A node carries either the original scalar or a nonempty conjunction.
-// Keeping the two Go fields separate preserves the existing string API.
-type nodeFields Node
+// Requirements lists every result needed on arrival. A single result uses
+// the scalar spelling when serialized, just as it does in Rust.
+type Requirements []Requirement
 
-func (n Node) MarshalJSON() ([]byte, error) {
-	if n.RequiresAll == nil {
-		return json.Marshal(nodeFields(n))
+// MarshalJSON serializes one requirement or a nonempty conjunction.
+func (r Requirements) MarshalJSON() ([]byte, error) {
+	switch len(r) {
+	case 0:
+		return nil, fmt.Errorf("requires: expected at least one fact")
+	case 1:
+		return json.Marshal(r[0])
+	default:
+		return json.Marshal([]Requirement(r))
 	}
-	if n.Requires != "" || len(n.RequiresAll) == 0 {
-		return nil, fmt.Errorf("requires: supply either a scalar or a nonempty list")
-	}
-	return json.Marshal(struct {
-		nodeFields
-		All []string `json:"requires"`
-	}{nodeFields(n), n.RequiresAll})
 }
 
-func (n *Node) UnmarshalJSON(data []byte) error {
-	var wire struct {
-		nodeFields
-		Facts json.RawMessage `json:"requires"`
-	}
-	if err := json.Unmarshal(data, &wire); err != nil {
-		return err
-	}
-	value := Node(wire.nodeFields)
-	if len(wire.Facts) > 0 {
-		if wire.Facts[0] == '[' {
-			if err := json.Unmarshal(wire.Facts, &value.RequiresAll); err != nil {
-				return fmt.Errorf("requires: %w", err)
-			}
-			if len(value.RequiresAll) == 0 {
-				return fmt.Errorf("requires: expected at least one fact")
-			}
-		} else if err := json.Unmarshal(wire.Facts, &value.Requires); err != nil {
+// UnmarshalJSON accepts either form without changing the order of the facts.
+func (r *Requirements) UnmarshalJSON(data []byte) error {
+	var values []Requirement
+	if len(data) > 0 && data[0] == '"' {
+		values = make([]Requirement, 1)
+		if err := json.Unmarshal(data, &values[0]); err != nil {
 			return fmt.Errorf("requires: %w", err)
 		}
+	} else if err := json.Unmarshal(data, &values); err != nil {
+		return fmt.Errorf("requires: %w", err)
 	}
-	*n = value
+	if len(values) == 0 {
+		return fmt.Errorf("requires: expected at least one fact")
+	}
+	*r = values
 	return nil
 }

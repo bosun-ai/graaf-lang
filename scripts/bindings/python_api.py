@@ -1,6 +1,11 @@
 """Python 3.10+ runtime annotations and the package's public functions."""
 
-from contract import GENERATED, Types, alternatives, choices, fields, summary, variant_name
+import json
+import subprocess
+import sys
+
+from contract import GENERATED, Types, alternatives, fields, summary, variant_name
+from records import schema
 
 
 class Python(Types):
@@ -18,45 +23,24 @@ class Python(Types):
     def mapping(self, item):
         return f"dict[str, {item}]"
 
-    def record_type(self, name, record):
-        required, optional = [], []
-        for key, node, opt in fields(record):
-            target = optional if opt else required
-            target.append((key, self.render(node)))
-        # Functional TypedDict syntax supports the Graaf key "from".
-        base = f"_{name}" if optional else name
-        yield f'{base} = TypedDict("{base}", {{'
-        for key, ty in required:
-            yield f'    "{key}": {ty!r},'
-        yield "})"
-        if optional:
-            yield f"class {name}({base}, total=False):"
-            for key, ty in optional:
-                yield f"    {key}: {ty}"
-        if doc := summary(record):
-            yield f"{name}.__doc__ = {doc!r}"
-        yield ""
 
-    def definitions(self, api):
-        aliases = {}
-        for name, node in api.types.items():
-            if "properties" in node:
-                yield from self.record_type(name, node)
-            else:
-                types = []
-                for item in alternatives(node):
-                    if "properties" in item:
-                        variant = variant_name(name, item)
-                        yield from self.record_type(variant, item)
-                        types.append(variant)
-                    else:
-                        types.append(self.render(item))
-                aliases[name] = self.union(types)
-        for name, annotation in aliases.items():
-            yield f"{name}: TypeAlias = {annotation}"
+def models(api):
+    """Generate typed records with native names for values with behavior."""
+    overrides = {name: f"graaf_lang._values.{name}" for name in ("Json", "Span", "Path")}
+    command = [
+        sys.executable, "-m", "datamodel_code_generator",
+        "--input-file-type", "jsonschema", "--output-model-type", "typing.TypedDict",
+        "--target-python-version", "3.10", "--formatters", "builtin",
+        "--enum-field-as-literal", "all", "--use-schema-description",
+        "--type-overrides", json.dumps(overrides),
+        "--custom-file-header", f"# {GENERATED}", "--disable-timestamp",
+    ]
+    data = json.dumps(schema(api, name_variants=True))
+    return subprocess.check_output(command, input=data, text=True).splitlines()
 
 
-def function(op, default):
+def request(op, default):
+    """Emit the typed, internal part of the call next to the protocol types."""
     types = Python()
     output = types.render(op.result)
     name = op.name
@@ -73,57 +57,142 @@ def function(op, default):
         required = [f"{param(k)}: {types.render(v)}" for k, v in op.required]
         optional = [f"{k}: {types.render(v)} | None = None" for k, v in op.optional]
         data = [f"{k}={param(k)}" for k, _ in op.args]
-        document = 'document: str = "<memory>"'
-        if name == "load":
-            required = ["path: str | _File"]
-            document = ""
-            call = "parse(_read(path), schema=schema, document=str(path))"
-        else:
-            call = f'_call("{name}", schema=schema, document=document, {", ".join(data)})'
-
-        def signature(schema, result):
-            args = [*required, "*", *optional, "schema: " + schema]
-            if document:
-                args.append(document)
-            return f'def {name}({", ".join(args)}) -> {result}:'
-
-        if "by_schema" in op.result:
-            for names, result in choices(op.result):
-                declared = types.render({"enum": names})
-                if default in names:
-                    declared += f' = "{default}"'
-                yield "@overload"
-                yield signature(declared, types.render(result)) + " ..."
-            yield "@overload"
-            yield signature("SchemaName", output) + " ..."
-        yield signature(f'SchemaName = "{default}"', output)
+        args = [*required, "*", *optional, f'schema: SchemaName = "{default}"', 'document: str = "<memory>"']
+        yield f'def {name}({", ".join(args)}) -> {output}:'
+        call = f'_call("{name}", schema=schema, document=document, {", ".join(data)})'
     yield f'    """{op.doc}"""'
-    if name == "load":
-        yield f"    return {call}"
-    else:
-        yield f"    return cast({output}, {call})"
+    yield f"    return cast({output}, {call})"
+
+
+def reader(api, name, args, result, body, doc, *, static=False):
+    """The Rust catalog chooses the concrete graph type returned to mypy."""
+    indent = "    " if static else ""
+    for schema in [*api.schemas, None]:
+        extra = " = " + repr(api.default) if not schema or schema == api.default else ""
+        ty = f'Literal["{schema}"]' if schema else "SchemaName"
+        out = result.format(g=schema or " | ".join(api.schemas))
+        tail = f"*, schema: {ty}{extra}"
+        if name in ("from_str", "from_str_with_spans", "with_syntax"):
+            tail += ', document: str = "<memory>"'
+        sig = f"def {name}({args}, {tail}) -> {out}:"
+        if static:
+            yield indent + "@staticmethod"
+        yield indent + "@overload"
+        yield indent + sig + " ..."
+    if static:
+        yield indent + "@staticmethod"
+    yield indent + sig
+    yield indent + f'    """{doc}"""'
+    for line in body.splitlines():
+        yield indent + "    " + line
+    yield ""
+
+
+def methods(api):
+    types = Python()
+    yield "class Analysis(_View):"
+    yield '    """Ask questions about one checked graph and its selected edges."""'
+    for op in api.methods("Analysis"):
+        args = [(k, types.render(v)) for k, v in op.required if k != "graph"]
+        params = ", ".join(["self", *(f"{k}: {ty}" for k, ty in args)])
+        data = "".join(f", {k}={k}" for k, _ in args)
+        if paths := api.paths(op.result):
+            data += f", _paths={paths!r}"
+        result = types.render(op.result)
+        yield f"\n    def {op.method}({params}) -> {result}:"
+        yield f'        """{op.doc}"""'
+        yield f'        return cast({result}, self._query("{op.name}"{data}))'
+
+    yield "\n\nclass Edit(_Batch[_G]):"
+    yield '    """Collect changes to a single revision. Apply them together."""'
+    for op in api.edits:
+        params, data = ["self"], []
+        for key, node in op.args:
+            name = {"from": "old", "to": "new", "index": "occurrence"}.get(key, key)
+            kind = types.render(node)
+            if kind in api.families:
+                kind = types.union(list(api.families[kind].values()))
+            kind = {"index": "Occurrence", "path": "Sequence[Segment | _Segment]"}.get(key, kind)
+            params.append(f"{name}: {kind}")
+            value = {"index": "self._index(occurrence)", "path": "_Segment._parts(path)"}.get(key, name)
+            data.append(f'"{key}": {value}')
+        yield f"\n    def {op.method}({', '.join(params)}) -> None:"
+        yield f'        """{op.doc}"""'
+        yield f'        self._push({{"op": "{op.name}", {", ".join(data)}}})'
+
+    yield "\n\nclass Document(_Revision[_G]):"
+    yield '    """Source, graph and locations belonging to one revision."""\n'
+    yield from reader(api, "parse", "document: str, source: str", "Document[{g}]",
+                      "return Document(document, source, schema)",
+                      "Read a checked document and keep its source ranges.", static=True)
+    yield from reader(api, "from_str", "source: str", "Checked[{g}]",
+                      "return Checked._read(parse(source, schema=schema, document=document), schema, document)",
+                      "Read a checked graph. Select the schema independently of the text.")
+    yield from reader(api, "from_str_at", "document: str, source: str", "Checked[{g}]",
+                      "return from_str(source, schema=schema, document=document)",
+                      "Read text and label all errors with the document path.")
+    yield from reader(api, "from_file", "path: str | _File", "Checked[{g}]",
+                      "return from_str_at(str(path), _read(path), schema=schema)",
+                      "Read a UTF-8 file and keep its path in errors.")
+    yield from reader(api, "from_str_with_spans", "source: str", "tuple[Checked[{g}], SourceMap]",
+                      "doc = Document.parse(document, source, schema=schema)\nreturn doc.checked(), doc.locations()",
+                      "Pair a checked graph with the byte ranges of its fields.")
+    yield from reader(api, "with_syntax", "source: str", "tuple[Checked[{g}], SourceMap, Syntax]",
+                      "doc = Document.parse(document, source, schema=schema)\nreturn doc.checked(), doc.locations(), doc.syntax()",
+                      "Keep syntax tokens, field ranges and the graph together.")
+
+
+def records(api):
+    types = Python()
+    for name in ("Schema", "EdgeVariant", "Declaration"):
+        yield f"class _{name}Record:"
+        yield f"    _data: {name}"
+        for key, node, opt in fields(api.types[name]):
+            if name == "Schema" and key in ("fields", "ports"):
+                continue
+            ty = types.render(node)
+            if opt:
+                ty += " | None"
+            yield "\n    @property"
+            yield f"    def {key if key != 'from' else 'from_'}(self) -> {ty}:"
+            if doc := summary(api.types[name]["properties"][key]):
+                yield f'        """{doc}"""'
+            expr = f'self._data.get("{key}")' if opt else f'self._data["{key}"]'
+            yield f"        return {expr}"
+        yield "\n"
 
 
 def generate(api):
     yield f"# {GENERATED}"
     yield "from __future__ import annotations"
+    yield "from collections.abc import Sequence"
     yield "from pathlib import Path as _File"
-    yield "from typing import Literal, TypeAlias, TypedDict, cast, overload"
-    yield "from ._runtime import _call, _read\n"
-    yield 'Json: TypeAlias = "str | bool | int | float | None | list[Json] | dict[str, Json]"\n'
-    yield from Python().definitions(api)
+    yield "from typing import Literal, TypeAlias, cast, overload"
+    yield "from ._runtime import _call, _read"
+    yield "from ._graph import Checked, Segment as _Segment, _G, _View"
+    yield "from ._document import Occurrence, Syntax, _Batch, _Revision\n"
+    yield "from ._models import *"
+    yield "from ._values import Json as Json, Path as Path, Span as Span\n"
+    yield "SourceMap: TypeAlias = dict[str, Span]\n"
+    yield from records(api)
     for op in api.operations:
-        yield "\n"
-        yield from function(op, api.default)
-        if op.name == "parse":
+        if op.owner != "Analysis" and op.name != "edit":
+            yield from request(op, api.default)
             yield "\n"
-            yield from function(type(op)("load", "Read a UTF-8 file and keep its path in errors.", op.args, op.result), api.default)
-    yield "\nloads = parse\ndumps = format\n"
-    exports = ["Json", *api.types, *(op.name for op in api.operations), "load", "loads", "dumps"]
+    yield from methods(api)
+
+    private = {"Requirements", "Diagnostic", "DeclaredMap", "Schema", "EdgeVariant", "Declaration", "Segment",
+               "Preview", "Requirement", "RequirementParts", "Reachability", "Token",
+               "Comparison", "Change", "Rename", "Policy", "Status"}
+    exports = ["Json", "Analysis", "Document", "Edit", "SourceMap", "schemas", "expected",
+               "from_str", "from_str_at", "from_file", "from_str_with_spans"]
     for name, node in api.types.items():
+        if name in private or name.startswith(("Located", "Edit", "StructuralEdit")):
+            continue
+        exports.append(name)
         if "oneOf" in node or "anyOf" in node:
             exports.extend(variant_name(name, record) for record in alternatives(node) if "properties" in record)
-    yield "__all__ = ["
+    yield "\n__all__ = ["
     for name in sorted(exports):
         yield f'    "{name}",'
     yield "]"

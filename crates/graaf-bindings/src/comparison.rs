@@ -15,19 +15,19 @@ pub(crate) struct Rename {
 /// Changes, policy decisions and a readable summary from the same comparison.
 #[derive(Serialize)]
 #[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
-pub(crate) struct Report<'a> {
+pub(crate) struct Comparison<'a> {
     #[serde(flatten)]
-    comparison: diff::Comparison<'a>,
+    result: diff::Comparison<'a>,
     summary: String,
     is_empty: bool,
 }
 
-impl<'a> From<diff::Comparison<'a>> for Report<'a> {
+impl<'a> From<diff::Comparison<'a>> for Comparison<'a> {
     fn from(comparison: diff::Comparison<'a>) -> Self {
         Self {
             summary: comparison.to_string(),
             is_empty: comparison.is_empty(),
-            comparison,
+            result: comparison,
         }
     }
 }
@@ -49,7 +49,7 @@ pub(crate) fn compare<'a, G: GraphSchema + Serialize>(
     after: G,
     renames: &[Rename],
     claims: &'a [PolicyClaim],
-) -> Result<Report<'a>, Diagnostic> {
+) -> Result<Comparison<'a>, Diagnostic> {
     let (left, right) = revisions(file, before, after)?;
     let names: Vec<_> = renames
         .iter()
@@ -60,7 +60,7 @@ pub(crate) fn compare<'a, G: GraphSchema + Serialize>(
         .collect();
     let questions: Vec<_> = claims.iter().map(PolicyClaim::borrow).collect();
     diff::compare(&left, &right, &names, &questions)
-        .map(Report::from)
+        .map(Comparison::from)
         .map_err(|e| Diagnostic::comparison(file, e))
 }
 
@@ -69,7 +69,7 @@ pub(crate) fn compare_by<G: GraphSchema + Serialize>(
     before: G,
     after: G,
     identity: &str,
-) -> Result<Report<'static>, Diagnostic>
+) -> Result<Comparison<'static>, Diagnostic>
 where
     G::Node: Serialize,
 {
@@ -86,6 +86,6 @@ where
             })
             .unwrap_or_default()
     })
-    .map(Report::from)
+    .map(Comparison::from)
     .map_err(|e| Diagnostic::comparison(file, e))
 }

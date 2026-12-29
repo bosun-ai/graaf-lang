@@ -8,15 +8,16 @@ source = """Dag {
     start -> review -> ship
     start -> ship
 }"""
-graph = graaf.loads(source, schema="Dag")
+doc = graaf.Document.parse("release.graaf", source, schema="Dag")
 claim: graaf.Claim = {
     "kind": "checkpoint", "from": "start", "through": "review", "to": "ship"
 }
-verdict = graaf.prove(graph, claim, schema="Dag")
+verdict = doc.checked().analysis().prove(claim)
 if verdict["status"] == "counterexample":
-    print(" -> ".join(verdict["trace"]["path"]["nodes"]))
+    start, stop = verdict["trace"]["path"].edge_spans(doc)[0]
+    print(doc.source().encode()[start:stop].decode())
 
-edits: list[graaf.Edit] = [{"op": "disconnect", "index": 2}]
-fixed = graaf.edit(source, edits, schema="Dag")
-checked = graaf.loads(fixed, schema="Dag")
-print(graaf.prove(checked, claim, schema="Dag")["status"])
+edit = doc.edit()
+edit.disconnect(doc.edge(2))
+fixed = edit.apply()
+print(fixed.checked().analysis().prove(claim)["status"])
