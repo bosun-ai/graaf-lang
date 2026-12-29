@@ -1,6 +1,8 @@
 [package]
 name = "graaf-bindings"
-description = "Expose checked Graaf graph types through a typed Rust host"
+description = "Expose Rust graph schemas and checked Graaf documents through a JSON API"
+keywords = ["graph", "bindings", "serde", "json"]
+categories = ["encoding", "development-tools"]
 edition.workspace = true
 version.workspace = true
 authors.workspace = true

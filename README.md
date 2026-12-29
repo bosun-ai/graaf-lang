@@ -1,6 +1,15 @@
 # Graaf
 
-**A typed graph language for people and agents.** Describe a graph in text. Get a checked value or an explanation of what went wrong.
+Graaf is a typed language for writing and checking graphs in plain text.
+
+A **graph** shows how things connect, from steps in a workflow to calls between functions.
+In `start -> review -> ship`, the steps are **nodes** and the arrows are **edges**.
+
+Tell Graaf that every path from `start` to `ship` must go through `review`.
+If an agent adds `start -> ship`, Graaf shows you the shortcut before you run
+the workflow.
+
+<!-- End of the introduction from src/intro.md -->
 
 [Install](#install) · [Try it in five languages](#find-the-shortcut) · [Language guide](docs/format.md) · [Rust schemas](docs/schema.md) · [Proofs](proofs/README.md) · [Benchmarks](docs/benchmarks.md)
 

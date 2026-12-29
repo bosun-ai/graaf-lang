@@ -1,6 +1,8 @@
 [package]
 name = "graaf-contracts"
-description = "Outcome requirements and counterexample routes for Graaf graphs"
+description = "Check required outcomes along paths in Graaf graphs"
+keywords = ["graph", "workflow", "verification"]
+categories = ["algorithms"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

@@ -4,14 +4,15 @@ build-backend = "maturin"
 
 [project]
 name = "graaf-lang"
-dynamic = ["version"]
-authors = [{ name = "Timon Vonk" }, { name = "Bosun.ai" }]
-description = "Read and write typed Graaf graphs with checked routes"
+dynamic = ["version", "description", "authors", "keywords"]
 readme = "bindings/python/README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 classifiers = [
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
     "Programming Language :: Rust",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: Implementation :: CPython",
@@ -21,6 +22,10 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://github.com/bosun-ai/graaf-lang#readme"
+Documentation = "https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#python"
+Issues = "https://github.com/bosun-ai/graaf-lang/issues"
+Changelog = "https://github.com/bosun-ai/graaf-lang/blob/main/CHANGELOG.md"
 "Timon Vonk" = "https://github.com/timonv"
 "Bosun.ai" = "https://github.com/bosun-ai"
 Repository = "https://github.com/bosun-ai/graaf-lang"

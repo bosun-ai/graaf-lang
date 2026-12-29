@@ -1,4 +1,7 @@
-// Package graaf checks graph documents with Graaf's embedded Rust reader.
+// Package graaf reads and checks graphs written in plain text.
+// A graph connects nodes, such as steps in a workflow, with arrows called edges.
+// Use a checkpoint claim to find a path that skips a required step.
+//
 // Reuse an Engine across requests. Its methods may run concurrently.
 //
 // Graaf is by [Timon Vonk] and [Bosun.ai].

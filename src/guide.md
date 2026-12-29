@@ -1,8 +1,6 @@
-Read, check and write directed graphs using your own Rust types.
-
-A route can name a missing stop. A new shortcut can bypass a required
-check. Graaf resolves references and checks the rules on your Rust type
-before returning a [`Checked`] graph. Reading a graph never runs its nodes.
+In Rust, your types define which nodes and edges are allowed. Graaf resolves
+references and checks your rules before returning a [`Checked`] graph.
+Reading a graph never runs its nodes.
 
 # Read a graph
 

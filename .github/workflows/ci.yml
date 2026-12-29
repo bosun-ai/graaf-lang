@@ -176,9 +176,7 @@ jobs:
         working-directory: bindings/typescript
         run: |
           npm ci --ignore-scripts
-          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "graaf-packages").version')
-          npm version --allow-same-version --no-git-tag-version --ignore-scripts "$version"
-          npm pack --pack-destination ./dist
+          sh pack.sh
           sh test-package.sh "$PWD"/dist/*.tgz
           python3 ../../scripts/check-archives.py dist/*.tgz
       - name: Check that the release version is available on npm

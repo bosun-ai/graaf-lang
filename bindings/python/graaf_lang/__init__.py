@@ -1,4 +1,4 @@
-"""Read, edit and query checked Graaf graphs. Spans use UTF-8 byte offsets."""
+"""Read, edit and check graphs written in plain text. Spans use UTF-8 byte offsets."""
 
 from . import diff as diff, format as format, schema as schema, schemars as schemars
 from .codegen.api import *

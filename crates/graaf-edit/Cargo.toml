@@ -1,6 +1,8 @@
 [package]
 name = "graaf-edit"
-description = "Lossless edits to checked Graaf documents"
+description = "Edit Graaf documents while preserving comments and formatting"
+keywords = ["graph", "editing", "formatting"]
+categories = ["text-processing"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

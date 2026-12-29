@@ -1,32 +1,33 @@
 # Graaf for Ruby
 
-Read, query and edit a checked graph. The `graaf-lang` gem includes
-RBS signatures in `sig/`, the guides in `guides/` and the Rust reader compiled
-to WebAssembly. Calls share compiled code and use fresh memory for each graph.
+Graaf is a typed language for writing and checking graphs in plain text.
 
-Install a release with Ruby 3.3+ and `gem install graaf-lang`.
-To build from source, install Rust and run these commands in the repository root.
+A **graph** shows how things connect, from steps in a workflow to calls between functions.
+In `start -> review -> ship`, the steps are **nodes** and the arrows are **edges**.
+
+Tell Graaf that every path from `start` to `ship` must go through `review`.
+If an agent adds `start -> ship`, Graaf shows you the shortcut before you run
+the workflow.
+
+<!-- End of the introduction from src/intro.md -->
+
+## Install
 
 ```sh
-rustup target add wasm32-wasip1
-sh bindings/build-wasi.sh ruby
-cd bindings/ruby
-gem build graaf-lang.gemspec
-gem install ./graaf-lang-*.gem
+gem install graaf-lang
 ```
 
-Use `Graaf.from_file(path)` for a local file or `Graaf.from_str(text, document: path)`
-for a buffer. `checked.graph` returns a hash with string keys.
-`Graaf.to_string(graph)` rechecks your edits. Rescue `Graaf::Error`
-and inspect `document`, `path`, `span` and `route`. Use `String#byteslice` for spans.
+Use Ruby 3.3 or later. Load the gem with `require "graaf"`. It includes the
+reader and RBS signatures in `sig/`.
+
+[Ruby guide and source build](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#ruby) · Offline guides in `guides/`.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
 By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
 
 ## Find a route around review
 
-The graph is a valid DAG. One shortcut lets a path reach `ship` without
-visiting `review`. A checkpoint claim finds that path.
+The example checks the review rule twice, before and after removing the shortcut.
 
 ```ruby
 require "graaf"

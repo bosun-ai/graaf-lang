@@ -1,9 +1,10 @@
-"""Check the license, version and package boundaries on built archives."""
+"""Check what readers see and install from each package registry."""
 
 from email import message_from_string
 from io import BytesIO
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tomllib
@@ -11,7 +12,10 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+WORKSPACE = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]
+VERSION = WORKSPACE["version"]
+REPO = WORKSPACE["repository"]
+INTRO = (ROOT / "src/intro.md").read_text(encoding="utf-8").strip()
 AUTHORS = {"Timon Vonk": "https://github.com/timonv", "Bosun.ai": "https://github.com/bosun-ai"}
 LICENSE = (ROOT / "LICENSE").read_text().strip()
 
@@ -19,14 +23,27 @@ LICENSE = (ROOT / "LICENSE").read_text().strip()
 def readme(language: str, content: str) -> None:
     base = ROOT if language == "rust" else ROOT / "bindings" / language
     expected = (base / "README.md").read_text(encoding="utf-8")
+    content = content.replace("\r\n", "\n")
+    assert content.partition("\n\n")[2].startswith(INTRO + "\n\n"), f"{language} README missing the shared introduction"
     for author, url in AUTHORS.items():
         assert f"[{author}]({url})" in content, f"{language} README missing {author}"
-    assert expected.strip() == content.replace("\r\n", "\n").strip(), f"stale {language} README"
+    assert expected.strip() == content.strip(), f"stale {language} README"
 
 
 def python_metadata(content: bytes) -> None:
     metadata = message_from_string(content.decode("utf-8"))
     assert set(name.strip() for name in metadata.get("Author", "").split(",")) == AUTHORS.keys()
+    assert metadata["Name"] == "graaf-lang" and metadata["Version"] == VERSION
+    assert metadata["License-Expression"] == WORKSPACE["license"]
+    assert metadata["Summary"] == WORKSPACE["description"], "PyPI summary differs from Cargo"
+    assert set(metadata["Keywords"].split(",")) == set(WORKSPACE["keywords"])
+    assert "Typing :: Typed" in metadata.get_all("Classifier")
+    urls = dict(item.split(", ", 1) for item in metadata.get_all("Project-URL"))
+    assert urls.items() >= {
+        **AUTHORS, "Homepage": f"{REPO}#readme", "Repository": REPO,
+        "Documentation": f"{REPO}/blob/main/docs/bindings.md#python",
+        "Issues": f"{REPO}/issues", "Changelog": f"{REPO}/blob/main/CHANGELOG.md",
+    }.items()
     readme("python", metadata.get_payload())
 
 
@@ -38,6 +55,11 @@ def guides(read, prefix: str) -> None:
 
 def check(path: Path) -> None:
     if path.is_dir():
+        module, synopsis = subprocess.check_output(
+            ["go", "list", "-f", "{{.ImportPath}}\n{{.Doc}}", "."], cwd=path, text=True,
+        ).splitlines()
+        assert module == f"{REPO.removeprefix('https://')}/bindings/go"
+        assert synopsis.startswith("Package graaf "), f"unexpected Go package summary: {synopsis}"
         readme("go", (path / "README.md").read_text(encoding="utf-8"))
         assert (path / "LICENSE").read_text().strip() == LICENSE
         print(f"Checked {path} (Go module)")
@@ -78,6 +100,14 @@ def check(path: Path) -> None:
                 package = json.load(archive.extractfile("package/package.json"))
                 assert package["name"] == "@bosun-ai/graaf-lang" and package["version"] == VERSION
                 assert package["publishConfig"]["access"] == "public"
+                assert package["description"] == WORKSPACE["description"], "npm description differs from Cargo"
+                assert set(WORKSPACE["keywords"]) <= set(package["keywords"])
+                assert package["license"] == WORKSPACE["license"]
+                assert package["homepage"] == f"{REPO}#readme"
+                assert package["bugs"]["url"] == f"{REPO}/issues"
+                assert package["repository"] == {
+                    "type": "git", "url": f"git+{REPO}.git", "directory": "bindings/typescript",
+                }
                 people = [package["author"], *package["contributors"]]
                 assert {person["name"]: person["url"] for person in people} == AUTHORS
                 dist = "package/dist"
@@ -98,6 +128,11 @@ def check(path: Path) -> None:
                 assert root.endswith(f"-{VERSION}")
                 package = tomllib.load(archive.extractfile(f"{root}/Cargo.toml"))["package"]
                 assert set(package["authors"]) == AUTHORS.keys(), root
+                assert package["repository"] == REPO and package["license"] == WORKSPACE["license"], root
+                assert package.get("keywords") and package.get("categories"), f"{root} missing search metadata"
+                if package["name"] == "graaf-lang":
+                    assert package["description"] == WORKSPACE["description"]
+                    assert package["keywords"] == WORKSPACE["keywords"]
                 readme("rust", archive.extractfile(f"{root}/README.md").read().decode("utf-8"))
                 if root == f"graaf-lang-{VERSION}":
                     for guide in ("CONTRIBUTING.md", "SECURITY.md", "docs/compatibility.md", "docs/differences.md", "docs/format.md"):

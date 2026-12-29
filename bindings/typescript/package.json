@@ -1,12 +1,33 @@
 {
   "name": "@bosun-ai/graaf-lang",
-  "version": "0.1.0",
-  "description": "Read and write typed Graaf graphs with checked routes",
+  "version": "0.1.1",
+  "description": "A typed language for writing and checking graphs in plain text",
+  "keywords": [
+    "graph",
+    "workflow",
+    "dag",
+    "schema",
+    "dependencies",
+    "typescript",
+    "webassembly"
+  ],
+  "homepage": "https://github.com/bosun-ai/graaf-lang#readme",
+  "bugs": {
+    "url": "https://github.com/bosun-ai/graaf-lang/issues"
+  },
   "license": "MIT",
-  "publishConfig": { "access": "public" },
-  "author": { "name": "Timon Vonk", "url": "https://github.com/timonv" },
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": {
+    "name": "Timon Vonk",
+    "url": "https://github.com/timonv"
+  },
   "contributors": [
-    { "name": "Bosun.ai", "url": "https://github.com/bosun-ai" }
+    {
+      "name": "Bosun.ai",
+      "url": "https://github.com/bosun-ai"
+    }
   ],
   "repository": {
     "type": "git",
