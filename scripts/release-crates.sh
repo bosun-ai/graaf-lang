@@ -1,11 +1,7 @@
 #!/bin/sh
-# release-plz skips versions already published. A first release can exhaust
-# crates.io's allowance for new names before all crates are registered.
+# Each retry starts release-plz with fresh OIDC credentials and skips published versions.
 set -eu
 : "${GITHUB_REPOSITORY:?}" "${GIT_TOKEN:?}"
-if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
-    unset CARGO_REGISTRY_TOKEN
-fi
 log=$(mktemp)
 trap 'rm -f -- "$log"' EXIT
 for attempt in 1 2 3 4; do

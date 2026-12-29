@@ -56,4 +56,4 @@ Python, TypeScript, Go and Ruby follow Rust’s public modules, method owners an
 
 ## Release boundary
 
-The [release guide](releases.md) describes the version, package checks and publication controls. CI runs all five README programs before and after the shortcut is removed. It checks attribution and the MIT license inside each distribution. The [release tests](../scripts/test-release.sh) exercise the tag checks and individual retries. Public distribution still requires owner approval and registry setup.
+The [release guide](releases.md) describes the version, package checks and publication controls. CI runs all five README programs before and after the shortcut is removed. It checks attribution and the MIT license inside each distribution. The [release tests](../scripts/test-release.sh) exercise the first registration tag, later releases and individual retries. Distribution uses short-lived credentials for all five channels. Public distribution still requires owner approval and registry setup.

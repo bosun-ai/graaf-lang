@@ -24,6 +24,7 @@ export GITHUB_REPOSITORY=bosun-ai/graaf-lang
 GITHUB_SHA=$(git rev-parse HEAD)
 export GITHUB_SHA
 export GITHUB_EVENT_NAME=release GITHUB_REF=refs/tags/v1.2.3
+unset GRAAF_REGISTRATION_TAG
 published='{"tag_name":"v1.2.3","draft":false,"prerelease":false,"published_at":"2026-01-01"}'
 
 plan() {
@@ -36,7 +37,19 @@ reject() {
     fi
 }
 
-test "$(plan "$published")" = "$(printf 'version=1.2.3\ntarget=all')"
+expect_targets() {
+    actual=$(plan "$1")
+    if [ "$actual" != "$(printf 'version=1.2.3\ntargets=%s' "$2")" ]; then
+        echo "Expected $2 for $GITHUB_REF, got $actual" >&2
+        exit 1
+    fi
+}
+
+all='["crates","python","typescript","go","ruby"]'
+first='["python","go","ruby"]'
+GRAAF_REGISTRATION_TAG=v1.2.3 expect_targets "$published" "$first"
+GRAAF_REGISTRATION_TAG=v1.2.2 expect_targets "$published" "$all"
+expect_targets "$published" "$all"
 reject '{}'
 reject "$(echo "$published" | jq '.published_at = null')"
 reject "$(echo "$published" | jq '.draft = true')"
@@ -49,15 +62,24 @@ git update-ref -d refs/remotes/origin/main
 reject "$published"
 git update-ref refs/remotes/origin/main HEAD
 export GITHUB_EVENT_NAME=workflow_dispatch
-for channel in all crates python typescript go ruby; do
-    test "$(RETRY=$channel plan "$published")" = "$(printf 'version=1.2.3\ntarget=%s' "$channel")"
+RETRY=all expect_targets "$published" "$all"
+for channel in crates python typescript go ruby; do
+    RETRY=$channel expect_targets "$published" "[\"$channel\"]"
 done
+(
+    export GRAAF_REGISTRATION_TAG=v1.2.3
+    RETRY=all expect_targets "$published" "$first"
+    RETRY=python expect_targets "$published" '["python"]'
+    RETRY=crates reject "$published"
+    RETRY=typescript reject "$published"
+    RETRY=all reject "$(echo "$published" | jq '.draft = true')"
+)
 (RETRY=github reject "$published")
 (RETRY=crates GITHUB_REF=refs/heads/main reject "$published")
 
 export GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main
 pr='[{"merged_at":"2026-01-01","base":{"ref":"main"},"head":{"repo":{"full_name":"bosun-ai/graaf-lang"},"ref":"release-plz-123"}}]'
-test "$(plan "$pr")" = "$(printf 'version=1.2.3\ntarget=github')"
-test "$(plan '[]')" = "$(printf 'version=1.2.3\ntarget=pr')"
-test "$(plan "$(echo "$pr" | jq '.[0].head.repo.full_name = "fork/graaf-lang"')")" = "$(printf 'version=1.2.3\ntarget=pr')"
-echo "Verified release selection, tag identity and channel retries."
+expect_targets "$pr" '["github"]'
+expect_targets '[]' '["pr"]'
+expect_targets "$(echo "$pr" | jq '.[0].head.repo.full_name = "fork/graaf-lang"')" '["pr"]'
+echo "Verified release selection, registration, tag identity and channel retries."
