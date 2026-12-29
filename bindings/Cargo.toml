@@ -3,6 +3,7 @@ name = "graaf-packages"
 description = "Opt-in Python, TypeScript, Go and Ruby packages for Graaf"
 edition.workspace = true
 version.workspace = true
+authors.workspace = true
 publish = false
 repository.workspace = true
 license.workspace = true

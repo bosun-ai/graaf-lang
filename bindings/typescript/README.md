@@ -4,9 +4,10 @@ Catch missing references and inspect paths in Node 22+ or a browser. The ESM
 package includes the Rust reader compiled to WebAssembly, TypeScript declarations
 and the language guides in `dist/guides/`.
 
-[Build a tarball from this checkout](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#typescript)
-and install it with `npm install /path/to/graaf-lang-0.1.0.tgz`, using your
-archive's version. In a browser, serve the adjacent WASM file with the JavaScript.
+Install a release with `npm install graaf-lang`. To try the source version,
+[build a tarball from this checkout](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#typescript)
+and install it with `npm install ./graaf-lang-*.tgz` from the tarball directory.
+In a browser, serve the adjacent WASM file with the JavaScript.
 
 Use TypeScript 5.4+ and a literal `schema` for a precise return type. A schema
 chosen at runtime can return a structural graph. Get an editable copy with
@@ -15,6 +16,8 @@ before using its entry. `GraafError` includes the document, field and UTF-8 byte
 ranges. Store large integer identifiers as strings to keep their exact values.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
+By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
+
 ## Find a route around review
 
 The graph is a valid DAG. One shortcut lets a path reach `ship` without

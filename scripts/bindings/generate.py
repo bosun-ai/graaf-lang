@@ -20,6 +20,7 @@ def readme(api, language):
     marker = "<!-- Generated from the Rust registry by scripts/bindings/generate.py -->"
     yield path.read_text().split(marker)[0].rstrip()
     yield "\n" + marker
+    yield "By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).\n"
     filename, syntax = {
         "go": ("example/main.go", "go"),
         "python": ("examples/checkpoint.py", "python"),

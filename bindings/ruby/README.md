@@ -4,8 +4,8 @@ Read, query and edit a checked graph. The `graaf-lang` gem includes
 RBS signatures in `sig/`, the guides in `guides/` and the Rust reader compiled
 to WebAssembly. Calls share compiled code and use fresh memory for each graph.
 
-Use Ruby 3.3+ with a compatible `wasmtime` gem. Build from the repository root
-with Rust installed.
+Install a release with Ruby 3.3+ and `gem install graaf-lang`.
+To build from source, install Rust and run these commands in the repository root.
 
 ```sh
 rustup target add wasm32-wasip1
@@ -21,6 +21,8 @@ for a buffer. `checked.graph` returns a hash with string keys.
 and inspect `document`, `path`, `span` and `route`. Use `String#byteslice` for spans.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
+By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
+
 ## Find a route around review
 
 The graph is a valid DAG. One shortcut lets a path reach `ship` without

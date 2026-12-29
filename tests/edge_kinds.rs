@@ -216,8 +216,8 @@ fn the_readme_code_index_uses_the_same_schema_as_the_example() {
     let guide = include_str!("../README.md").replace("\r\n", "\n");
     let source = guide
         .split("```graaf\n")
-        .nth(2)
-        .unwrap()
+        .find(|block| block.starts_with("Codebase {"))
+        .expect("the guide includes a code index")
         .split_once("```")
         .unwrap()
         .0;

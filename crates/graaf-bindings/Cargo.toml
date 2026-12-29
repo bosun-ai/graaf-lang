@@ -3,6 +3,7 @@ name = "graaf-bindings"
 description = "Expose checked Graaf graph types through a typed Rust host"
 edition.workspace = true
 version.workspace = true
+authors.workspace = true
 publish.workspace = true
 repository.workspace = true
 license.workspace = true

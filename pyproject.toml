@@ -5,6 +5,7 @@ build-backend = "maturin"
 [project]
 name = "graaf-lang"
 dynamic = ["version"]
+authors = [{ name = "Timon Vonk" }, { name = "Bosun.ai" }]
 description = "Read and write typed Graaf graphs with checked routes"
 readme = "bindings/python/README.md"
 requires-python = ">=3.10"
@@ -20,6 +21,8 @@ dependencies = [
 ]
 
 [project.urls]
+"Timon Vonk" = "https://github.com/timonv"
+"Bosun.ai" = "https://github.com/bosun-ai"
 Repository = "https://github.com/bosun-ai/graaf-lang"
 
 [tool.maturin]

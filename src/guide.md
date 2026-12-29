@@ -7,7 +7,7 @@ before returning a [`Checked`] graph. Reading a graph never runs its nodes.
 # Read a graph
 
 Import the `graaf-lang` package as `graaf`. The
-[installation guide](https://github.com/bosun-ai/graaf-lang#use-the-rust-crate)
+[installation guide](https://github.com/bosun-ai/graaf-lang#install)
 shows how to add Graaf and Serde.
 
 Mark the node and edge collections, then identify the fields that hold

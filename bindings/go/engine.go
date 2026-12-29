@@ -1,5 +1,10 @@
 // Package graaf checks graph documents with Graaf's embedded Rust reader.
 // Reuse an Engine across requests. Its methods may run concurrently.
+//
+// Graaf is by [Timon Vonk] and [Bosun.ai].
+//
+// [Timon Vonk]: https://github.com/timonv
+// [Bosun.ai]: https://github.com/bosun-ai
 package graaf
 
 import (
