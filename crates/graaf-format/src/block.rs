@@ -62,6 +62,9 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
     let paragraph = text.strip_suffix('\n').unwrap_or(text);
     let fold = paragraph.len() > width
         && !paragraph.contains('\n')
+        && !text.starts_with(char::is_whitespace)
+        && !text.contains("{%")
+        && !text.contains("{#")
         && !text.contains("\"\"\"")
         && !text.starts_with("#!")
         && !text.contains("```")
@@ -109,9 +112,6 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
 // Only ordinary spaces between words can fold. Keep a quoted fragment,
 // expression or code span intact even when it runs past the right margin.
 fn split(line: &str, width: usize) -> Option<usize> {
-    if line.starts_with(char::is_whitespace) || line.contains("{%") || line.contains("{#") {
-        return None;
-    }
     let mut quote = None;
     let mut escaped = false;
     let mut depth = 0_usize;

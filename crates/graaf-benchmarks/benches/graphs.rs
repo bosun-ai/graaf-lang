@@ -95,6 +95,11 @@ fn graphs(c: &mut Criterion) {
             b.iter(|| targets(black_box(&checked)));
         });
     }
+    let paragraph = "word ".repeat(200_000);
+    let source = format!("Release {{ entry: a a: Run({paragraph:?}) }}");
+    let checked = graaf::from_str::<Release>(&source).unwrap();
+    let text = graaf::to_string(checked.graph()).unwrap();
+    output(&mut group, "long-paragraph", checked.graph(), &text);
     group.finish();
 }
 
