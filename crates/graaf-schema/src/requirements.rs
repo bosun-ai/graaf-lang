@@ -23,7 +23,14 @@ use std::str::FromStr;
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize)]
 #[serde(try_from = "Clause")]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "schemars", schemars(with = "Clause"))]
+#[cfg_attr(
+    feature = "schemars",
+    schemars(
+        with = "Clause",
+        description = "One or more facts that must all hold on every arrival.\n\n\
+            Write one requirement as `\"review.pass\"` and several as a list."
+    )
+)]
 pub struct Requirements(Box<[Requirement]>);
 
 #[derive(Deserialize)]

@@ -248,6 +248,22 @@ fn reconciling_a_host_graph_distinguishes_local_edits_and_rewrites() {
 }
 
 #[test]
+fn a_folded_block_stays_until_its_own_text_changes() {
+    let folded = "Run(>\"\"\"\n        one\n        two\n\n        three\n        \"\"\")";
+    let source =
+        format!("Release {{\n    entry: a\n    a: Run(\"a\")\n    b: {folded}\n    a -> b\n}}\n");
+    let doc = Document::<Release>::parse("release.graaf", &source).unwrap();
+    let mut changed = graaf::from_str::<Release>(&source).unwrap().into_inner();
+    changed.steps[0].kind = Action::Run("other".into());
+    let preview = doc.preview(&changed).unwrap();
+    assert_eq!(preview.source(), source.replace("\"a\"", "\"other\""));
+    changed.steps[1].kind = Action::Run("one two\nfour".into());
+    let text = doc.preview(&changed).unwrap().source().to_owned();
+    assert!(!text.contains(">\"\"\""), "{text}");
+    assert_eq!(graaf::from_str::<Release>(&text).unwrap().graph(), &changed);
+}
+
+#[test]
 fn replacing_a_kind_preserves_comments_between_tokens() {
     let source = "Release { entry: a a: Check b: Check a // reason\n ->  b }";
     let doc = Document::<Release>::parse("graph.graaf", source).unwrap();

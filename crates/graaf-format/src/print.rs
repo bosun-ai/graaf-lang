@@ -13,7 +13,7 @@ type Object = Map<String, Value>;
 /// Format typed data as a Graaf document.
 ///
 /// Pass the value from `checked.graph()`. The formatter keeps declaration
-/// order, chooses a consistent layout and may wrap long prose. The output
+/// order, chooses a consistent layout and may wrap a long paragraph. The output
 /// contains no source comments. Use [`to_writer`] to write to a stream.
 ///
 /// # Examples

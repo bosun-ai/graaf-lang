@@ -50,7 +50,8 @@ pub(super) fn read(text: &str, folded: bool) -> String {
     result
 }
 
-/// Emit a block only when there is a hard break or at least one safe fold.
+/// Fold one long paragraph where it has a safe place to break. Other text with
+/// a line break becomes a literal block, so an empty line is always in the value.
 pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
     let indent = (depth + 1) * 4;
     let width = WIDTH.saturating_sub(indent).max(40);
@@ -58,60 +59,44 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
     if (!multiline && text.len() <= width) || text.contains('\r') {
         return false;
     }
-    let quoted = text.contains("\"\"\"");
-    // A control line can sit between long paragraphs. Only a tag that
-    // crosses a line or marks a literal region protects the whole block.
-    let prose = !quoted
+    let paragraph = text.strip_suffix('\n').unwrap_or(text);
+    let fold = paragraph.len() > width
+        && !paragraph.contains('\n')
+        && !text.starts_with(char::is_whitespace)
+        && !text.contains("{%")
+        && !text.contains("{#")
+        && !text.contains("\"\"\"")
         && !text.starts_with("#!")
         && !text.contains("```")
         && !text.contains("<<")
         && !text.contains("\\\n")
-        && !text.contains("{% raw")
-        && !text.contains("{%- raw")
-        && (!multiline || !text.contains('{') || text.lines().all(complete_tags));
-    let fold = prose
-        && text
-            .lines()
-            .any(|line| line.len() > width && split(line, width).is_some());
+        && split(paragraph, width).is_some();
     if !multiline && !fold {
         return false;
     }
 
     let pad = " ".repeat(indent);
-    let wider;
-    let fence = if quoted {
-        let longest = text
-            .as_bytes()
-            .split(|&b| b != b'"')
-            .map(<[u8]>::len)
-            .max()
-            .unwrap_or(0);
-        let width = longest + 1;
-        wider = "\"".repeat(if width == 6 { 7 } else { width });
-        wider.as_str()
-    } else {
-        "\"\"\""
-    };
+    let longest = text.split(|c| c != '"').map(str::len).max().unwrap_or(0);
+    // Six quotes always mean an empty string.
+    let fence = "\"".repeat(match longest {
+        0..=2 => 3,
+        5 => 7,
+        _ => longest + 1,
+    });
     if fold {
         out.push('>');
     }
-    out.push_str(fence);
+    out.push_str(&fence);
     out.push('\n');
-    for (i, mut line) in text.split('\n').enumerate() {
-        if fold {
-            if i != 0 {
-                out.push('\n');
-            }
-            if line.is_empty() {
-                continue;
-            }
-            while line.len() > width {
-                let Some(at) = split(line, width) else { break };
-                out.push_str(&pad);
-                out.push_str(&line[..at]);
-                out.push('\n');
-                line = &line[at + 1..];
-            }
+    for mut line in text.split('\n') {
+        while fold
+            && line.len() > width
+            && let Some(at) = split(line, width)
+        {
+            out.push_str(&pad);
+            out.push_str(&line[..at]);
+            out.push('\n');
+            line = &line[at + 1..];
         }
         if !line.is_empty() {
             out.push_str(&pad);
@@ -120,22 +105,13 @@ pub(super) fn write(out: &mut String, text: &str, depth: usize) -> bool {
         out.push('\n');
     }
     out.push_str(&pad);
-    out.push_str(fence);
+    out.push_str(&fence);
     true
-}
-
-fn complete_tags(line: &str) -> bool {
-    [("{{", "}}"), ("{%", "%}"), ("{#", "#}")]
-        .iter()
-        .all(|&(left, right)| line.matches(left).count() == line.matches(right).count())
 }
 
 // Only ordinary spaces between words can fold. Keep a quoted fragment,
 // expression or code span intact even when it runs past the right margin.
 fn split(line: &str, width: usize) -> Option<usize> {
-    if line.starts_with(char::is_whitespace) || line.contains("{%") || line.contains("{#") {
-        return None;
-    }
     let mut quote = None;
     let mut escaped = false;
     let mut depth = 0_usize;

@@ -27,6 +27,14 @@ use std::ops::Range;
 /// # Ok::<(), graaf::Violation>(())
 /// ```
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schemars",
+    schemars(
+        description = "A policy supplied to `prove`, independent of the document.\n\n\
+            A checkpoint requires a visit. An arrival claim also cares about the \
+            producer’s latest result, which can change on a retry."
+    )
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Claim<'a> {
