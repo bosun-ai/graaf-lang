@@ -262,7 +262,7 @@ checksum = "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7"
 
 [[package]]
 name = "graaf-analysis"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-contracts",
  "graaf-core",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-benchmarks"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "dhat",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-bindings"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-diff",
  "graaf-format",
@@ -308,14 +308,14 @@ dependencies = [
 
 [[package]]
 name = "graaf-contracts"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-schema",
 ]
 
 [[package]]
 name = "graaf-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-contracts",
  "graaf-lang",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-derive"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-lang",
  "proc-macro2",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-diff"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-analysis",
  "graaf-core",
@@ -351,7 +351,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-edit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-core",
  "graaf-format",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-format"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-core",
  "graaf-lang",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-lang"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-analysis",
  "graaf-core",
@@ -394,7 +394,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-packages"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-bindings",
  "graaf-lang",
@@ -409,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-schema"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-lang",
  "schemars",
@@ -419,7 +419,7 @@ dependencies = [
 
 [[package]]
 name = "graaf-schemars"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "graaf-lang",
  "graaf-schema",
