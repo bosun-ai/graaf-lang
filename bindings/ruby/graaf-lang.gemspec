@@ -8,7 +8,7 @@ package = metadata.fetch("packages").find { |entry| entry["name"] == "graaf-pack
 Gem::Specification.new do |spec|
   spec.name = "graaf-lang"
   spec.version = package.fetch("version")
-  spec.authors = ["Bosun"]
+  spec.authors = package.fetch("authors")
   spec.summary = "Read, edit and query checked Graaf graphs"
   spec.description = "Check references and graph policies with the Rust reader embedded as WebAssembly."
   spec.homepage = package.fetch("repository")

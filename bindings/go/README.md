@@ -3,7 +3,11 @@
 Check graph documents with a reusable engine. The module embeds the Rust reader
 as WebAssembly, runs without cgo and includes the language guides in `guides/`.
 
-From this directory, use Go 1.25+ and Rust to build the reader and run the example.
+With Go 1.25+, install a release in your module with
+`go get github.com/bosun-ai/graaf-lang/bindings/go@latest`.
+Each module tag includes the compiled reader.
+
+To build from source, install Rust and run these commands from `bindings/go`.
 
 ```sh
 rustup target add wasm32-wasip1
@@ -13,7 +17,6 @@ go run ./example
 
 To use this checkout in another project, add a `replace` directive for
 `github.com/bosun-ai/graaf-lang/bindings/go` pointing to this directory.
-A release tag will include the compiled reader.
 
 Reuse one `Engine` across concurrent calls. Use `errors.As` with `*graaf.Error`
 to inspect the document, field and byte offsets. `Graph` stores all three
@@ -23,6 +26,8 @@ slice of requirements for either one fact or a conjunction. Use the generated
 constants such as `graaf.EdgeKindPass` and `graaf.ClaimKindCheckpoint`.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
+By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
+
 ## Find a route around review
 
 The graph is a valid DAG. One shortcut lets a path reach `ship` without

@@ -6,14 +6,14 @@ use graaf::{Analyze, Claim, Document, Verdict};
 
 #[test]
 fn checkpoint() -> Result<(), Box<dyn std::error::Error>> {
-    let source = "Dag {
-    entry: start
-    start: Node
-    review: Node
-    ship: Node
-    start -> review -> ship
-    start -> ship
-}";
+    let readme = include_str!("../../../README.md").replace("\r\n", "\n");
+    let source = readme
+        .split("```graaf\n")
+        .find(|block| block.starts_with("Dag {"))
+        .expect("the quickstart includes a Dag")
+        .split_once("```")
+        .unwrap()
+        .0;
     let doc = Document::<Dag>::parse("release.graaf", source)?;
     let claim = Claim::Checkpoint {
         from: "start",

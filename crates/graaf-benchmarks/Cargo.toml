@@ -2,6 +2,7 @@
 name = "graaf-benchmarks"
 description = "Criterion and heap comparisons for Graaf readers"
 version.workspace = true
+authors.workspace = true
 edition.workspace = true
 publish = false
 repository.workspace = true

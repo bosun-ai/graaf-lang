@@ -16,7 +16,7 @@ A Graaf document depends on the host's schema. Share that schema or its version 
 
 ## Moving from the early language packages
 
-The unreleased bindings now follow Rust’s public API. Replace the old top-level parser with `from_str` (`fromStr` in TypeScript or `engine.FromStr` in Go). Use `checked.graph()` to get an editable copy and `to_string` to write one. Use `checked.analysis()` for queries and `Document.parse` to keep source positions. Go exposes a single `Node.Requires` slice for both one fact and a conjunction. See [the package guide](bindings.md#start-from-the-rust-api) for each language’s spelling.
+The language packages follow Rust’s public API. Replace the old top-level parser with `from_str` (`fromStr` in TypeScript or `engine.FromStr` in Go). Use `checked.graph()` to get an editable copy and `to_string` to write one. Use `checked.analysis()` for queries and `Document.parse` to keep source positions. Go exposes a single `Node.Requires` slice for both one fact and a conjunction. See [the package guide](bindings.md#start-from-the-rust-api) for each language’s spelling.
 
 ## Feature choices
 

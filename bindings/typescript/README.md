@@ -4,9 +4,10 @@ Catch missing references and inspect paths in Node 22+ or a browser. The ESM
 package includes the Rust reader compiled to WebAssembly, TypeScript declarations
 and the language guides in `dist/guides/`.
 
-[Build a tarball from this checkout](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#typescript)
-and install it with `npm install /path/to/graaf-lang-0.1.0.tgz`, using your
-archive's version. In a browser, serve the adjacent WASM file with the JavaScript.
+Install a release with `npm install @bosun-ai/graaf-lang`. To try the source version,
+[build a tarball from this checkout](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#typescript)
+and install it in your project with `npm install /path/to/bindings/typescript/dist/bosun-ai-graaf-lang-*.tgz`.
+In a browser, serve the adjacent WASM file with the JavaScript.
 
 Use TypeScript 5.4+ and a literal `schema` for a precise return type. A schema
 chosen at runtime can return a structural graph. Get an editable copy with
@@ -15,13 +16,15 @@ before using its entry. `GraafError` includes the document, field and UTF-8 byte
 ranges. Store large integer identifiers as strings to keep their exact values.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
+By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
+
 ## Find a route around review
 
 The graph is a valid DAG. One shortcut lets a path reach `ship` without
 visiting `review`. A checkpoint claim finds that path.
 
 ```ts
-import { Document, type Claim } from "graaf-lang";
+import { Document, type Claim } from "@bosun-ai/graaf-lang";
 
 const source = `Dag {
     entry: start
@@ -54,7 +57,7 @@ Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
 A document keeps its schema and path. Its checked graph creates an analysis view.
 Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
-Use `import * as graaf from "graaf-lang"`. Set `schema` and `document` in `options`. For `suggestEdges`, use `sourceKind` and `targetKind`. For `compare`, use `renames` and `claims`.
+Use `import * as graaf from "@bosun-ai/graaf-lang"`. Set `schema` and `document` in `options`. For `suggestEdges`, use `sourceKind` and `targetKind`. For `compare`, use `renames` and `claims`.
 Use `const checked = doc.checked()`, `const view = checked.analysis()` and `const edit = doc.edit()`.
 
 Queries take node IDs. Node and edge positions start at zero and follow declaration order.

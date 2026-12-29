@@ -1,8 +1,13 @@
 {
-  "name": "graaf-lang",
+  "name": "@bosun-ai/graaf-lang",
   "version": "0.1.0",
   "description": "Read and write typed Graaf graphs with checked routes",
   "license": "MIT",
+  "publishConfig": { "access": "public" },
+  "author": { "name": "Timon Vonk", "url": "https://github.com/timonv" },
+  "contributors": [
+    { "name": "Bosun.ai", "url": "https://github.com/bosun-ai" }
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bosun-ai/graaf-lang.git",

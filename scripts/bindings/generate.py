@@ -20,6 +20,7 @@ def readme(api, language):
     marker = "<!-- Generated from the Rust registry by scripts/bindings/generate.py -->"
     yield path.read_text().split(marker)[0].rstrip()
     yield "\n" + marker
+    yield "By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).\n"
     filename, syntax = {
         "go": ("example/main.go", "go"),
         "python": ("examples/checkpoint.py", "python"),
@@ -42,7 +43,7 @@ def readme(api, language):
         "python": "Use `import graaf_lang as graaf`. Pass `schema=` and `document=` when reading a buffer.",
         "ruby": "Use `require \"graaf\"`. Pass `schema:` and `document:` when reading a buffer.",
         "typescript": (
-            "Use `import * as graaf from \"graaf-lang\"`. Set `schema` and `document` in `options`. "
+            "Use `import * as graaf from \"@bosun-ai/graaf-lang\"`. Set `schema` and `document` in `options`. "
             "For `suggestEdges`, use `sourceKind` and `targetKind`. For `compare`, use `renames` and `claims`."
         ),
         "go": (

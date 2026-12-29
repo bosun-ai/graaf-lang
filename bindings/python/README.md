@@ -5,8 +5,9 @@ The wheel includes the Rust reader, type annotations, `py.typed` and the
 language guides in `graaf_lang/guides/`. Pip installs `typing-extensions`
 for the optional keys in the generated dictionaries.
 
-With CPython 3.10+ and Rust installed, run `python -m pip install .` at the
-repository root. The distribution is called `graaf-lang`. Import `graaf_lang`.
+Install a release with CPython 3.10+ and `python -m pip install graaf-lang`.
+For a source checkout, install Rust and run `python -m pip install .` in the
+repository root. Import `graaf_lang`.
 
 Use `graaf.from_file(path)` for files and `graaf.from_str(text)` for strings.
 `checked.graph()` returns a copy as typed dictionaries. Write it with
@@ -14,6 +15,8 @@ Use `graaf.from_file(path)` for files and `graaf.from_str(text)` for strings.
 `GraafError` to inspect the document, field, byte range and failing route.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
+By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
+
 ## Find a route around review
 
 The graph is a valid DAG. One shortcut lets a path reach `ship` without

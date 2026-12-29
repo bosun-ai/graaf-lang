@@ -2,6 +2,7 @@
 name = "graaf-contracts"
 description = "Outcome requirements and counterexample routes for Graaf graphs"
 version.workspace = true
+authors.workspace = true
 edition.workspace = true
 publish.workspace = true
 repository.workspace = true

@@ -12,12 +12,22 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+AUTHORS = {"Timon Vonk": "https://github.com/timonv", "Bosun.ai": "https://github.com/bosun-ai"}
 LICENSE = (ROOT / "LICENSE").read_text().strip()
 
 
 def readme(language: str, content: str) -> None:
-    expected = (ROOT / "bindings" / language / "README.md").read_text(encoding="utf-8")
+    base = ROOT if language == "rust" else ROOT / "bindings" / language
+    expected = (base / "README.md").read_text(encoding="utf-8")
+    for author, url in AUTHORS.items():
+        assert f"[{author}]({url})" in content, f"{language} README missing {author}"
     assert expected.strip() == content.replace("\r\n", "\n").strip(), f"stale {language} README"
+
+
+def python_metadata(content: bytes) -> None:
+    metadata = message_from_string(content.decode("utf-8"))
+    assert set(name.strip() for name in metadata.get("Author", "").split(",")) == AUTHORS.keys()
+    readme("python", metadata.get_payload())
 
 
 def guides(read, prefix: str) -> None:
@@ -27,6 +37,11 @@ def guides(read, prefix: str) -> None:
 
 
 def check(path: Path) -> None:
+    if path.is_dir():
+        readme("go", (path / "README.md").read_text(encoding="utf-8"))
+        assert (path / "LICENSE").read_text().strip() == LICENSE
+        print(f"Checked {path} (Go module)")
+        return
     if path.suffix == ".whl":
         with zipfile.ZipFile(path) as wheel:
             files = wheel.namelist()
@@ -37,8 +52,7 @@ def check(path: Path) -> None:
             assert "graaf_lang/codegen/api.py" in files
             assert "graaf_lang/codegen/models.py" in files
             guides(wheel.read, "graaf_lang")
-            metadata = wheel.read(f"graaf_lang-{VERSION}.dist-info/METADATA").decode("utf-8")
-            readme("python", message_from_string(metadata).get_payload())
+            python_metadata(wheel.read(f"graaf_lang-{VERSION}.dist-info/METADATA"))
             license_text = wheel.read(f"graaf_lang-{VERSION}.dist-info/licenses/LICENSE")
     elif path.suffix == ".gem":
         assert path.name == f"graaf-lang-{VERSION}.gem"
@@ -62,7 +76,10 @@ def check(path: Path) -> None:
             license_text = archive.extractfile(f"{root}/LICENSE").read()
             if path.suffix == ".tgz":
                 package = json.load(archive.extractfile("package/package.json"))
-                assert package["name"] == "graaf-lang" and package["version"] == VERSION
+                assert package["name"] == "@bosun-ai/graaf-lang" and package["version"] == VERSION
+                assert package["publishConfig"]["access"] == "public"
+                people = [package["author"], *package["contributors"]]
+                assert {person["name"]: person["url"] for person in people} == AUTHORS
                 dist = "package/dist"
                 assert f"{dist}/codegen/native_bg.wasm" in files
                 assert f"{dist}/codegen/native.js" in files
@@ -79,6 +96,9 @@ def check(path: Path) -> None:
                 guides(lambda name: archive.extractfile(name).read(), "package/dist")
             elif path.suffix == ".crate":
                 assert root.endswith(f"-{VERSION}")
+                package = tomllib.load(archive.extractfile(f"{root}/Cargo.toml"))["package"]
+                assert set(package["authors"]) == AUTHORS.keys(), root
+                readme("rust", archive.extractfile(f"{root}/README.md").read().decode("utf-8"))
                 if root == f"graaf-lang-{VERSION}":
                     for guide in ("CONTRIBUTING.md", "SECURITY.md", "docs/compatibility.md", "docs/differences.md", "docs/format.md"):
                         assert f"{root}/{guide}" in files
@@ -87,6 +107,7 @@ def check(path: Path) -> None:
                 assert not any(name.endswith((".ts", ".go", ".wasm", ".py")) for name in files)
             else:
                 assert root == f"graaf_lang-{VERSION}"
+                python_metadata(archive.extractfile(f"{root}/PKG-INFO").read())
                 for name in ("api.py", "models.py"):
                     assert f"{root}/bindings/python/graaf_lang/codegen/{name}" in files, name
                 readme("python", archive.extractfile(f"{root}/bindings/python/README.md").read().decode("utf-8"))

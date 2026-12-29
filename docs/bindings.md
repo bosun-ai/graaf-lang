@@ -125,7 +125,7 @@ Pass claims and explicit ID renames to [`diff.compare`](differences.md) to see h
 
 ## Python
 
-Use CPython 3.10 or later. From a checkout with Rust installed, run the following in a virtual environment. Once published, install the `graaf-lang` distribution with pip.
+With CPython 3.10+, install a release with `python -m pip install graaf-lang`. To build from a checkout with Rust installed, run this in a virtual environment.
 
 ```sh
 python -m pip install .
@@ -152,7 +152,7 @@ The all-feature Rust tests link a Python interpreter. If a Python version manage
 The ESM package runs in Node 22+ and modern browsers. It includes WebAssembly and TypeScript declarations. The Node entry reads the adjacent module from disk. Browsers fetch it once using top-level await. Keep the emitted `.wasm` file next to the JavaScript or let your bundler handle its relative URL. Serve it as `application/wasm`.
 
 ```ts
-import * as graaf from "graaf-lang";
+import * as graaf from "@bosun-ai/graaf-lang";
 
 const options = { schema: "Dag", document: "example.graaf" } as const;
 const checked = graaf.fromStr("Dag { entry: a a: Node b: Node a -> b }", options);
@@ -169,11 +169,11 @@ version=$(cargo metadata --all-features --locked --format-version 1 | jq -r '.pa
 cargo install wasm-bindgen-cli --version "=$version" --locked
 cd bindings/typescript
 npm ci --ignore-scripts
-npm pack
-sh test-package.sh "$PWD"/graaf-lang-*.tgz
+npm pack --pack-destination ./dist
+sh test-package.sh "$PWD"/dist/*.tgz
 ```
 
-Use `npm install /path/to/graaf-lang-0.1.0.tgz` in another project, substituting the archive you built. After publication use `npm install graaf-lang`.
+Use `npm install /path/to/bindings/typescript/dist/bosun-ai-graaf-lang-*.tgz` in another project, substituting the archive you built. Install a release with `npm install @bosun-ai/graaf-lang`.
 
 ## Go
 
@@ -216,11 +216,11 @@ go test -race ./...
 
 Point another local Go project at this directory with `go mod edit -replace github.com/bosun-ai/graaf-lang/bindings/go=/absolute/path/to/graaf-lang/bindings/go` and run `go mod tidy` after adding the import.
 
-Until the first Go release, use the local build above. The main branch contains only the sources. A future module tag will include the tested WASI binary so consumers can use `go get` without Rust or cgo.
+Install a release with `go get github.com/bosun-ai/graaf-lang/bindings/go@latest`. Each module tag includes the tested WASI binary, so consumers can use it without Rust or cgo. On `main`, use the local build above.
 
 ## Ruby
 
-Use Ruby 3.3+ on a platform supported by the `wasmtime` gem. Build the gem from the repository root with Rust installed.
+Use Ruby 3.3+ on a platform supported by the `wasmtime` gem. Install a release with `gem install graaf-lang` or build the gem from the repository root with Rust installed.
 
 ```sh
 rustup target add wasm32-wasip1
