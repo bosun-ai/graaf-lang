@@ -676,34 +676,29 @@ fn editor_offers_only_the_keys_available_in_the_current_record() {
 }
 
 #[test]
-fn the_writer_wraps_prose_without_changing_one_byte_of_the_value() {
-    let interpolation = r#"{{ customer.name | default(value="a long }} fallback with spaces, quotes and punctuation") | upper }}"#;
+fn the_writer_puts_every_line_of_a_text_on_its_own_line() {
     let more = "Read all the notes carefully before proposing a change. Then explain what you would change and why it matters. ";
     let link = format!("https://example.test/{}", "word/".repeat(25));
-    let code = "\x60a long inline command --with arguments and a | pipe --option 'an argument'\x60";
     for value in [
         more.repeat(6),
-        format!("{more}{interpolation} and tell us what happened. {more}"),
-        format!("{more}Use {link} for reference. {more}"),
-        format!("{more}{code} then continue the explanation. {more}"),
+        format!("{more}Use {link} for {{{{ customer.name | upper }}}}. {more}"),
         format!("Café 🚲  {}  \n\n{}  \n", more.repeat(2), more.repeat(3)),
         format!("{}Use  two   spaces and\ttabs.  \n", more.repeat(3)),
+        format!("{{% if team %}}\n{more}\n    {more}\n{{% endif %}}\n\n\n{more}"),
+        "- one\n- two".into(),
     ] {
         let source = PIPELINE.replace("\"Ship 🚀\"", &serde_json::to_string(&value).unwrap());
         let build = graaf::from_str::<Build>(&source).unwrap();
         let text = graaf::to_string(build.graph()).unwrap();
-        assert!(text.contains("title: >\"\"\"\n"), "{text}");
-        for line in text.lines() {
-            assert!(
-                line.chars().count() <= 100 || line.contains(&link) || line.contains(interpolation),
-                "{line}"
-            );
-        }
-        for atom in [link.as_str(), interpolation, code] {
-            if value.contains(atom) {
-                assert!(text.contains(atom), "{text}");
+        let mut block = String::from("title: \"\"\"\n");
+        for line in value.split('\n') {
+            if !line.is_empty() {
+                block.push_str("        ");
             }
+            block.push_str(line);
+            block.push('\n');
         }
+        assert!(text.contains(&format!("{block}        \"\"\"\n")), "{text}");
         let reopened = graaf::from_str::<Build>(&text).unwrap();
         assert_eq!(build.graph(), reopened.graph(), "{text}");
         assert_eq!(graaf::to_string(reopened.graph()).unwrap(), text);
@@ -719,24 +714,50 @@ fn the_writer_wraps_prose_without_changing_one_byte_of_the_value() {
 }
 
 #[test]
-fn template_tags_only_protect_their_own_lines() {
-    let paragraph =
-        "Explain which callers depend on this behavior and how to reproduce it. ".repeat(5);
-    let branch = r#"{% if team | default(value="a long team name") == "first" %}"#;
-    let value = format!("{branch}\n{paragraph}\n{{% endif %}}\n{paragraph}");
-    let source = PIPELINE.replace("\"Ship 🚀\"", &serde_json::to_string(&value).unwrap());
-    let build = graaf::from_str::<Build>(&source).unwrap();
-    let text = graaf::to_string(build.graph()).unwrap();
-    assert!(text.contains("title: >\"\"\"\n"), "{text}");
-    assert!(text.contains(branch));
-    assert!(
-        text.lines().all(|line| line.chars().count() <= 100),
-        "{text}"
-    );
-    assert_eq!(
-        graaf::from_str::<Build>(&text).unwrap().graph(),
-        build.graph()
-    );
+fn formatting_turns_a_folded_block_into_a_literal_block_with_the_same_text() {
+    let long =
+        "Explain which callers depend on this behavior\n    and how to reproduce it. ".repeat(5);
+    for (body, value) in [
+        (long.as_str(), long.replace("\n    ", " ")),
+        (
+            "One\n    paragraph.\n\n    Another.",
+            "One paragraph.\nAnother.".into(),
+        ),
+        ("One.\n\n\n    Another.", "One.\n\nAnother.".into()),
+        (
+            "Steps:\n\n    - one\n\n    - two",
+            "Steps:\n- one\n- two".into(),
+        ),
+        (
+            "Run:\n\n        cargo test\n\n    Done.",
+            "Run:\n    cargo test\nDone.".into(),
+        ),
+        (
+            "{% if team %}\n\n    Hello\n    team.\n\n    {% endif %}",
+            "{% if team %}\nHello team.\n{% endif %}".into(),
+        ),
+        ("One.\n\n    Another.\n", "One.\nAnother.\n".into()),
+        (
+            "Print\n    \"\"\"this\"\"\".\n\n    Done.",
+            "Print \"\"\"this\"\"\".\nDone.".into(),
+        ),
+    ] {
+        let fence = if value.contains("\"\"\"") {
+            "\"\"\"\""
+        } else {
+            "\"\"\""
+        };
+        let folded = format!(">{fence}\n    {body}\n    {fence}");
+        let checked = graaf::from_str::<Build>(&PIPELINE.replace("\"Ship 🚀\"", &folded)).unwrap();
+        assert_eq!(checked.graph().title, value);
+        let text = graaf::to_string(checked.graph()).unwrap();
+        assert!(text.contains(&format!("title: {fence}\n")), "{text}");
+        assert_eq!(
+            graaf::from_str::<Build>(&text).unwrap().graph(),
+            checked.graph(),
+            "{text}"
+        );
+    }
 }
 
 #[test]
@@ -775,7 +796,7 @@ fn adjacent_triple_quotes_mean_empty_even_at_the_end_of_a_line() {
 }
 
 #[test]
-fn literal_blocks_and_indivisible_values_stay_literal() {
+fn scripts_and_template_expressions_survive_formatting() {
     let argument = "many spaces inside an opaque expression ".repeat(6);
     for value in [
         format!("{{{{ object | default(value='{argument}') }}}}"),
@@ -804,7 +825,7 @@ fn literal_blocks_and_indivisible_values_stay_literal() {
 }
 
 #[test]
-fn folding_is_explicit_and_never_changes_existing_block_strings() {
+fn literal_and_folded_blocks_are_read_by_their_own_rules() {
     for (open, title) in [
         ("\"\"\"", "one\ntwo\n\nthree\n"),
         (">\"\"\"", "one two\nthree\n"),

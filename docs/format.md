@@ -81,8 +81,6 @@ check: ShellCommand("""
 
 For a block that starts with a newline and closes on its own line, the first newline and the newline before the closing delimiter are framing. The whitespace before the closing delimiter is removed from each line that starts with that exact prefix. Line breaks in this form become LF on both Windows and Unix. Add a blank line before the closing delimiter to retain a final newline. To include a literal carriage return, write `"first\r\nsecond"` in a regular string. The formatter uses a JSON string when the value contains a carriage return.
 
-### Folding long prose
-
 If the text contains three consecutive double quotes, open and close the block with a longer run of quotes. Put the opening quotes on their own line after the field name. The formatter chooses the shortest delimiter that works. Six consecutive quotes (`""""""`) always mean an empty string, so use seven to enclose a run of five or six.
 
 ```graaf
@@ -91,20 +89,31 @@ script: """"
     """"
 ```
 
-Use `>"""` to put one long value on several lines. Between adjacent nonempty lines the reader supplies one space. Each empty line contributes one newline. The opening and closing lines and indentation follow the same rules as literal blocks.
+The formatter writes text with line breaks, and text too long for a quoted string, as a literal block. It never wraps a line, so a line break in the document is a line break in the value. Long lines can extend past the margin. Graaf leaves template expressions in braces and their contents alone. It never evaluates them. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
+
+### Folded blocks
+
+The reader also accepts blocks that open with `>"""`. Between adjacent nonempty lines it supplies one space. Each empty line contributes one newline. The opening and closing lines and indentation follow the same rules as literal blocks.
 
 ```graaf
 description: >"""
-    Read the open issues and summarize the changes
-    for {{ audience | default(value="the maintainers") }}.
+    Read the open issues
+    and summarize the changes.
 
     Include links.
     """
 ```
 
-The result is one sentence followed by a newline and `Include links.`. Graaf leaves the braces and their contents alone. It never evaluates expressions.
+The result is one sentence followed by a newline and `Include links.`. Formatting the document writes the same value as a literal block:
 
-The formatter aims for 100 characters including indentation. It breaks prose at single spaces between words. URLs, quoted spans, expressions in braces and inline code can extend past the margin. It leaves indented lines and template control lines alone. A fenced example, a multiline tag or a raw template region keeps the whole block literal. Literal `"""` blocks keep all line breaks, including shell continuations. Formatting can change the spelling of a string but always preserves the decoded value. [Round-trip tests](../tests/pipeline.rs) cover both writer APIs.
+```graaf
+description: """
+    Read the open issues and summarize the changes.
+    Include links.
+    """
+```
+
+Edits elsewhere in a document leave a folded block as it is.
 
 ## Short declarations
 
