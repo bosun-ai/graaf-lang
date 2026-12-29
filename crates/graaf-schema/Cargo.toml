@@ -1,7 +1,7 @@
 [package]
 name = "graaf-schema"
 description = "Describe node types, edges and rules for Graaf graphs"
-keywords = ["graph", "schema", "serde"]
+keywords = ["graaf", "graph", "schema", "serde"]
 categories = ["data-structures"]
 version.workspace = true
 authors.workspace = true

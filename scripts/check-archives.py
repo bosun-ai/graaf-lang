@@ -38,6 +38,7 @@ def python_metadata(content: bytes) -> None:
     assert metadata["Summary"] == WORKSPACE["description"], "PyPI summary differs from Cargo"
     assert set(metadata["Keywords"].split(",")) == set(WORKSPACE["keywords"])
     assert "Typing :: Typed" in metadata.get_all("Classifier")
+    assert "Topic :: File Formats" in metadata.get_all("Classifier"), "Missing PyPI file format topic"
     urls = dict(item.split(", ", 1) for item in metadata.get_all("Project-URL"))
     assert urls.items() >= {
         **AUTHORS, "Homepage": f"{REPO}#readme", "Repository": REPO,
@@ -101,7 +102,7 @@ def check(path: Path) -> None:
                 assert package["name"] == "@bosun-ai/graaf-lang" and package["version"] == VERSION
                 assert package["publishConfig"]["access"] == "public"
                 assert package["description"] == WORKSPACE["description"], "npm description differs from Cargo"
-                assert set(WORKSPACE["keywords"]) <= set(package["keywords"])
+                assert set(package["keywords"]) == set(WORKSPACE["keywords"]), "npm keywords differ from Cargo"
                 assert package["license"] == WORKSPACE["license"]
                 assert package["homepage"] == f"{REPO}#readme"
                 assert package["bugs"]["url"] == f"{REPO}/issues"
@@ -129,7 +130,8 @@ def check(path: Path) -> None:
                 package = tomllib.load(archive.extractfile(f"{root}/Cargo.toml"))["package"]
                 assert set(package["authors"]) == AUTHORS.keys(), root
                 assert package["repository"] == REPO and package["license"] == WORKSPACE["license"], root
-                assert package.get("keywords") and package.get("categories"), f"{root} missing search metadata"
+                assert {"graaf", "graph"} <= set(package.get("keywords", [])), f"{root} missing format keywords"
+                assert package.get("categories"), f"{root} missing categories"
                 if package["name"] == "graaf-lang":
                     assert package["description"] == WORKSPACE["description"]
                     assert package["keywords"] == WORKSPACE["keywords"]

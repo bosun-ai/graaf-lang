@@ -1,7 +1,7 @@
 [package]
 name = "graaf-edit"
 description = "Edit Graaf documents while preserving comments and formatting"
-keywords = ["graph", "editing", "formatting"]
+keywords = ["graaf", "graph", "editing", "formatting"]
 categories = ["text-processing"]
 version.workspace = true
 authors.workspace = true

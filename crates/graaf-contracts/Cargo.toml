@@ -1,7 +1,7 @@
 [package]
 name = "graaf-contracts"
 description = "Check required outcomes along paths in Graaf graphs"
-keywords = ["graph", "workflow", "verification"]
+keywords = ["graaf", "graph", "contracts", "verification"]
 categories = ["algorithms"]
 version.workspace = true
 authors.workspace = true

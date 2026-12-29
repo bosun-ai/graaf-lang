@@ -1,7 +1,7 @@
 [package]
 name = "graaf-core"
 description = "Store and traverse checked Graaf graphs with compact adjacency lists"
-keywords = ["graph", "adjacency", "data-structures"]
+keywords = ["graaf", "graph", "adjacency", "data-structures"]
 categories = ["data-structures"]
 version.workspace = true
 authors.workspace = true
