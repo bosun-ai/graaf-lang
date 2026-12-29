@@ -12,19 +12,26 @@ trap 'rm -rf "$out"' EXIT
 mkdir "$out/Graaf"
 export LEAN_PATH="$out"
 
+check_lean() {
+  lean -DwarningAsError=true -Dlinter.missingDocs=true "$@"
+}
+
+# Build imports first so each proof sees the modules it depends on.
 for module in Chain Reachability Policy Rank Contracts Outcomes Decision Conjunction Relations Analysis Identity Difference; do
-  lean -DwarningAsError=true -o "$out/Graaf/$module.olean" "Graaf/$module.lean"
+  check_lean -o "$out/Graaf/$module.olean" "Graaf/$module.lean"
 done
-lean -DwarningAsError=true Checks.lean
-lean -DwarningAsError=true ContractTests.lean
-lean -DwarningAsError=true Audit.lean
-lean -DwarningAsError=true --run DecisionCases.lean > "$out/decisions.txt"
+check_lean Checks.lean
+check_lean ContractTests.lean
+check_lean Audit.lean
+
+# Compare with the same files the Rust tests read. Keep generated output temporary.
+check_lean --run DecisionCases.lean > "$out/decisions.txt"
 diff -u decisions.txt "$out/decisions.txt"
-lean -DwarningAsError=true --run ConjunctionCases.lean > "$out/conjunctions.txt"
+check_lean --run ConjunctionCases.lean > "$out/conjunctions.txt"
 diff -u conjunctions.txt "$out/conjunctions.txt"
-lean -DwarningAsError=true --run RelationCases.lean > "$out/relations.txt"
+check_lean --run RelationCases.lean > "$out/relations.txt"
 diff -u relations.txt "$out/relations.txt"
-lean -DwarningAsError=true --run AnalysisCases.lean > "$out/analysis.txt"
+check_lean --run AnalysisCases.lean > "$out/analysis.txt"
 diff -u analysis.txt "$out/analysis.txt"
-lean -DwarningAsError=true --run DifferenceCases.lean > "$out/differences.txt"
+check_lean --run DifferenceCases.lean > "$out/differences.txt"
 diff -u differences.txt "$out/differences.txt"
