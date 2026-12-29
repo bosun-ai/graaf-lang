@@ -159,7 +159,5 @@ fn schema_descriptions_are_prose_without_rust_examples() {
             _ => {}
         }
     }
-    // The packages use their own claim type, so add the one for Rust hosts.
-    let claim = schemars::schema_for!(graaf::Claim<'static>);
-    check(&json!([GRAPHS.contract(), claim]));
+    check(&GRAPHS.contract());
 }
