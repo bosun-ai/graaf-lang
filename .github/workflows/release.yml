@@ -179,9 +179,8 @@ jobs:
           node-version: "24"
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - run: npm publish --ignore-scripts --access public "dist/graaf-lang-$VERSION.tgz"
+      - run: npm publish --ignore-scripts --access public ./dist/*.tgz
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   go:

@@ -1,4 +1,4 @@
-import { schemaFor, schemas, fromStr, toString, expected, type Graph, type Options } from "graaf-lang";
+import { schemaFor, schemas, fromStr, toString, expected, type Graph, type Options } from "@bosun-ai/graaf-lang";
 
 const options: Options = {schema: "Dag", document: "example.graaf"};
 const graph: Graph = fromStr("Dag { entry: a a: Node }", options).graph();
@@ -40,7 +40,7 @@ toString(net, {schema: "Dag"});
 // @ts-expect-error A route graph cannot be printed as a structural graph.
 toString(graph, {schema: "Multigraph"});
 
-import * as graaf from "graaf-lang";
+import * as graaf from "@bosun-ai/graaf-lang";
 // A type parameter alone cannot select a schema in the Rust reader.
 const structural: Options<"Multigraph"> = {schema: "Multigraph"};
 const network: graaf.Checked<"Multigraph"> = fromStr("Multigraph {}", structural);

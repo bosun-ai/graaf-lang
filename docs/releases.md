@@ -30,9 +30,11 @@ The release PR updates `workspace.package.version`, Rust dependencies and `Cargo
 | crates.io | `graaf-schemars`, `graaf-edit`, `graaf-analysis`, `graaf-diff`, `graaf-bindings` | Optional schema interop, editing, analysis, comparison and host registry |
 | GitHub | `vX.Y.Z` | Release and shared changelog |
 | PyPI | `graaf-lang` | Python source archive and CPython stable-ABI wheels |
-| npm | `graaf-lang` | ESM, TypeScript declarations and WebAssembly |
-| Go | `bindings/go/vX.Y.Z` | Go module containing the tested WASI binary |
+| npm | `@bosun-ai/graaf-lang` | ESM, TypeScript declarations and WebAssembly |
+| Go | `github.com/bosun-ai/graaf-lang/bindings/go` | `bindings/go/vX.Y.Z` tag with the tested WASI binary |
 | RubyGems | `graaf-lang` | Ruby module, RBS signatures and the tested WASI binary |
+
+The [npm scope](https://docs.npmjs.com/creating-and-publishing-an-organization-scoped-package/) and [Go module path](https://go.dev/ref/mod#module-path) identify Bosun. [PyPI](https://docs.pypi.org/organization-accounts/org-acc-faq/) and [RubyGems](https://guides.rubygems.org/organizations/) let organizations manage ownership. Each registry requires a unique name. Users install `graaf-lang` on either service.
 
 ## Check without publishing
 
@@ -70,11 +72,11 @@ Use owner `bosun-ai`, repository `graaf-lang` and workflow filename `release.yml
 | --- | --- | --- |
 | `crates-io` | Set a short-lived `CARGO_REGISTRY_TOKEN` that can register new crates and publish updates. | Set up [trusted publishing](https://crates.io/docs/trusted-publishing) for all 11 crates, then remove the token. Release-plz obtains credentials as needed. |
 | `pypi` | Create a [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for `graaf-lang`. | Keep the trusted publisher. No API key is needed. |
-| `npm` | Set up a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `graaf-lang`. If npm requires the package to exist first, use a short-lived granular `NPM_TOKEN` for the initial upload. | Remove the bootstrap token. Keep the repository URL in `package.json` aligned with GitHub. |
+| `npm` | For the first public upload, use a short-lived [granular `NPM_TOKEN`](https://docs.npmjs.com/about-access-tokens/) with **Read and write (publish and stage)** on the `@bosun-ai` package scope. Follow [npm’s CI requirements](https://docs.npmjs.com/using-private-packages-in-a-ci-cd-workflow/) and the organization’s two-factor policy. | Revoke the token and configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) on `@bosun-ai/graaf-lang`. Explicitly allow `npm publish` for automatic distribution. |
 | `go` | Allow the workflow token to create `bindings/go/v*` tags. | No registry secret is needed. |
 | `rubygems` | Add a [pending publisher](https://guides.rubygems.org/trusted-publishing/) for `graaf-lang`. Set the environment variable `RUBYGEMS_OWNER_ID` to the numeric RubyGems account ID. | Remove that variable after the gem is registered. |
 
-Set up npm close to the release date. [Unverified publisher configurations expire after two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry). The first Rust upload may hit the [new-crate rate limit](https://crates.io/docs/rate-limits). The workflow retries throttling up to three times, waiting just over ten minutes between attempts.
+Configure the npm trusted publisher just before the first release that will use it. [Unverified publisher configurations expire after two days](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry). The first Rust upload may hit the [new-crate rate limit](https://crates.io/docs/rate-limits). The workflow retries throttling up to three times, waiting just over ten minutes between attempts.
 
 The Go [module tag](https://go.dev/ref/mod#vcs-version) points to a [separate commit](../scripts/go-commit.sh) with the tested WASI binary, guides and fixtures. Go module archives skip symlinks, so the script places the `codegen/_api.go` contents in `codegen.go` for that tag. It uses a temporary Git index and leaves `main` unchanged. CI extracts the module and runs its tests and examples outside the checkout.
 

@@ -76,7 +76,8 @@ def check(path: Path) -> None:
             license_text = archive.extractfile(f"{root}/LICENSE").read()
             if path.suffix == ".tgz":
                 package = json.load(archive.extractfile("package/package.json"))
-                assert package["name"] == "graaf-lang" and package["version"] == VERSION
+                assert package["name"] == "@bosun-ai/graaf-lang" and package["version"] == VERSION
+                assert package["publishConfig"]["access"] == "public"
                 people = [package["author"], *package["contributors"]]
                 assert {person["name"]: person["url"] for person in people} == AUTHORS
                 dist = "package/dist"

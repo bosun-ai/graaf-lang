@@ -152,7 +152,7 @@ The all-feature Rust tests link a Python interpreter. If a Python version manage
 The ESM package runs in Node 22+ and modern browsers. It includes WebAssembly and TypeScript declarations. The Node entry reads the adjacent module from disk. Browsers fetch it once using top-level await. Keep the emitted `.wasm` file next to the JavaScript or let your bundler handle its relative URL. Serve it as `application/wasm`.
 
 ```ts
-import * as graaf from "graaf-lang";
+import * as graaf from "@bosun-ai/graaf-lang";
 
 const options = { schema: "Dag", document: "example.graaf" } as const;
 const checked = graaf.fromStr("Dag { entry: a a: Node b: Node a -> b }", options);
@@ -169,11 +169,11 @@ version=$(cargo metadata --all-features --locked --format-version 1 | jq -r '.pa
 cargo install wasm-bindgen-cli --version "=$version" --locked
 cd bindings/typescript
 npm ci --ignore-scripts
-npm pack
-sh test-package.sh "$PWD"/graaf-lang-*.tgz
+npm pack --pack-destination ./dist
+sh test-package.sh "$PWD"/dist/*.tgz
 ```
 
-Use `npm install /path/to/graaf-lang-*.tgz` in another project, substituting the archive you built. Install a release with `npm install graaf-lang`.
+Use `npm install /path/to/bindings/typescript/dist/bosun-ai-graaf-lang-*.tgz` in another project, substituting the archive you built. Install a release with `npm install @bosun-ai/graaf-lang`.
 
 ## Go
 

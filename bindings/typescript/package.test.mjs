@@ -1,8 +1,8 @@
-import * as graaf from "graaf-lang";
+import * as graaf from "@bosun-ai/graaf-lang";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { expected, toString, GraafError, fromStr, schemaFor, schemas } from "graaf-lang";
+import { expected, toString, GraafError, fromStr, schemaFor, schemas } from "@bosun-ai/graaf-lang";
 
 const source = readFileSync(new URL("../fixtures/publish.graaf", import.meta.url), "utf8");
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/publish.json", import.meta.url), "utf8"));

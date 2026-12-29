@@ -1,4 +1,4 @@
-import { Document, type Claim } from "graaf-lang";
+import { Document, type Claim } from "@bosun-ai/graaf-lang";
 
 const source = `Dag {
     entry: start

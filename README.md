@@ -39,7 +39,7 @@ The [Rust schema](examples/release/schema.rs) uses Serde and Graaf derives to de
 | --- | --- | --- |
 | Rust | `cargo add graaf-lang --features proofs` and `cargo add serde --features derive` | [Define a schema](#rust) |
 | Python 3.10+ | `python -m pip install graaf-lang` | [Python example](#python) |
-| TypeScript · Node 22+ or browser | `npm install graaf-lang` | [TypeScript example](#typescript) |
+| TypeScript · Node 22+ or browser | `npm install @bosun-ai/graaf-lang` | [TypeScript example](#typescript) |
 | Go 1.25+ | `go get github.com/bosun-ai/graaf-lang/bindings/go@latest` | [Go example](#go) |
 | Ruby 3.3+ | `gem install graaf-lang` | [Ruby example](#ruby) |
 
@@ -150,7 +150,7 @@ else:
 Use a Node ES module for this example. In the browser, pass a `File` to `fromFile`.
 
 ```ts
-import { fromFile } from "graaf-lang";
+import { fromFile } from "@bosun-ai/graaf-lang";
 
 const graph = await fromFile("review.graaf", { schema: "Dag" });
 const verdict = graph.analysis().prove({
