@@ -5,6 +5,8 @@ members = ["crates/graaf-schemars", "crates/*", "bindings"]
 resolver = "3"
 
 [workspace.package]
+description = "A typed language for writing and checking graphs in plain text"
+keywords = ["graph", "workflow", "dag", "schema", "dependencies"]
 authors = ["Timon Vonk", "Bosun.ai"]
 version = "0.1.1"
 edition = "2024"
@@ -21,7 +23,9 @@ pedantic = "deny"
 
 [package]
 name = "graaf-lang"
-description = "Typed graph documents with checked topology"
+description.workspace = true
+keywords.workspace = true
+categories = ["data-structures", "parser-implementations"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

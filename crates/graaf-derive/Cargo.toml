@@ -1,6 +1,8 @@
 [package]
 name = "graaf-derive"
-description = "Serde-aware graph schema derives for Graaf"
+description = "Derive Graaf schemas from Rust types that use Serde"
+keywords = ["graph", "schema", "derive", "serde"]
+categories = ["development-tools"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

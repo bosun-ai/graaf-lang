@@ -10,6 +10,12 @@ gem install --local --no-document "$1"
 installed=$(ruby -rgraaf -e '
   gem = Gem.loaded_specs.fetch("graaf-lang")
   abort "Unexpected gem authors" unless gem.authors == ["Timon Vonk", "Bosun.ai"]
+  abort "Unexpected gem license" unless gem.license == "MIT"
+  abort "Unexpected gem homepage" unless gem.homepage == "https://github.com/bosun-ai/graaf-lang"
+  abort "Unexpected gem description" unless gem.description == File.read("../../src/intro.md").delete("*`").strip
+  %w[source_code_uri documentation_uri bug_tracker_uri changelog_uri].each do |link|
+    abort "Missing #{link}" unless gem.metadata.fetch(link).start_with?("#{gem.homepage}/")
+  end
   puts gem.full_gem_path
 ')
 sh ../../scripts/check-quickstart.sh ruby

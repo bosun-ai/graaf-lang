@@ -1,6 +1,8 @@
 [package]
 name = "graaf-schema"
-description = "Graph roles, ports and host rules for Graaf"
+description = "Describe node types, edges and rules for Graaf graphs"
+keywords = ["graph", "schema", "serde"]
+categories = ["data-structures"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

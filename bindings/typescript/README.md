@@ -1,27 +1,33 @@
 # Graaf for TypeScript
 
-Catch missing references and inspect paths in Node 22+ or a browser. The ESM
-package includes the Rust reader compiled to WebAssembly, TypeScript declarations
-and the language guides in `dist/guides/`.
+Graaf is a typed language for writing and checking graphs in plain text.
 
-Install a release with `npm install @bosun-ai/graaf-lang`. To try the source version,
-[build a tarball from this checkout](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#typescript)
-and install it in your project with `npm install /path/to/bindings/typescript/dist/bosun-ai-graaf-lang-*.tgz`.
-In a browser, serve the adjacent WASM file with the JavaScript.
+A **graph** shows how things connect, from steps in a workflow to calls between functions.
+In `start -> review -> ship`, the steps are **nodes** and the arrows are **edges**.
 
-Use TypeScript 5.4+ and a literal `schema` for a precise return type. A schema
-chosen at runtime can return a structural graph. Get an editable copy with
-`const graph = checked.graph()`. Check `"entry" in graph`
-before using its entry. `GraafError` includes the document, field and UTF-8 byte
-ranges. Store large integer identifiers as strings to keep their exact values.
+Tell Graaf that every path from `start` to `ship` must go through `review`.
+If an agent adds `start -> ship`, Graaf shows you the shortcut before you run
+the workflow.
+
+<!-- End of the introduction from src/intro.md -->
+
+## Install
+
+```sh
+npm install @bosun-ai/graaf-lang
+```
+
+Use Node 22 or later, or a modern browser. The package includes TypeScript
+declarations. In a browser, serve the `.wasm` file next to the JavaScript.
+
+[TypeScript guide and source build](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#typescript) · Offline guides in `dist/guides/`.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
 By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
 
 ## Find a route around review
 
-The graph is a valid DAG. One shortcut lets a path reach `ship` without
-visiting `review`. A checkpoint claim finds that path.
+The example checks the review rule twice, before and after removing the shortcut.
 
 ```ts
 import { Document, type Claim } from "@bosun-ai/graaf-lang";

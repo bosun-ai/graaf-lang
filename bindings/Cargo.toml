@@ -1,6 +1,7 @@
 [package]
 name = "graaf-packages"
-description = "Opt-in Python, TypeScript, Go and Ruby packages for Graaf"
+description.workspace = true
+keywords.workspace = true
 edition.workspace = true
 version.workspace = true
 authors.workspace = true

@@ -1,6 +1,8 @@
 [package]
 name = "graaf-diff"
-description = "Semantic differences and policy changes in checked Graaf graphs"
+description = "Compare Graaf graphs and see which rules a change affects"
+keywords = ["graph", "diff", "workflow"]
+categories = ["algorithms"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

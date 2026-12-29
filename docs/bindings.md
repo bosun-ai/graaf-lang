@@ -125,7 +125,7 @@ Pass claims and explicit ID renames to [`diff.compare`](differences.md) to see h
 
 ## Python
 
-With CPython 3.10+, install a release with `python -m pip install graaf-lang`. To build from a checkout with Rust installed, run this in a virtual environment.
+With CPython 3.10+, install a release with `python -m pip install graaf-lang`. To build from source, install Rust, activate a virtual environment and run this from the repository root.
 
 ```sh
 python -m pip install .
@@ -159,6 +159,8 @@ const checked = graaf.fromStr("Dag { entry: a a: Node b: Node a -> b }", options
 console.log(checked.analysis().shortestPath("a", "b")?.nodes);
 ```
 
+Use TypeScript 5.4+ with a literal `schema` for a precise return type. If you choose a schema at runtime, check `"entry" in graph` before using its entry. `checked.graph()` returns an editable copy.
+
 Use `await graaf.fromFile(file, options)` with a browser `File`. The Node entry also accepts a path or file URL. `await graaf.toWriter(writer, graph, options)` accepts a writer with a `write(text)` method. Catch `GraafError` for document failures. JavaScript numbers cannot represent every Graaf integer. The adapter rejects non-finite numbers and integers outside the safe range. Store exact large identifiers as strings.
 
 Build from the checkout with Node, npm, stable Rust and the **same version** of `wasm-bindgen-cli` as `wasm-bindgen` in the workspace lockfile. The following commands use jq.
@@ -169,11 +171,11 @@ version=$(cargo metadata --all-features --locked --format-version 1 | jq -r '.pa
 cargo install wasm-bindgen-cli --version "=$version" --locked
 cd bindings/typescript
 npm ci --ignore-scripts
-npm pack --pack-destination ./dist
+sh pack.sh
 sh test-package.sh "$PWD"/dist/*.tgz
 ```
 
-Use `npm install /path/to/bindings/typescript/dist/bosun-ai-graaf-lang-*.tgz` in another project, substituting the archive you built. Install a release with `npm install @bosun-ai/graaf-lang`.
+The packaging script sets the npm version from Cargo before it runs `npm pack`. Use `npm install /path/to/bindings/typescript/dist/bosun-ai-graaf-lang-*.tgz` in another project, substituting the archive you built. Install a release with `npm install @bosun-ai/graaf-lang`.
 
 ## Go
 
@@ -317,8 +319,9 @@ python scripts/bindings/generate.py --check
 2. For a new operation that calls Rust, add the owner, arguments, result and short help in [the Rust registry](../crates/graaf-bindings/src/api.rs). Schemars describes each registered schema and its Serde records. Run `cargo run --locked -p graaf-packages --features generate --bin graaf-api` to inspect both the operation contract and the Rust inventory.
 3. [Record generation](../scripts/bindings/records.py) names the JSON values, byte spans and variants in the schema. [datamodel-code-generator](https://github.com/datamodel-code-generator/datamodel-code-generator) writes Python `TypedDict` definitions. [json-schema-to-typescript](https://github.com/bcherny/json-schema-to-typescript) writes the TypeScript declarations. The Go and Ruby generators use the same Rust contract for named Go types, variant constants and RBS signatures. Go keeps payloads as `json.RawMessage`. Ruby exposes the same string keys as Serde.
 4. [The generator](../scripts/bindings/generate.py) also writes dispatch calls, analysis and edit methods, and reference tables. [The inventory check](../scripts/bindings/reference.py) requires a place for each Rust method. It accounts for local methods, simple fields and Rust-specific hooks. The adapters handle loading, files, checked values, revision identity and language-specific encodings.
-5. To change a README example, edit its runnable file and regenerate. CI checks the generated files, exercises the examples and looks up the documented methods in the packages. Archive checks compare each included guide with `docs/`.
+5. To change the opening of all five READMEs, edit [the shared introduction](../src/intro.md) and regenerate. Rustdoc includes it directly. RubyGems uses it as plain text. To change a README example, edit its runnable file and regenerate.
 
+The [workspace manifest](../Cargo.toml) sets the package summary and search keywords. Python reads both from Cargo. Ruby uses the summary. Keep the npm description and keywords in sync in `bindings/typescript/package.json`. CI checks the metadata, READMEs and guides in the built packages and runs the examples.
 
 ## Cargo features
 

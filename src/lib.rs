@@ -1,3 +1,4 @@
+#![doc = include_str!("intro.md")]
 #![doc = include_str!("guide.md")]
 #![doc = include_str!("schema_errors.md")]
 #![cfg_attr(all(doctest, feature = "proofs"), doc = include_str!("../README.md"))]

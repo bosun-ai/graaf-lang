@@ -1,37 +1,33 @@
 # Graaf for Go
 
-Check graph documents with a reusable engine. The module embeds the Rust reader
-as WebAssembly, runs without cgo and includes the language guides in `guides/`.
+Graaf is a typed language for writing and checking graphs in plain text.
 
-With Go 1.25+, install a release in your module with
-`go get github.com/bosun-ai/graaf-lang/bindings/go@latest`.
-Each module tag includes the compiled reader.
+A **graph** shows how things connect, from steps in a workflow to calls between functions.
+In `start -> review -> ship`, the steps are **nodes** and the arrows are **edges**.
 
-To build from source, install Rust and run these commands from `bindings/go`.
+Tell Graaf that every path from `start` to `ship` must go through `review`.
+If an agent adds `start -> ship`, Graaf shows you the shortcut before you run
+the workflow.
+
+<!-- End of the introduction from src/intro.md -->
+
+## Install
 
 ```sh
-rustup target add wasm32-wasip1
-go generate ./...
-go run ./example
+go get github.com/bosun-ai/graaf-lang/bindings/go@latest
 ```
 
-To use this checkout in another project, add a `replace` directive for
-`github.com/bosun-ai/graaf-lang/bindings/go` pointing to this directory.
+Use Go 1.25 or later. The module includes the reader, so you can run the
+example without Rust or cgo. Reuse an `Engine` across concurrent calls.
 
-Reuse one `Engine` across concurrent calls. Use `errors.As` with `*graaf.Error`
-to inspect the document, field and byte offsets. `Graph` stores all three
-shipped schemas. The entry is empty for `Multigraph`. `Node.Kind.Data` and metadata
-use `json.RawMessage` to preserve numbers and null. `Node.Requires` is a
-slice of requirements for either one fact or a conjunction. Use the generated
-constants such as `graaf.EdgeKindPass` and `graaf.ClaimKindCheckpoint`.
+[Go guide and source build](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#go) · Offline guides in `guides/`.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
 By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
 
 ## Find a route around review
 
-The graph is a valid DAG. One shortcut lets a path reach `ship` without
-visiting `review`. A checkpoint claim finds that path.
+The example checks the review rule twice, before and after removing the shortcut.
 
 ```go
 package main

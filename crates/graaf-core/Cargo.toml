@@ -1,6 +1,8 @@
 [package]
 name = "graaf-core"
-description = "Checked directed graphs and compact adjacency for Graaf"
+description = "Store and traverse checked Graaf graphs with compact adjacency lists"
+keywords = ["graph", "adjacency", "data-structures"]
+categories = ["data-structures"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

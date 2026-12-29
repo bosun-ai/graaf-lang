@@ -1,6 +1,8 @@
 [package]
 name = "graaf-analysis"
-description = "Indexed traversal and witnesses for typed Graaf graphs"
+description = "Traverse Graaf graphs and find paths that break a rule"
+keywords = ["graph", "traversal", "reachability", "verification"]
+categories = ["algorithms"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

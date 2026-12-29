@@ -13,12 +13,21 @@ from reference import tables
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGES = ROOT / "bindings"
+INTRO = (ROOT / "src/intro.md").read_text().strip()
+
+
+def with_intro(path):
+    title, rest = path.read_text().split("\n", 1)
+    marker = "<!-- End of the introduction from src/intro.md -->"
+    _, body = rest.split(marker)
+    return f"{title}\n\n{INTRO}\n\n{marker}{body}"
 
 
 def readme(api, language):
     path = PACKAGES / language / "README.md"
     marker = "<!-- Generated from the Rust registry by scripts/bindings/generate.py -->"
-    yield path.read_text().split(marker)[0].rstrip()
+    manual, _ = with_intro(path).split(marker)
+    yield manual.rstrip()
     yield "\n" + marker
     yield "By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).\n"
     filename, syntax = {
@@ -29,8 +38,7 @@ def readme(api, language):
     }[language]
     example = (path.parent / filename).read_text().rstrip().expandtabs(4)
     yield "## Find a route around review\n"
-    yield "The graph is a valid DAG. One shortcut lets a path reach `ship` without"
-    yield "visiting `review`. A checkpoint claim finds that path.\n"
+    yield "The example checks the review rule twice, before and after removing the shortcut.\n"
     yield f"```{syntax}\n{example}\n```\n"
     yield "The example prints `start -> ship`. After the edit removes that shortcut,"
     yield "the same claim returns `proven`. The original document still has all three arrows."
@@ -71,25 +79,26 @@ def main():
     parser.add_argument("--check", action="store_true", help="fail if any generated file is stale")
     args = parser.parse_args()
     api = Contract()
+    readme_path = ROOT / "README.md"
     files = {
-        "python/graaf_lang/codegen/models.py": python_api.models(api),
-        "python/graaf_lang/codegen/api.py": python_api.generate(api),
-        "typescript/src/codegen/api.ts": typescript.generate(api),
-        "typescript/src/codegen/index.ts": typescript.exports(api),
-        "go/codegen/_api.go": golang.generate(api),
-        "ruby/lib/graaf/codegen/api.rb": ruby.generate(api),
-        "ruby/sig/codegen/api.rbs": ruby.signatures(api),
+        readme_path: [with_intro(readme_path)],
+        PACKAGES / "python/graaf_lang/codegen/models.py": python_api.models(api),
+        PACKAGES / "python/graaf_lang/codegen/api.py": python_api.generate(api),
+        PACKAGES / "typescript/src/codegen/api.ts": typescript.generate(api),
+        PACKAGES / "typescript/src/codegen/index.ts": typescript.exports(api),
+        PACKAGES / "go/codegen/_api.go": golang.generate(api),
+        PACKAGES / "ruby/lib/graaf/codegen/api.rb": ruby.generate(api),
+        PACKAGES / "ruby/sig/codegen/api.rbs": ruby.signatures(api),
     }
     for language in ("python", "typescript", "go", "ruby"):
-        files[f"{language}/README.md"] = readme(api, language)
+        files[PACKAGES / language / "README.md"] = readme(api, language)
     stale = []
-    for path, lines in files.items():
-        dest = PACKAGES / path
+    for dest, lines in files.items():
         content = "\n".join(lines).rstrip() + "\n"
         if dest.exists() and dest.read_text() == content:
             continue
         if args.check:
-            stale.append(path)
+            stale.append(str(dest.relative_to(ROOT)))
         else:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(content)

@@ -1,6 +1,8 @@
 [package]
 name = "graaf-format"
-description = "Parser, formatter and diagnostics for typed Graaf documents"
+description = "Parse and format Graaf documents with source locations for errors"
+keywords = ["graph", "parser", "formatter", "serde"]
+categories = ["parser-implementations"]
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

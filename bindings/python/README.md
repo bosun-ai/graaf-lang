@@ -1,26 +1,33 @@
 # Graaf for Python
 
-Read a checked graph and find out what every route guarantees.
-The wheel includes the Rust reader, type annotations, `py.typed` and the
-language guides in `graaf_lang/guides/`. Pip installs `typing-extensions`
-for the optional keys in the generated dictionaries.
+Graaf is a typed language for writing and checking graphs in plain text.
 
-Install a release with CPython 3.10+ and `python -m pip install graaf-lang`.
-For a source checkout, install Rust and run `python -m pip install .` in the
-repository root. Import `graaf_lang`.
+A **graph** shows how things connect, from steps in a workflow to calls between functions.
+In `start -> review -> ship`, the steps are **nodes** and the arrows are **edges**.
 
-Use `graaf.from_file(path)` for files and `graaf.from_str(text)` for strings.
-`checked.graph()` returns a copy as typed dictionaries. Write it with
-`graaf.to_string(graph)` or `graaf.to_writer(stream, graph)`. Catch
-`GraafError` to inspect the document, field, byte range and failing route.
+Tell Graaf that every path from `start` to `ship` must go through `review`.
+If an agent adds `start -> ship`, Graaf shows you the shortcut before you run
+the workflow.
+
+<!-- End of the introduction from src/intro.md -->
+
+## Install
+
+```sh
+python -m pip install graaf-lang
+```
+
+Use CPython 3.10 or later. Import `graaf_lang` in Python. The wheel includes
+the reader and type annotations.
+
+[Python guide and source build](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#python) · Offline guides in `graaf_lang/guides/`.
 
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
 By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
 
 ## Find a route around review
 
-The graph is a valid DAG. One shortcut lets a path reach `ship` without
-visiting `review`. A checkpoint claim finds that path.
+The example checks the review rule twice, before and after removing the shortcut.
 
 ```python
 import graaf_lang as graaf
