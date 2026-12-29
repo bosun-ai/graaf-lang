@@ -56,4 +56,4 @@ Python, TypeScript, Go and Ruby follow Rust’s public modules, method owners an
 
 ## Release boundary
 
-The [release guide](releases.md) covers the MIT archives, feature isolation, installed packages, documentation, release workflows and repository history. Publication and repository visibility require separate authorization.
+The [release guide](releases.md) describes the version, package checks and publication controls. CI runs all five README programs before and after the shortcut is removed. It checks attribution and the MIT license inside each distribution. The [release tests](../scripts/test-release.sh) exercise the tag checks and individual retries. Public distribution still requires owner approval and registry setup.

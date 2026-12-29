@@ -1,0 +1,6 @@
+# Only Cargo packages with publishing enabled participate. The GitHub release already exists.
+[workspace]
+git_release_enable = false
+changelog_update = false
+git_tag_enable = false
+publish_timeout = "10m"

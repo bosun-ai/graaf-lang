@@ -1,17 +1,17 @@
 [workspace]
 release_always = false
+# Track every member against the same published GitHub tag. Registry uploads run later.
+git_only = true
+git_tag_name = "v{{ version }}"
 git_release_enable = false
 git_tag_enable = false
 changelog_update = false
-publish_timeout = "10m"
 
 # The language packages share the workspace version and one release tag.
 # Include their sources in change detection without publishing an adapter crate.
 [[package]]
 name = "graaf-packages"
-git_only = true
 git_tag_enable = true
-git_tag_name = "v{{ version }}"
 git_release_enable = true
 git_release_name = "Graaf v{{ version }}"
 changelog_update = true

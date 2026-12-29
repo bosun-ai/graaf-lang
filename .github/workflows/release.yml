@@ -3,29 +3,37 @@ name: Check and release Graaf
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       retry:
-        description: Retry one distribution from its existing Graaf release tag
+        description: Run checks, or distribute a published vX.Y.Z tag
         type: choice
         required: true
         default: checks
-        options: [checks, python, typescript, go, ruby]
+        options: [checks, all, crates, python, typescript, go, ruby]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.repository }}
+  group: release-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   checks:
+    if: >-
+      github.repository == 'bosun-ai/graaf-lang' &&
+      (vars.GRAAF_RELEASES == 'true' || inputs.retry == 'checks') &&
+      (github.event_name != 'release' || !github.event.release.prerelease)
     uses: ./.github/workflows/ci.yml
+    with:
+      artifacts: ${{ github.ref_type == 'tag' && inputs.retry != 'checks' }}
 
   plan:
     needs: checks
-    if: github.repository == 'bosun-ai/graaf-lang' && vars.GRAAF_RELEASES == 'true'
+    if: vars.GRAAF_RELEASES == 'true' && inputs.retry != 'checks'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,29 +45,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - id: plan
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RETRY: ${{ inputs.retry }}
         run: |
-          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "graaf-lang").version')
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            if [[ "$RETRY" != checks ]]; then
-              test "$GITHUB_REF" = "refs/tags/v$version"
-              test "$(gh release view "v$version" --json isDraft --jq .isDraft)" = false
-            fi
-            target=$RETRY
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            api="commits/$GITHUB_SHA/pulls"
           else
-            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls")
-            if jq -e --arg repo "$GITHUB_REPOSITORY" 'any(.[]; .merged_at and .base.ref == "main" and .head.repo.full_name == $repo and (.head.ref | startswith("release-plz-")))' <<<"$prs"; then
-              target='release'
-            else
-              target='pr'
-            fi
+            api="releases/tags/$GITHUB_REF_NAME"
           fi
-          echo "target=$target" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/$api" | sh scripts/release-plan.sh >> "$GITHUB_OUTPUT"
 
   release-pr:
     needs: plan
@@ -86,48 +85,66 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || github.token }}
 
-  crates:
+  github-release:
     needs: plan
-    if: needs.plan.outputs.target == 'release'
+    if: needs.plan.outputs.target == 'github'
     runs-on: ubuntu-latest
-    environment: crates-io
-    timeout-minutes: 65
+    timeout-minutes: 15
     permissions:
       contents: write
       pull-requests: read
-      id-token: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        id: release
+        with:
+          command: release
+          version: "0.5.0"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # Releases made with GITHUB_TOKEN do not start a release event workflow.
+      - name: Run distribution on the new tag
+        if: steps.release.outputs.releases_created == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          git fetch origin "refs/tags/$tag:refs/tags/$tag"
+          git merge-base --is-ancestor "$tag" "$GITHUB_SHA"
+          git diff --exit-code "$tag" "$GITHUB_SHA"
+          gh workflow run release.yml --ref "$tag" -f retry=all
+
+  crates:
+    needs: plan
+    if: needs.plan.outputs.target == 'all' || needs.plan.outputs.target == 'crates'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: release-plz@0.5.0
-      - name: Publish in dependency order and create one workspace release
+      - name: Publish the Rust crates in dependency order
         env:
-          GH_TOKEN: ${{ github.token }}
           GIT_TOKEN: ${{ github.token }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: |
-          gh auth setup-git --hostname github.com
-          sh scripts/release-crates.sh
-      - name: Confirm the workspace release points to this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: |
-          git fetch origin "refs/tags/v$VERSION:refs/tags/v$VERSION"
-          # A merge commit can wrap the release PR commit. Require identical files.
-          git merge-base --is-ancestor "v$VERSION" "$GITHUB_SHA"
-          git diff --exit-code "v$VERSION" "$GITHUB_SHA"
-          test "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = false
+        run: sh scripts/release-crates.sh
 
   python:
-    needs: [plan, crates]
-    if: >-
-      !cancelled() && needs.plan.result == 'success' &&
-      (needs.crates.result == 'success' || needs.plan.outputs.target == 'python')
+    needs: plan
+    if: needs.plan.outputs.target == 'all' || needs.plan.outputs.target == 'python'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi
@@ -144,10 +161,8 @@ jobs:
           skip-existing: true
 
   typescript:
-    needs: [plan, crates]
-    if: >-
-      !cancelled() && needs.plan.result == 'success' &&
-      (needs.crates.result == 'success' || needs.plan.outputs.target == 'typescript')
+    needs: plan
+    if: needs.plan.outputs.target == 'all' || needs.plan.outputs.target == 'typescript'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
@@ -170,10 +185,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   go:
-    needs: [plan, crates]
-    if: >-
-      !cancelled() && needs.plan.result == 'success' &&
-      (needs.crates.result == 'success' || needs.plan.outputs.target == 'go')
+    needs: plan
+    if: needs.plan.outputs.target == 'all' || needs.plan.outputs.target == 'go'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: go
@@ -197,10 +210,8 @@ jobs:
           git push origin "${commit}:refs/tags/bindings/go/v$VERSION"
 
   ruby:
-    needs: [plan, crates]
-    if: >-
-      !cancelled() && needs.plan.result == 'success' &&
-      (needs.crates.result == 'success' || needs.plan.outputs.target == 'ruby')
+    needs: plan
+    if: needs.plan.outputs.target == 'all' || needs.plan.outputs.target == 'ruby'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: rubygems

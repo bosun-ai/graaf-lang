@@ -9,7 +9,7 @@ fi
 log=$(mktemp)
 trap 'rm -f -- "$log"' EXIT
 for attempt in 1 2 3 4; do
-    if release-plz release --forge github --repo-url "https://github.com/$GITHUB_REPOSITORY" 2>"$log"; then
+    if release-plz release --config .github/crates.toml --forge github --repo-url "https://github.com/$GITHUB_REPOSITORY" 2>"$log"; then
         cat "$log" >&2
         exit 0
     fi
