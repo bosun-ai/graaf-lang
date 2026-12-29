@@ -41,6 +41,11 @@ export function call<T>(op: string, options: Options<SchemaName>, data: {source?
     return reply.ok;
 }
 
+/** Local positions must fit the same usize as the wasm32 reader. */
+export function isPosition(index: number) {
+    return Number.isInteger(index) && index >= 0 && index <= 0xffff_ffff;
+}
+
 export function failure(document: string, path: string, message: string) {
-    return new GraafError({document, path, message, span: null, route: []});
+    return new GraafError({document: document || "<memory>", path, message, span: null, route: []});
 }

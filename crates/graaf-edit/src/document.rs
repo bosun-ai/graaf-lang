@@ -76,6 +76,7 @@ impl<G: GraphSchema> Document<G> {
     /// assert_eq!(next.source(), "Map { lake: Park pier: Pier lake -> pier } // keep");
     /// let range = next.locations()["routes[0].to"].clone();
     /// assert_eq!(&next.source()[range], "pier");
+    /// assert_eq!(&next.source()[next.syntax().arrows[0].clone()], "->");
     /// # Ok::<(), graaf_edit::EditError>(())
     /// ```
     ///
@@ -117,6 +118,14 @@ impl<G: GraphSchema> Document<G> {
     /// Map serialized paths to UTF-8 byte ranges in [`Self::source`].
     pub fn locations(&self) -> &SourceMap {
         &self.fields
+    }
+
+    /// Borrow the tokens and comment ranges that belong to this exact revision.
+    ///
+    /// Offsets are UTF-8 bytes in [`Self::source`]. Unlike the location of a
+    /// whole edge, its arrow range excludes the two endpoints.
+    pub fn syntax(&self) -> &Syntax {
+        &self.syntax
     }
 
     /// Whether a full rewrite could remove authored comments.

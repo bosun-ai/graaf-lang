@@ -9,6 +9,38 @@ class GraafTest < Minitest::Test
   SOURCE = File.read("#{FIXTURES}/publish.graaf", encoding: "UTF-8")
   DAG = {schema: "Dag", document: "paths/ship.graaf"}.freeze
 
+  def test_edits_keep_private_ids_and_byte_positions_for_parallel_arrows
+    parse = ->(text) { Graaf::Document.parse("net.graaf", text, schema: "Multigraph") }
+    doc = parse.call("// café 🚀\r\n" + File.read("#{FIXTURES}/network.graaf"))
+    edit = doc.edit
+    edit.rename("app", "application")
+    updated = edit.apply
+    assert_equal "app", doc.checked.node_at(0)
+    updated.checked.node_at(0).replace("external")
+    assert_equal "application", updated.checked.node_at(0)
+    assert_nil updated.checked.node_at(3)
+    fresh = parse.call(updated.source)
+    assert_equal fresh.locations, updated.locations
+    assert_equal fresh.syntax.arrows, updated.syntax.arrows
+    assert_equal fresh.syntax.comments, updated.syntax.comments
+    assert updated.has_comments
+    spans = updated.edge_spans([1, 0, 1])
+    assert_equal [1, 0, 1].map { |i| fresh.locations["edges[#{i}]"] }, spans
+    assert_includes updated.source.byteslice(spans.first[0]...spans.first[1]), "line: 14"
+    spans.first[0] = 0
+    assert_equal fresh.locations["edges[1]"], updated.edge_spans([1]).first
+    refute_equal 0, spans.last[0]
+    failure = assert_raises(Graaf::Error) { updated.checked.node_at(-1) }
+    assert_equal ["net.graaf", "index"], [failure.document, failure.path]
+    assert_equal "edges[1]", assert_raises(Graaf::Error) { updated.edge_spans([0, -1]) }.path
+    assert_equal "edges[25]", assert_raises(Graaf::Error) { updated.edge_spans([25]) }.path
+    assert_raises(Graaf::Error) { updated.edit.disconnect(doc.edge(0)) }
+    unnamed = Graaf::Document.parse("", SOURCE, schema: "Dag")
+    failure = assert_raises(Graaf::Error) { unnamed.checked.node_at(1 << 64) }
+    assert_equal ["<memory>", "index"], [failure.document, failure.path]
+    assert_equal "edges[0]", assert_raises(Graaf::Error) { unnamed.edge_spans([1 << 32]) }.path
+  end
+
   def test_the_installed_gem_reads_both_graph_families
     assert_equal %w[Graph Dag Multigraph], Graaf.schemas
     {"Dag" => "publish", "Multigraph" => "network"}.each do |schema, file|

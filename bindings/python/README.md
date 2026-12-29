@@ -146,6 +146,7 @@ Positions in paths still refer to the original graph.
 | `Document::parse` | `graaf.Document.parse(document, source)` | Read a document into an editable revision. |
 | `Document::preview` | `doc.preview(target)` | Preview a checked replacement. Inspect a full rewrite before saving. |
 | `Document::source` | `doc.source()` | Return the exact text of this revision, including comments and line endings. |
+| `Document::syntax` | `doc.syntax()` | Return the tokens and comment ranges that belong to this exact revision. |
 | `Edit::apply` | `edit.apply()` | Apply the queued edits together and check the new revision. |
 | `Edit::connect` | `edit.connect(edge)` | Append a connection, keeping any existing parallel edges. |
 | `Edit::disconnect` | `edit.disconnect(occurrence)` | Remove the selected connection and split its chain if necessary. |

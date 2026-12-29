@@ -97,6 +97,31 @@ func (e Edge) clone() Edge {
 // Analysis creates a view over every arrow of the graph.
 func (c *Checked) Analysis() Analysis { return Analysis{checked: c} }
 
+func (c *Checked) checkRead(ctx context.Context) error {
+	if c == nil || c.engine == nil {
+		return &Error{Document: "<memory>", Path: "graph", Message: "use a checked graph"}
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%s: $: %w", c.options.Document, err)
+	}
+	return nil
+}
+
+// NodeAt returns an independent ID from this snapshot, or nil past the last node.
+func (c *Checked) NodeAt(ctx context.Context, index int) (*string, error) {
+	if err := c.checkRead(ctx); err != nil {
+		return nil, err
+	}
+	if !validPosition(index) {
+		return nil, &Error{Document: c.options.Document, Path: "index", Message: "expected a non-negative position that fits the reader"}
+	}
+	if index >= len(c.graph.Nodes) {
+		return nil, nil
+	}
+	id := c.graph.Nodes[index].ID
+	return &id, nil
+}
+
 // NodeIndices iterates node positions in declaration order.
 func (c *Checked) NodeIndices() iter.Seq[int] {
 	return func(yield func(int) bool) {

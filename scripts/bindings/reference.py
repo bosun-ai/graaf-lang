@@ -9,7 +9,7 @@ graaf::from_str_at graaf::from_file graaf::to_writer
 Analyze::analysis Analysis::select Checked::graph Checked::node_indices
 Checked::edge_indices Checked::outgoing Document::parse Document::checked
 Document::source Document::locations Document::has_comments Document::into_parts
-Document::edge Edit::apply Preview::is_rewrite Preview::source
+Document::edge Document::syntax Preview::is_rewrite Preview::source
 Syntax::declaration Syntax::group_key Syntax::key_for Requirement::node
 Requirement::port diff::Comparison::changes diff::Comparison::policies
 diff::Comparison::is_empty diff::Policy::changed
@@ -60,7 +60,7 @@ ARGS = {
     "EdgeVariant::accepts_target": ["target_kind"], "EdgeVariant::check": ["source_kind", "target_kind"],
     "Declaration::is_reserved": ["key"], "FieldSet::resolve": ["field"],
     "Segment::push": ["path"], "Segment::ends": ["path"], "Reachability::verify": ["checked", "root"],
-    "Document::edit": [], "Document::preview": ["target"], "Document::parse": ["document", "source"],
+    "Document::edit": [], "Edit::apply": [], "Document::preview": ["target"], "Document::parse": ["document", "source"],
     "diff::compare": ["before", "after"], "diff::compare_by": ["before", "after", "identity"],
 }
 DOCS = {

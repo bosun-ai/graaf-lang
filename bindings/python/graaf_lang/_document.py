@@ -8,7 +8,7 @@ from typing import Generic, cast
 
 from .codegen import api
 from ._graph import Checked, _G
-from ._runtime import GraafError, _call
+from ._runtime import GraafError, _call, _is_position
 
 
 @dataclass(frozen=True)
@@ -60,12 +60,18 @@ class Syntax:
 
 
 class _Revision(Generic[_G]):
-    def __init__(self, document: str, source: str, schema: api.SchemaName):
+    def __init__(self, document: str, source: str, schema: api.SchemaName, *, _edits: list[object] | None = None):
         self._name = document
-        self._source = source
         self._schema = schema
         self._revision = object()
-        self._located = api.parse_with_spans(source, schema=schema, document=document)
+        if _edits is None:
+            self._source = source
+            self._located = api.parse_with_spans(source, schema=schema, document=document)
+        else:
+            result: api.RevisionGraph | api.RevisionDag | api.RevisionMultigraph = _call(
+                "apply", source=source, edits=_edits, schema=schema, document=document
+            )
+            self._source, self._located = result["source"], result["located"]
         self._checked = Checked._read(cast(_G, self._located["graph"]), schema, document)
 
     def source(self) -> str:
@@ -94,11 +100,22 @@ class _Revision(Generic[_G]):
 
     def edge_spans(self, edges: list[int]) -> list[api.Span]:
         """Locate a path's arrows in visit order."""
-        return api.edge_spans(self._source, edges, schema=self._schema, document=self._name)
+        if not isinstance(edges, (list, tuple)):
+            raise GraafError(self._name, "edges", "expected a list of edge positions")
+        spans = []
+        for pos, index in enumerate(edges):
+            if not _is_position(index):
+                raise GraafError(self._name, f"edges[{pos}]", "expected a non-negative position that fits the reader")
+            key = f"edges[{index}]"
+            span = self._located["locations"].get(key)
+            if span is None:
+                raise GraafError(self._name, key, "missing edge location")
+            spans.append(span)
+        return spans
 
     def edge(self, index: int) -> Occurrence:
         """Identify one arrow by its position in this revision."""
-        if type(index) is not int or index not in self._checked.edge_indices():
+        if not _is_position(index) or index not in self._checked.edge_indices():
             raise GraafError(self._name, f"edges[{index}]", "unknown edge position")
         return Occurrence(self._revision, index)
 
@@ -127,5 +144,4 @@ class _Batch(Generic[_G]):
     def apply(self) -> api.Document[_G]:
         """Check all changes together. The original source stays intact on failure."""
         doc = self._doc
-        source = _call("edit", source=doc.source(), edits=self._changes, schema=doc._schema, document=doc._name)
-        return api.Document(doc._name, source, doc._schema)
+        return api.Document(doc._name, doc.source(), doc._schema, _edits=self._changes)

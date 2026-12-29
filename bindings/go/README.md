@@ -191,6 +191,7 @@ Positions in paths still refer to the original graph.
 | `Document::parse` | `engine.ParseDocument(ctx, document, source, opts)` | Read a document into an editable revision. |
 | `Document::preview` | `doc.Preview(ctx, target)` | Preview a checked replacement. Inspect a full rewrite before saving. |
 | `Document::source` | `doc.Source()` | Return the exact text of this revision, including comments and line endings. |
+| `Document::syntax` | `doc.Syntax()` | Return the tokens and comment ranges that belong to this exact revision. |
 | `Edit::apply` | `edit.Apply(ctx)` | Apply the queued edits together and check the new revision. |
 | `Edit::connect` | `edit.Connect(edge)` | Append a connection, keeping any existing parallel edges. |
 | `Edit::disconnect` | `edit.Disconnect(occurrence)` | Remove the selected connection and split its chain if necessary. |

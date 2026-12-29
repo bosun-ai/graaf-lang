@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -457,6 +458,75 @@ func TestAnExplicitEmptyRequirementListCannotDisappear(t *testing.T) {
 	}
 }
 
+func TestACheckedRevisionRetainsIDsAndPositionsAfterTheReaderCloses(t *testing.T) {
+	ctx := t.Context()
+	engine, err := graaf.New(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := "// café 🚀\r\n" + string(fixture(t, "network.graaf"))
+	original, err := engine.ParseDocument(ctx, "net.graaf", source, graaf.Options{Schema: graaf.SchemaNameMultigraph})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := original.Edit()
+	if err := edit.Rename("app", "application"); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := edit.Apply(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id, err := doc.Checked().NodeAt(ctx, 0)
+	if err != nil || id == nil || *id != "application" {
+		t.Fatal(id, err)
+	}
+	*id = "external"
+	if again, err := doc.Checked().NodeAt(ctx, 0); err != nil || again == nil || *again != "application" {
+		t.Fatal(again, err)
+	}
+	if missing, err := doc.Checked().NodeAt(ctx, 3); err != nil || missing != nil {
+		t.Fatal(missing, err)
+	}
+	locations := doc.Locations()
+	spans, err := doc.EdgeSpans(ctx, []int{1, 0, 1})
+	want := []graaf.Span{locations["edges[1]"], locations["edges[0]"], locations["edges[1]"]}
+	if err != nil || !slices.Equal(spans, want) || !strings.Contains(doc.Source()[spans[0][0]:spans[0][1]], "line: 14") {
+		t.Fatal(spans, err)
+	}
+	var failure *graaf.Error
+	_, err = doc.EdgeSpans(ctx, []int{0, -1})
+	if !errors.As(err, &failure) || failure.Document != "net.graaf" || failure.Path != "edges[1]" {
+		t.Fatal(err)
+	}
+	_, err = doc.EdgeSpans(ctx, []int{31})
+	if !errors.As(err, &failure) || failure.Path != "edges[31]" {
+		t.Fatal(err)
+	}
+	_, err = doc.Checked().NodeAt(ctx, -1)
+	if !errors.As(err, &failure) || failure.Path != "index" {
+		t.Fatal(err)
+	}
+	if strconv.IntSize > 32 {
+		tooLarge := int(1)
+		tooLarge <<= 32
+		_, err = doc.EdgeSpans(ctx, []int{tooLarge})
+		if !errors.As(err, &failure) || failure.Path != "edges[0]" {
+			t.Fatal(err)
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, nodeErr := doc.Checked().NodeAt(cancelled, 0)
+	_, edgeErr := doc.EdgeSpans(cancelled, nil)
+	if !errors.Is(nodeErr, context.Canceled) || !errors.Is(edgeErr, context.Canceled) {
+		t.Fatal(nodeErr, edgeErr)
+	}
+}
+
 func TestNilListsAreEmptyUnlessTheySelectEdges(t *testing.T) {
 	ctx, engine := t.Context(), reader
 	input := string(fixture(t, "publish.graaf"))
@@ -638,7 +708,7 @@ func TestReferenceUsesPublicReceiversAndArgumentCounts(t *testing.T) {
 	}
 }
 
-func TestDetachedSchemaAndViewReturnDiagnostics(t *testing.T) {
+func TestDetachedValuesReturnDiagnostics(t *testing.T) {
 	ctx := context.Background()
 	_, err := (graaf.Schema{}).SuggestEdges(ctx, nil, nil)
 	var diagnostic *graaf.Error
@@ -648,6 +718,13 @@ func TestDetachedSchemaAndViewReturnDiagnostics(t *testing.T) {
 	_, err = (graaf.Analysis{}).Select([]int{0}).Cycle(ctx)
 	if !errors.As(err, &diagnostic) || diagnostic.Path != "graph" {
 		t.Errorf("detached view: %v", err)
+	}
+	_, nodeErr := new(graaf.Checked).NodeAt(ctx, 0)
+	_, spanErr := new(graaf.Document).EdgeSpans(ctx, []int{0})
+	for _, err := range []error{nodeErr, spanErr} {
+		if !errors.As(err, &diagnostic) || diagnostic.Document != "<memory>" || diagnostic.Path != "graph" {
+			t.Errorf("detached lookup: %v", err)
+		}
 	}
 }
 

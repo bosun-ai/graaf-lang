@@ -55,6 +55,40 @@ fn a_rust_host_exposes_its_actual_type_and_cannot_drop_its_rules() {
 }
 
 #[test]
+fn applying_a_batch_reads_the_original_and_the_result_once_each() {
+    use serde::{Deserialize, Deserializer, Serialize};
+    use std::sync::Mutex;
+
+    static READS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    #[derive(Deserialize, Serialize, graaf::GraphSchema)]
+    struct Project {
+        #[graaf(nodes)]
+        #[serde(deserialize_with = "read_files")]
+        files: Vec<code::Entity>,
+        #[graaf(edges)]
+        imports: Vec<code::Link>,
+    }
+
+    fn read_files<'de, D: Deserializer<'de>>(input: D) -> Result<Vec<code::Entity>, D::Error> {
+        let files = Vec::<code::Entity>::deserialize(input)?;
+        READS.lock().unwrap().push(files[0].id.clone());
+        Ok(files)
+    }
+
+    let request = json!({
+        "op":"apply", "schema":"Project", "document":"project.graaf",
+        "source": r#"Project { old: File("src/lib.rs") }"#,
+        "args":{"edits":[{"op":"rename","from":"old","to":"updated"}]}
+    });
+    let reply: Value = serde_json::from_str(&graphs![Project].call(&request.to_string())).unwrap();
+    let located = &reply["ok"]["located"];
+    assert_eq!(located["graph"]["files"][0]["id"], "updated", "{reply}");
+    assert!(located["locations"]["files[0].id"].is_array());
+    assert_eq!(*READS.lock().unwrap(), ["old", "updated"]);
+}
+
+#[test]
 fn registered_relationships_keep_their_serde_shape_and_endpoint_rules() {
     let source = include_str!("../../examples/codebase/codebase.graaf");
     let schema = call(&json!({"op":"schema","schema":"Codebase"}));

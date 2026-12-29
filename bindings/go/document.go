@@ -27,11 +27,14 @@ func (e *Engine) ParseDocument(ctx context.Context, document, source string, opt
 	if err != nil {
 		return nil, err
 	}
+	return located.document(e, options, source), nil
+}
+
+func (l locatedGraph) document(engine *Engine, options Options, source string) *Document {
 	return &Document{
-		source:    source,
-		checked:   &Checked{e, located.Graph, options.defaults()},
-		locations: located.Locations, body: located.Body, arrows: located.Arrows, comments: located.Comments,
-	}, nil
+		source: source, checked: &Checked{engine, l.Graph, options.defaults()},
+		locations: l.Locations, body: l.Body, arrows: l.Arrows, comments: l.Comments,
+	}
 }
 
 // FromStrWithSpans returns a checked graph with its original byte ranges.
@@ -67,7 +70,22 @@ func (d *Document) Syntax() Syntax {
 
 // EdgeSpans locates a path's arrows in visit order.
 func (d *Document) EdgeSpans(ctx context.Context, edges []int) ([]Span, error) {
-	return d.checked.engine.edgeSpans(ctx, d.source, edges, d.checked.options)
+	if err := d.checked.checkRead(ctx); err != nil {
+		return nil, err
+	}
+	spans := make([]Span, len(edges))
+	for pos, index := range edges {
+		if !validPosition(index) {
+			return nil, d.edgeError(pos, "expected a non-negative position that fits the reader")
+		}
+		key := fmt.Sprintf("edges[%d]", index)
+		span, ok := d.locations[key]
+		if !ok {
+			return nil, d.edgeError(index, "missing edge location")
+		}
+		spans[pos] = span
+	}
+	return spans, nil
 }
 
 // Occurrence identifies one arrow within its original document.
@@ -78,7 +96,7 @@ type Occurrence struct {
 
 // Edge identifies one arrow, even between parallel edges.
 func (d *Document) Edge(index int) (Occurrence, error) {
-	if index < 0 || index >= len(d.checked.graph.Edges) {
+	if !validPosition(index) || index >= len(d.checked.graph.Edges) {
 		return Occurrence{}, d.edgeError(index, "unknown edge position")
 	}
 	return Occurrence{d, index}, nil
@@ -131,11 +149,11 @@ func (e *Edit) push(change map[string]any) error {
 // Apply returns a new checked revision. A failed edit leaves the input intact.
 func (e *Edit) Apply(ctx context.Context) (*Document, error) {
 	c := e.doc.checked
-	text, err := call[string](ctx, c.engine, request{
-		Options: c.options, Op: "edit", Source: &e.doc.source, Args: map[string]any{"edits": list(e.changes)},
+	next, err := call[revisionGraph](ctx, c.engine, request{
+		Options: c.options, Op: "apply", Source: &e.doc.source, Args: map[string]any{"edits": list(e.changes)},
 	})
 	if err != nil {
 		return nil, err
 	}
-	return c.engine.ParseDocument(ctx, c.options.Document, text, c.options)
+	return next.Located.document(c.engine, c.options, next.Source), nil
 }

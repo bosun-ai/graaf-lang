@@ -22,27 +22,43 @@ pub(crate) struct Located<G> {
     has_comments: bool,
 }
 
-fn span(range: std::ops::Range<usize>) -> [usize; 2] {
+fn span(range: &std::ops::Range<usize>) -> [usize; 2] {
     [range.start, range.end]
 }
 
-pub(crate) fn locate<G: GraphSchema + DeserializeOwned>(
-    file: &str,
-    source: &str,
-) -> Result<Located<G>, Diagnostic> {
-    let (checked, fields, syntax) =
-        graaf_format::with_syntax::<G>(source).map_err(|error| Diagnostic::syntax(file, error))?;
-    Ok(Located {
-        graph: checked.into_inner(),
-        locations: fields
+/// Edited text and all positions from the very same checked revision.
+#[derive(Serialize)]
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "generate", schemars(rename = "Revision{G}"))]
+pub(crate) struct Revision<G> {
+    source: String,
+    pub located: Located<G>,
+}
+
+impl<G: GraphSchema> From<Document<G>> for Revision<G> {
+    fn from(doc: Document<G>) -> Self {
+        let syntax = doc.syntax();
+        let body = span(&syntax.body);
+        let arrows = syntax.arrows.iter().map(span).collect();
+        let comments = syntax.comments.iter().map(span).collect();
+        let has_comments = doc.has_comments();
+        let (source, checked, fields) = doc.into_parts();
+        let locations = fields
             .into_iter()
-            .map(|(key, value)| (key, span(value)))
-            .collect(),
-        body: span(syntax.body),
-        arrows: syntax.arrows.into_iter().map(span).collect(),
-        has_comments: !syntax.comments.is_empty(),
-        comments: syntax.comments.into_iter().map(span).collect(),
-    })
+            .map(|(key, value)| (key, span(&value)))
+            .collect();
+        Self {
+            source,
+            located: Located {
+                graph: checked.into_inner(),
+                locations,
+                body,
+                arrows,
+                comments,
+                has_comments,
+            },
+        }
+    }
 }
 
 /// Source keys and compact declaration fields for a token at a specific byte offset.
@@ -65,8 +81,8 @@ pub(crate) fn token<G: GraphSchema + DeserializeOwned>(
     let (_, _, syntax) =
         graaf_format::with_syntax::<G>(source).map_err(|error| Diagnostic::syntax(file, error))?;
     Ok(Token {
-        key: syntax.key_for(index).map(span),
-        group_key: syntax.group_key(index).map(span),
+        key: syntax.key_for(index).as_ref().map(span),
+        group_key: syntax.group_key(index).as_ref().map(span),
         declaration: syntax.declaration(index),
     })
 }
@@ -143,14 +159,16 @@ pub(crate) enum Edit<N, E> {
 }
 
 pub(crate) fn apply<G>(
-    doc: &Document<G>,
+    file: &str,
+    source: String,
     edits: &[Edit<G::Node, G::Edge>],
-) -> Result<String, EditError>
+) -> Result<Document<G>, EditError>
 where
     G: GraphSchema + DeserializeOwned,
     G::Node: Serialize,
     G::Edge: Serialize,
 {
+    let doc = Document::<G>::parse(file, source)?;
     let mut batch = doc.edit();
     for edit in edits {
         match edit {
@@ -171,7 +189,7 @@ where
             }
         }
     }
-    Ok(batch.apply()?.into_parts().0)
+    batch.apply()
 }
 
 pub(crate) fn edge_spans<G: GraphSchema>(
@@ -186,11 +204,10 @@ pub(crate) fn edge_spans<G: GraphSchema>(
                 RustSegment::Field(G::SCHEMA.edges),
                 RustSegment::Index(index),
             ]);
-            let span = doc
-                .locations()
+            doc.locations()
                 .get(&key)
-                .ok_or_else(|| Diagnostic::new(file, &key, "missing edge location"))?;
-            Ok([span.start, span.end])
+                .map(span)
+                .ok_or_else(|| Diagnostic::new(file, &key, "missing edge location"))
         })
         .collect()
 }

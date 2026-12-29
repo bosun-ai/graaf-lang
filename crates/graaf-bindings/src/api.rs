@@ -1,7 +1,7 @@
 use crate::{
     comparison::{self, Comparison, Rename},
     diagnostic::Diagnostic,
-    document::{self, Edit, Located, Preview, Segment},
+    document::{self, Edit, Located, Preview, Revision, Segment},
     expected::Expected,
     policy::{PolicyClaim, Verdict},
     queries::{IndexedLink, Link, Order, Path, Reachability, View},
@@ -155,7 +155,8 @@ operations! {
     }
     /// Read a graph with a source map. All ranges count UTF-8 bytes and exclude the end.
     graaf::from_str_with_spans as parse_with_spans(source: String) -> Located<G> {
-        document::locate(file, &source)?
+        let doc = Document::<G>::parse(file, source).map_err(Diagnostic::edit)?;
+        Revision::from(doc).located
     }
     /// Look up a key, group or type declaration at its starting UTF-8 byte offset.
     graaf_format::with_syntax as syntax_at(source: String, index: usize) -> document::Token {
@@ -200,8 +201,11 @@ operations! {
     graaf_format::data_text(value: Value) -> String { graaf_format::data_text(&value) }
     /// Apply changes together against the original text. A failure returns no partial document.
     Document::edit(source: String, edits: Vec<Edit<G::Node, G::Edge>>) -> String {
-        let doc = Document::<G>::parse(file, source).map_err(Diagnostic::edit)?;
-        document::apply(&doc, &edits).map_err(Diagnostic::edit)?
+        document::apply::<G>(file, source, &edits).map_err(Diagnostic::edit)?.into_parts().0
+    }
+    /// Check all changes together and return the new document with its graph and byte ranges.
+    Edit::apply(source: String, edits: Vec<Edit<G::Node, G::Edge>>) -> Revision<G> {
+        document::apply::<G>(file, source, &edits).map_err(Diagnostic::edit)?.into()
     }
     /// Preview a replacement graph. Review the text before saving if is_rewrite is true.
     Document::preview(source: String, graph: G) -> Preview {

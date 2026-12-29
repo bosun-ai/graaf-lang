@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +25,7 @@ class GraafError(ValueError):
         route: tuple[Span, ...] = (),
         conflict: Conflict | None = None,
     ):
+        document = document or "<memory>"
         super().__init__(f"{document}: {path}: {message}")
         self.document = document
         self.path = path
@@ -34,6 +36,11 @@ class GraafError(ValueError):
         if conflict is not None and conflict["span"] is not None:
             start, end = conflict["span"]
             conflict["span"] = (start, end)
+
+
+def _is_position(index: int) -> bool:
+    """A position must fit Rust's unsigned pointer size in the native extension."""
+    return type(index) is int and 0 <= index <= 2 * sys.maxsize + 1
 
 
 def _read(path: str | Path) -> str:
@@ -58,15 +65,14 @@ def _call(op: str, *, schema: str = "Graph", document: str = "<memory>", **argum
     if "error" in result:
         raise GraafError(**result["error"])
     value = result["ok"]
-    if op == "parse_with_spans":
-        value["locations"] = {key: tuple(span) for key, span in value["locations"].items()}
-        value["body"] = tuple(value["body"])
+    if op in ("parse_with_spans", "apply"):
+        located = value["located"] if op == "apply" else value
+        located["locations"] = {key: tuple(span) for key, span in located["locations"].items()}
+        located["body"] = tuple(located["body"])
         for name in ("arrows", "comments"):
-            value[name] = [tuple(span) for span in value[name]]
+            located[name] = [tuple(span) for span in located[name]]
     if op == "syntax_at":
         for name in ("key", "group_key"):
             if value[name] is not None:
                 value[name] = tuple(value[name])
-    if op == "edge_spans":
-        return [tuple(span) for span in value]
     return value

@@ -6,6 +6,7 @@ module Graaf
     attr_reader :document, :path, :span, :route, :conflict
 
     def initialize(document, path, message, span: nil, route: [], conflict: nil)
+      document = "<memory>" if document.to_s.empty?
       super("#{document}: #{path}: #{message}")
       @document = document
       @path = path

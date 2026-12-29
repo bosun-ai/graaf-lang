@@ -38,6 +38,14 @@ module Graaf
     def node_indices = (0...@graph["nodes"].size).each
     def edge_indices = (0...@graph["edges"].size).each
 
+    # A caller may change a returned ID without changing the checked graph.
+    def node_at(index)
+      unless Host.position?(index)
+        raise Error.new(@document, "index", "expected a non-negative position that fits the reader")
+      end
+      @graph["nodes"][index]&.fetch("id")&.dup
+    end
+
     # Pair each target position with the corresponding arrow.
     def outgoing(source)
       links_from(source).map { |link| [link["node"], Host.copy(@graph["edges"][link["edge"]])] }

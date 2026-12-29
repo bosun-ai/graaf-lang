@@ -68,8 +68,8 @@ func query[T any](ctx context.Context, v Analysis, op string, args map[string]an
 	if v.err != nil {
 		return zero, v.err
 	}
-	if v.checked == nil {
-		return zero, &Error{Document: "<memory>", Path: "graph", Message: "use a checked graph"}
+	if err := v.checked.checkRead(ctx); err != nil {
+		return zero, err
 	}
 	args["selection"] = v.selection
 	c := v.checked

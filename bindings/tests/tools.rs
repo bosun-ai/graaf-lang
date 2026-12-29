@@ -80,6 +80,31 @@ fn editing_a_revision_preserves_comments_and_maps_the_actual_bytes() {
 }
 
 #[test]
+fn an_edit_returns_the_entire_checked_revision_in_one_reply() {
+    let source = format!("// café 🚀\r\n{DAG}");
+    let edits = json!([{"op":"rename", "from":"review", "to":"inspect_longer"}]);
+    let input = json!({"source": source, "args":{"edits": edits}});
+    let next = run("Dag", "apply", input.clone());
+    let text = source.replace("review", "inspect_longer");
+    assert_eq!(next["source"], text);
+    assert_eq!(run("Dag", "edit", input), text);
+    let parsed = run("Dag", "parse_with_spans", json!({"source":text}));
+    assert_eq!(next["located"], parsed);
+    let unchanged = run("Dag", "apply", json!({"source":text, "args":{"edits":[]}}));
+    assert_eq!(unchanged, next);
+
+    let invalid = json!({"source": source, "args":{"edits":[
+        {"op":"rename","from":"review","to":"valid"},
+        {"op":"disconnect","index":14}
+    ]}});
+    let failure = request("Dag", "apply", invalid.clone());
+    assert_eq!(failure, request("Dag", "edit", invalid));
+    assert_eq!(failure["error"]["document"], FILE);
+    assert_eq!(failure["error"]["path"], "edges[14]");
+    assert!(failure.get("ok").is_none());
+}
+
+#[test]
 fn analysis_keeps_parallel_edge_positions_and_can_select_one_occurrence() {
     let network = run(
         "Multigraph",
@@ -339,6 +364,7 @@ fn the_rust_public_api_places_methods_on_the_same_owners_in_every_package() {
         assert_eq!(rust("shortest_path"), "Analysis::shortest_path");
         assert_eq!(rust("prove"), "Analysis::prove");
         assert_eq!(rust("edit"), "Document::edit");
+        assert_eq!(rust("apply"), "Edit::apply");
         assert_eq!(rust("compare"), "diff::compare");
         assert_eq!(rust("compare_by"), "diff::compare_by");
         let paths: std::collections::BTreeSet<_> =

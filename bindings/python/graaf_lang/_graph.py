@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import Any, Generic, TypeVar, cast
 
 from .codegen import api
-from ._runtime import GraafError, _call
+from ._runtime import GraafError, _call, _is_position
 
 _G = TypeVar("_G", bound="api.Graph | api.Dag | api.Multigraph", covariant=True)
 _T = TypeVar("_T", bound="api.Graph | api.Dag | api.Multigraph")
@@ -55,7 +55,10 @@ class Checked(Generic[_G]):
 
     def node_at(self, index: int) -> str | None:
         """Look up the ID at a declaration position."""
-        return api.node_at(self._graph, index, schema=self._schema, document=self._document)
+        if not _is_position(index):
+            raise GraafError(self._document, "index", "expected a non-negative position that fits the reader")
+        nodes = self._graph["nodes"]
+        return nodes[index]["id"] if index < len(nodes) else None
 
     def links_from(self, source: int) -> list[api.IndexedLink]:
         """Get both target and arrow positions from a node position."""

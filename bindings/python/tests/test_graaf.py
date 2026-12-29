@@ -13,6 +13,49 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 
 
 class PackageTests(unittest.TestCase):
+    def test_one_edit_request_keeps_local_ids_and_byte_ranges_for_parallel_arrows(self):
+        from unittest.mock import patch
+        from graaf_lang import _runtime
+
+        text = "// café 🚀\r\n" + (FIXTURES / "network.graaf").read_text()
+        doc = graaf.Document.parse("net.graaf", text, schema="Multigraph")
+        edit = doc.edit()
+        edit.rename("app", "application")
+        with patch.object(_runtime, "_request", wraps=_runtime._request) as requests:
+            updated = edit.apply()
+            self.assertEqual(updated.checked().node_at(0), "application")
+            self.assertIsNone(updated.checked().node_at(3))
+            self.assertEqual(doc.checked().node_at(0), "app")
+            spans = updated.edge_spans([1, 0, 1])
+            self.assertEqual(spans, [updated.locations()[f"edges[{i}]"] for i in (1, 0, 1)])
+            self.assertEqual(updated.edge_spans([]), [])
+            self.assertIsInstance(spans[0], tuple)
+            self.assertIn(b"line: 14", updated.source().encode()[slice(*spans[0])])
+            self.assertEqual([json.loads(call.args[0])["op"] for call in requests.call_args_list], ["apply"])
+        parsed = graaf.Document.parse("net.graaf", updated.source(), schema="Multigraph")
+        self.assertEqual(updated.locations(), parsed.locations())
+        self.assertEqual(updated.syntax().arrows, parsed.syntax().arrows)
+        self.assertEqual(updated.syntax().comments, parsed.syntax().comments)
+        self.assertTrue(updated.has_comments())
+        with self.assertRaises(graaf.GraafError):
+            updated.edit().disconnect(doc.edge(0))
+
+    def test_invalid_positions_identify_the_document_and_failing_index(self):
+        doc = graaf.Document.parse("steps.graaf", SOURCE, schema="Dag")
+        for index in (-1, False, 0.5, "1", 1 << 64):
+            with self.assertRaises(graaf.GraafError) as error:
+                doc.checked().node_at(index)
+            self.assertEqual((error.exception.document, error.exception.path), ("steps.graaf", "index"))
+            with self.assertRaises(graaf.GraafError) as error:
+                doc.edge_spans([0, index])
+            self.assertEqual((error.exception.document, error.exception.path), ("steps.graaf", "edges[1]"))
+        with self.assertRaises(graaf.GraafError) as error:
+            doc.edge_spans([25])
+        self.assertEqual(error.exception.path, "edges[25]")
+        with self.assertRaises(graaf.GraafError) as error:
+            graaf.Document.parse("", SOURCE, schema="Dag").edge_spans([25])
+        self.assertEqual(error.exception.document, "<memory>")
+
     def test_graphs_outside_the_execution_model_and_multi_fact_orders(self):
         graph = graaf.from_file(FIXTURES / "network.graaf", schema="Multigraph").graph()
         self.assertEqual(graph, json.loads((FIXTURES / "network.json").read_text()))

@@ -47,6 +47,11 @@ module Graaf
       raise Error.new(document, "$", error.message)
     end
 
+    # Match the positions accepted by the wasm32 reader.
+    def self.position?(index)
+      index.is_a?(Integer) && index.between?(0, 0xffff_ffff)
+    end
+
     def self.utf8(source, document)
       raise Error.new(document, "source", "expected Graaf text") unless source.is_a?(String)
 

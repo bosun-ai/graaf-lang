@@ -1,14 +1,14 @@
 import * as api from "./codegen/api.js";
 import type { GraphFor, ReadArgs, SchemaName, Span } from "./codegen/api.js";
 import { Checked, context, read, type Context } from "./graph.js";
-import { call, failure } from "./runtime.js";
+import { call, failure, isPosition } from "./runtime.js";
 
 export type SourceMap = Record<string, Span>;
 const locate = Symbol("locate");
 const identify = Symbol("identify");
 export const position = Symbol("position");
 export const enqueue = Symbol("enqueue");
-const scope = Symbol("scope");
+const apply = Symbol("apply");
 
 /** An arrow from a particular document revision. Use Document.edge to get one. */
 export class Occurrence {
@@ -31,23 +31,34 @@ export class Occurrence {
 /** Source, graph and byte ranges belonging to a single revision. */
 export class Document<S extends SchemaName = SchemaName> {
     readonly #source: string;
-    readonly #located: api.LocatedGraphFor<S>;
+    readonly #located: api.RevisionGraphFor<S>["located"];
     readonly #checked: Checked<S>;
     readonly #options: Context<S>;
 
-    private constructor(source: string, options: Context<S>) {
+    private constructor(
+        token: typeof read, source: string, options: Context<S>, located: api.RevisionGraphFor<S>["located"],
+    ) {
+        if (token !== read) throw new TypeError("Use Document.parse(document, source)");
         this.#source = source;
         this.#options = options;
-        this.#located = api.parseWithSpans(source, options);
-        this.#checked = Checked[read](this.#located.graph as GraphFor<S>, options);
+        this.#located = located;
+        this.#checked = Checked[read](located.graph as GraphFor<S>, options);
     }
 
     /** Read a document. Keep the path on every error from this revision. */
     static parse<S extends SchemaName = "Graph">(document: string, source: string, ...args: ReadArgs<S>): Document<S> {
-        return new Document(source, {...context<S>(...args), document});
+        const options = {...context<S>(...args), document};
+        return new Document(read, source, options, api.parseWithSpans(source, options));
     }
 
-    [scope]() { return this.#options; }
+    [apply](edits: unknown[]): Document<S> {
+        const {source, located} = call<api.RevisionGraphFor<S>>("apply", this.#options, {
+            source: this.#source, args: {edits},
+        });
+        return new Document<S>(read, source, this.#options, located);
+    }
+
+    [position](occurrence: Occurrence) { return occurrence[identify](this, this.#options.document); }
     source() { return this.#source; }
     checked() { return this.#checked; }
     locations(): SourceMap { return structuredClone(this.#located.locations); }
@@ -56,11 +67,23 @@ export class Document<S extends SchemaName = SchemaName> {
     syntax() { return new Syntax(this.#source, this.#options, this.#located); }
 
     /** Locate a path's arrows in visit order. */
-    edgeSpans(edges: number[]) { return api.edgeSpans(this.#source, edges, this.#options); }
+    edgeSpans(edges: number[]): Span[] {
+        const {document} = this.#options;
+        if (!Array.isArray(edges)) throw failure(document, "edges", "expected a list of edge positions");
+        return Array.from(edges, (index, pos) => {
+            if (!isPosition(index))
+                throw failure(document, `edges[${pos}]`, "expected a non-negative position that fits the reader");
+            const key = `edges[${index}]`;
+            const {locations} = this.#located;
+            const span = Object.hasOwn(locations, key) ? locations[key] : undefined;
+            if (!span) throw failure(document, key, "missing edge location");
+            return [span[0], span[1]] as const;
+        });
+    }
 
     /** Identify one arrow in this revision by its declaration position. */
     edge(index: number) {
-        if (!Number.isInteger(index) || index < 0 || index >= this.#located.graph.edges.length)
+        if (!isPosition(index) || index >= this.#located.graph.edges.length)
             throw failure(this.#options.document, `edges[${index}]`, "unknown edge position");
         return Occurrence[locate](this, index);
     }
@@ -88,16 +111,14 @@ export class Batch<S extends SchemaName> {
     constructor(doc: Document<S>) { this.#doc = doc; }
 
     protected [position](occurrence: Occurrence) {
-        return occurrence[identify](this.#doc, this.#doc[scope]().document);
+        return this.#doc[position](occurrence);
     }
 
     protected [enqueue](change: unknown) { this.#changes.push(structuredClone(change)); }
 
     /** Check all changes together. The original source stays intact on failure. */
     apply(): Document<S> {
-        const options = this.#doc[scope]();
-        const text = call<string>("edit", options, {source: this.#doc.source(), args: {edits: this.#changes}});
-        return Document.parse<S>(options.document, text, options);
+        return this.#doc[apply](this.#changes);
     }
 }
 

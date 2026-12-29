@@ -360,6 +360,12 @@ type requirementParts struct {
 	Outcome string `json:"outcome"`
 }
 
+// revisionGraph — Edited text and all positions from the very same checked revision.
+type revisionGraph struct {
+	Source  string       `json:"source"`
+	Located locatedGraph `json:"located"`
+}
+
 // Rules — Structural requirements selected by the host type.
 type Rules struct {
 	// Require a directed path from the entry to every node.
@@ -555,15 +561,6 @@ func (e *Engine) syntaxAt(ctx context.Context, source string, index int, options
 
 func (e *Engine) check(ctx context.Context, graph Graph, options Options) (Graph, error) {
 	return call[Graph](ctx, e, request{Op: "check", Graph: &graph, Options: options})
-}
-
-func (e *Engine) edgeSpans(ctx context.Context, source string, edges []int, options Options) ([]Span, error) {
-	return call[[]Span](ctx, e, request{Op: "edge_spans", Source: &source, Options: options, Args: map[string]any{"edges": list(edges)}})
-}
-
-// NodeAt returns the node ID at a zero-based position or no ID for a missing position.
-func (c *Checked) NodeAt(ctx context.Context, index int) (*string, error) {
-	return call[*string](ctx, c.engine, request{Op: "node_at", Options: c.options, Graph: &c.graph, Args: map[string]any{"index": index}})
 }
 
 // LinksFrom looks up the original target and arrow positions from a node position.

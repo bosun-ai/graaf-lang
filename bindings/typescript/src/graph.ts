@@ -1,7 +1,7 @@
 import * as api from "./codegen/api.js";
 import type { EdgeFor, GraphFor, Options, ReadArgs, SchemaName } from "./codegen/api.js";
 import type { Document } from "./document.js";
-import { call, failure } from "./runtime.js";
+import { call, failure, isPosition } from "./runtime.js";
 
 export type Context<S extends SchemaName> = { readonly schema: S; readonly document: string };
 export function context<S extends SchemaName>(...args: ReadArgs<S>): Context<S>;
@@ -54,7 +54,11 @@ export class Checked<S extends SchemaName = SchemaName> {
     edgeIndices() { return this.#graph.edges.keys(); }
 
     /** Look up the node ID at a declaration position. */
-    nodeAt(index: number) { return api.nodeAt(this.#graph, index, this.#options); }
+    nodeAt(index: number): string | null {
+        if (!isPosition(index))
+            throw failure(this.#options.document, "index", "expected a non-negative position that fits the reader");
+        return this.#graph.nodes.at(index)?.id ?? null;
+    }
 
     /** Get both target and arrow positions from a node position. */
     linksFrom(source: number) { return api.linksFrom(this.#graph, source, this.#options); }

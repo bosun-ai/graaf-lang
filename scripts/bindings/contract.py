@@ -146,6 +146,11 @@ class Operation:
         return self.rust.split("::")[1]
 
     @property
+    def needs_request(self):
+        # Snapshots answer these lookups locally. A batch sends its edits together.
+        return self.name not in {"node_at", "edge_spans", "edit", "apply"}
+
+    @property
     def required(self):
         return [(name, node) for name, node in self.args if not nullable(node)]
 
@@ -227,7 +232,7 @@ class Contract:
                    "Preview", "Requirement", "RequirementParts", "Reachability", "Token",
                    "Comparison", "Change", "Rename", "Policy", "Status"}
         return {name: node for name, node in self.types.items()
-                if name not in private and not name.startswith(("Located", "Edit", "StructuralEdit"))}
+                if name not in private and not name.startswith(("Located", "Revision", "Edit", "StructuralEdit"))}
 
     def methods(self, owner):
         return [op for op in self.operations if op.owner == owner]

@@ -249,16 +249,6 @@ def check(graph: Graph | Dag | Multigraph, *, schema: SchemaName = "Graph", docu
     return cast(Graph | Dag | Multigraph, _call("check", schema=schema, document=document, graph=graph))
 
 
-def edge_spans(source: str, edges: list[int], *, schema: SchemaName = "Graph", document: str = "<memory>") -> list[Span]:
-    """Find UTF-8 byte ranges for the arrows of a path in this source revision."""
-    return cast(list[Span], _call("edge_spans", schema=schema, document=document, source=source, edges=edges))
-
-
-def node_at(graph: Graph | Dag | Multigraph, index: int, *, schema: SchemaName = "Graph", document: str = "<memory>") -> str | None:
-    """Return the node ID at a zero-based position or no ID for a missing position."""
-    return cast(str | None, _call("node_at", schema=schema, document=document, graph=graph, index=index))
-
-
 def links_from(graph: Graph | Dag | Multigraph, position: int, *, schema: SchemaName = "Graph", document: str = "<memory>") -> list[IndexedLink]:
     """Look up the original target and arrow positions from a node position."""
     return cast(list[IndexedLink], _call("links_from", schema=schema, document=document, graph=graph, position=position))

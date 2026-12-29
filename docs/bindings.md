@@ -286,7 +286,13 @@ For JSON Schema export, enable the `schema` feature on `graaf-bindings`, derive 
 
 ### What crosses the language boundary
 
-The adapters own their data. They send JSON-compatible values to Rust, which checks graph inputs again before answering queries. A checked value keeps a snapshot in the calling language. It does not keep a borrowed Rust index alive. The [native measurements](benchmarks.md) exclude transfer and reconstruction. Use Rust for repeated traversals that need a shared in-memory index or for streaming large graphs. The package writers format the full text before writing it.
+Each package keeps a copy of the checked graph. `checked.node_at(i)` reads an ID from that copy. `doc.edge_spans([1, 0, 1])` reads byte ranges from the document’s own source map, in the requested order, including repeats. Neither lookup sends the graph or source back to Rust.
+
+`edit.apply()` sends the original source and the whole batch to Rust once. Rust reads the original, checks the edited text and returns the new source, graph, locations and syntax ranges together. The package uses that result directly. Get fresh edge handles from the new document.
+
+For a custom host, the `apply` operation returns `source` and `located`. The latter has the same shape as `parse_with_spans`. The `edit` operation still returns just the text.
+
+Graph analysis sends JSON-compatible data to Rust, which checks the graph before answering. The [native measurements](benchmarks.md) exclude transfer and reconstruction. Use Rust for repeated traversals that need a shared in-memory index or for streaming large graphs. The package writers format the full text before writing it.
 
 Node and edge indices travel as zero-based positions. Queries use IDs so callers can refer to nodes across revisions. Paths carry IDs and original arrow positions, and accept a document to locate those arrows. Use `graph()` to get an independent copy where Rust can borrow a graph or consume it with `into_inner`. Read record fields directly for IDs, endpoints and requirements.
 

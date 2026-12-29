@@ -12,7 +12,7 @@ class Go(Types):
     scalars = {"string": "string", "boolean": "bool", "integer": "int", "span": "[2]int"}
 
     def named(self, name):
-        if name.startswith("Located") or name in {"Preview", "RequirementParts", "Token"}:
+        if name.startswith(("Located", "Revision")) or name in {"Preview", "RequirementParts", "Token"}:
             return name[0].lower() + name[1:]
         return {"Diagnostic": "Error", "Json": "json.RawMessage"}.get(name, name)
 
@@ -87,7 +87,7 @@ class Go(Types):
                 continue  # The public Edit methods collect these changes.
             if name in aliases:
                 main = aliases[name]
-                if not name.startswith("Located"):
+                if not name.startswith(("Located", "Revision")):
                     yield f"// {name} uses the shared {main} representation. Options selects the schema."
                     yield f"type {name} = {main}\n"
                 continue
@@ -209,7 +209,7 @@ def generate(api):
              "package graaf", "", 'import (', '"context"', '"encoding/json"', ")", ""]
     lines.extend(types.definitions(api))
     for op in api.operations:
-        if op.name != "edit":
+        if op.needs_request:
             lines.extend(types.function(op))
     for op in api.edits:
         lines.extend(types.edit(op))

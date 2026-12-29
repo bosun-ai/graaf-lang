@@ -26,13 +26,13 @@ module Graaf
     attr_reader :source, :checked
 
     def self.parse(document, source, schema: "Graph")
-      new(document, source, schema)
+      origin = {document: document.dup.freeze, schema: schema.dup.freeze}.freeze
+      text = Host.utf8(source, document).dup.freeze
+      new(origin, text, Host.request("parse_with_spans", source: text, **origin))
     end
 
-    def initialize(document, source, schema)
-      @origin = {document: document.dup.freeze, schema: schema.dup.freeze}.freeze
-      @source = Host.utf8(source, document).dup.freeze
-      @located = Host.request("parse_with_spans", source: @source, **@origin)
+    def initialize(origin, source, located)
+      @origin, @source, @located = origin, source.freeze, located
       @checked = Checked.new(Host::Snapshot.new(@located.fetch("graph")), **@origin)
       @revision = Object.new
     end
@@ -44,11 +44,20 @@ module Graaf
     def syntax = Format::Syntax.new(@source, @origin, @located)
 
     def edge_spans(edges)
-      Host.request("edge_spans", source: @source, edges: edges, **@origin)
+      document = @origin[:document]
+      raise Error.new(document, "edges", "expected a list of edge positions") unless edges.is_a?(Array)
+
+      edges.each_with_index.map do |index, pos|
+        unless Host.position?(index)
+          raise Error.new(document, "edges[#{pos}]", "expected a non-negative position that fits the reader")
+        end
+        key = "edges[#{index}]"
+        @located["locations"].fetch(key) { raise Error.new(document, key, "missing edge location") }.dup
+      end
     end
 
     def edge(index)
-      unless index.is_a?(Integer) && index >= 0 && index < @located["graph"]["edges"].length
+      unless Host.position?(index) && index < @located["graph"]["edges"].length
         raise Error.new(@origin[:document], "edges[#{index}]", "unknown edge position")
       end
       Occurrence.new(@revision, index)
@@ -67,6 +76,10 @@ module Graaf
 
   # Collect changes to one source revision.
   class Edit
+    # Only the reader and a successful edit may construct a checked revision.
+    REVISION = Document.method(:new)
+    private_constant :REVISION
+
     def initialize(source, origin, revision)
       @source, @origin, @revision = source, origin, revision
       @changes = []
@@ -74,8 +87,8 @@ module Graaf
 
     # Check all changes together. The original source stays intact on failure.
     def apply
-      text = Host.request("edit", source: @source, edits: @changes, **@origin)
-      Document.parse(@origin[:document], text, schema: @origin[:schema])
+      result = Host.request("apply", source: @source, edits: @changes, **@origin)
+      REVISION.call(@origin, result.fetch("source"), result.fetch("located"))
     end
 
     private

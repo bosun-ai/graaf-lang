@@ -744,3 +744,30 @@ class LocatedMultigraph(TypedDict):
     arrows: list[Span]
     comments: list[Span]
     has_comments: bool
+
+
+class RevisionDag(TypedDict):
+    """
+    Edited text and all positions from the very same checked revision.
+    """
+
+    source: str
+    located: LocatedDag
+
+
+class RevisionGraph(TypedDict):
+    """
+    Edited text and all positions from the very same checked revision.
+    """
+
+    source: str
+    located: LocatedGraph
+
+
+class RevisionMultigraph(TypedDict):
+    """
+    Edited text and all positions from the very same checked revision.
+    """
+
+    source: str
+    located: LocatedMultigraph

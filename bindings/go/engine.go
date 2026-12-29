@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"math"
 	"unicode/utf8"
 
 	"github.com/tetratelabs/wazero"
@@ -87,6 +88,11 @@ func (o Options) defaults() Options {
 		o.Schema = SchemaNameGraph
 	}
 	return o
+}
+
+// Match the positions accepted by the wasm32 reader.
+func validPosition(index int) bool {
+	return index >= 0 && uint64(index) <= math.MaxUint32
 }
 
 func call[T any](ctx context.Context, e *Engine, req request) (T, error) {

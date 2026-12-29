@@ -101,7 +101,7 @@ def generate(api):
         yield f"/** The {name} type used with schema S. */"
         yield f"export type {name}For<S extends SchemaName> = {{ {cases} }}[S];\n"
     for op in api.operations:
-        if op.owner != "Analysis" and op.name != "edit":
+        if op.owner != "Analysis" and op.needs_request:
             yield from function(api, op)
             yield ""
     yield "/** Read a scalar requirement for use in a requires field. */"

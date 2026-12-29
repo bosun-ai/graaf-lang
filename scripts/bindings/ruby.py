@@ -77,6 +77,8 @@ def owners(api, signatures):
         for op in methods:
             if op.name in {"schema", "parse", "parse_with_spans", "syntax_at", "check", "reachability_from"}:
                 continue
+            if not signatures and not op.needs_request:
+                continue
             args = list(params(api, op, editing=owner == "Edit"))
             extra = "".join(f", {value}" for _, _, value in args)
             name = op.method
@@ -144,7 +146,7 @@ def signatures(api):
             yield "    def edge_spans: (Document doc) -> Array[span]"
             yield "  end"
             continue
-        if name.startswith(("Located", "Edit", "StructuralEdit")) or name in (
+        if name.startswith(("Located", "Revision", "Edit", "StructuralEdit")) or name in (
                 "Diagnostic", "RequirementParts", "DeclaredMap", "Token", "Preview", "Reachability"):
             continue
         if doc := summary(node):

@@ -164,11 +164,6 @@ module Graaf
   end
 
   class Checked
-    # Return the node ID at a zero-based position or no ID for a missing position.
-    def node_at(index)
-      query("node_at", index: index)
-    end
-
     # Look up the original target and arrow positions from a node position.
     def links_from(position)
       query("links_from", position: position)

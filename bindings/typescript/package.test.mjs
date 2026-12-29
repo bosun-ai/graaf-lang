@@ -8,6 +8,36 @@ const source = readFileSync(new URL("../fixtures/publish.graaf", import.meta.url
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/publish.json", import.meta.url), "utf8"));
 const options = { schema: "Dag", document: "paths/ship.graaf" };
 
+test("an edited revision keeps its own IDs, positions and syntax for parallel arrows", () => {
+    const input = "// café 🚀\r\n" + readFileSync(new URL("../fixtures/network.graaf", import.meta.url), "utf8");
+    const parse = text => graaf.Document.parse("net.graaf", text, {schema:"Multigraph"});
+    const doc = parse(input);
+    const edit = doc.edit();
+    edit.rename("app", "application");
+    const next = edit.apply();
+    assert.equal(doc.checked().nodeAt(0), "app");
+    assert.equal(next.checked().nodeAt(0), "application");
+    assert.equal(next.checked().nodeAt(3), null);
+    const fresh = parse(next.source());
+    assert.deepEqual(next.locations(), fresh.locations());
+    assert.deepEqual(next.syntax(), fresh.syntax());
+    assert.equal(next.hasComments(), true);
+    const spans = next.edgeSpans([1, 0, 1]);
+    assert.deepEqual(spans, [1, 0, 1].map(i => fresh.locations()[`edges[${i}]`]));
+    assert.match(Buffer.from(next.source()).subarray(...spans[0]).toString(), /line: 14/);
+    spans[0][0] = 0;
+    assert.deepEqual(next.edgeSpans([1])[0], fresh.locations()["edges[1]"]);
+    assert.notEqual(spans[2][0], 0);
+    for (const index of [-1, false, 0.5, "1", 2 ** 32]) {
+        assert.throws(() => next.checked().nodeAt(index), {document:"net.graaf", path:"index"});
+        assert.throws(() => next.edgeSpans([0, index]), {document:"net.graaf", path:"edges[1]"});
+    }
+    assert.throws(() => next.edgeSpans([25]), {document:"net.graaf", path:"edges[25]"});
+    assert.throws(() => next.edit().disconnect(doc.edge(0)), GraafError);
+    const unnamed = graaf.Document.parse("", source, {schema:"Dag"});
+    assert.throws(() => unnamed.edgeSpans([25]), {document:"<memory>", path:"edges[25]"});
+});
+
 test("the npm package checks and round-trips the shared fixture", () => {
     const graph = fromStr(source, options).graph();
     assert.deepEqual(graph, fixture);
@@ -245,4 +275,5 @@ test("checked inputs and literal path parts work together without exposing reque
     assert.equal("index" in edit, false);
     assert.equal("options" in doc.syntax(), false);
     assert.throws(() => new graaf.Checked(graph, options), TypeError);
+    assert.throws(() => new graaf.Document(source, options, {graph}), TypeError);
 });

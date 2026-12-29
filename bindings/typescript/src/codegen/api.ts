@@ -1049,6 +1049,27 @@ export interface RequirementParts {
     outcome: string;
 }
 /**
+ * Edited text and all positions from the very same checked revision.
+ */
+export interface RevisionDag {
+    source: string;
+    located: LocatedDag;
+}
+/**
+ * Edited text and all positions from the very same checked revision.
+ */
+export interface RevisionGraph {
+    source: string;
+    located: LocatedGraph;
+}
+/**
+ * Edited text and all positions from the very same checked revision.
+ */
+export interface RevisionMultigraph {
+    source: string;
+    located: LocatedMultigraph;
+}
+/**
  * Source keys and compact declaration fields for a token at a specific byte offset.
  */
 export interface Token {
@@ -1077,6 +1098,9 @@ export type NodeFor<S extends SchemaName> = { Graph: Node; Dag: Node; Multigraph
 
 /** The Edge type used with schema S. */
 export type EdgeFor<S extends SchemaName> = { Graph: Edge; Dag: Edge; Multigraph: StructuralEdge }[S];
+
+/** The RevisionGraph type used with schema S. */
+export type RevisionGraphFor<S extends SchemaName> = { Graph: RevisionGraph; Dag: RevisionDag; Multigraph: RevisionMultigraph }[S];
 
 /** List the graph schemas registered by this host. */
 export function schemas(): SchemaName[] {
@@ -1165,19 +1189,6 @@ export function check<S extends SchemaName>(graph: NoInfer<GraphFor<S>>, options
 export function check(graph: Graph, options?: Options): Graph;
 export function check(graph: GraphFor<SchemaName>, options: Options<SchemaName> = {}): GraphFor<SchemaName> {
     return call("check", options, { graph });
-}
-
-/** Find UTF-8 byte ranges for the arrows of a path in this source revision. */
-export function edgeSpans(source: string, edges: number[], options: Options<SchemaName> = {}): Span[] {
-    return call("edge_spans", options, { source, args: { edges: edges } });
-}
-
-/** Return the node ID at a zero-based position or no ID for a missing position. */
-export function nodeAt<S extends SchemaName>(graph: NoInfer<GraphFor<S>>, index: number, options: Options<S> & { schema: S }): string | null;
-/** Return the node ID at a zero-based position or no ID for a missing position. */
-export function nodeAt(graph: Graph, index: number, options?: Options): string | null;
-export function nodeAt(graph: GraphFor<SchemaName>, index: number, options: Options<SchemaName> = {}): string | null {
-    return call("node_at", options, { graph, args: { index: index } });
 }
 
 /** Look up the original target and arrow positions from a node position. */

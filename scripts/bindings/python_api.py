@@ -176,7 +176,7 @@ def generate(api):
     yield "SourceMap: TypeAlias = dict[str, Span]\n"
     yield from records(api)
     for op in api.operations:
-        if op.owner != "Analysis" and op.name != "edit":
+        if op.owner != "Analysis" and op.needs_request:
             yield from request(op, api.default)
             yield "\n"
     yield from methods(api)
