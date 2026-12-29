@@ -3,7 +3,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 case "$1" in
-    go) destination=bindings/go ;;
+    go)
+        destination=bindings/go
+        mkdir -p "$destination/testdata"
+        cp bindings/fixtures/* "$destination/testdata/"
+        ;;
     ruby) destination=bindings/ruby/lib/graaf ;;
     *) echo "Use go or ruby" >&2; exit 1 ;;
 esac

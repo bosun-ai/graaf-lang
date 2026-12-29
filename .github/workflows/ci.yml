@@ -197,10 +197,18 @@ jobs:
       - run: go mod tidy -diff
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
-      - run: go test -race ./...
-      - run: test "$(go run ./example)" = "$(printf 'start -> ship\nproven')"
-      - run: diff -r ../../docs guides
-      - run: cmp ../../LICENSE LICENSE
+      - name: Test the standalone Go module without the surrounding checkout
+        working-directory: .
+        run: |
+          commit=$(sh scripts/go-commit.sh)
+          module=$(mktemp -d)
+          git archive "$commit:bindings/go" | tar -xf - -C "$module"
+          diff -r docs "$module/guides"
+          diff -r bindings/fixtures "$module/testdata"
+          cmp LICENSE "$module/LICENSE"
+          cd "$module"
+          go test -race ./...
+          test "$(go run ./example)" = "$(printf 'start -> ship\nproven')"
       - if: github.event_name != 'pull_request' && vars.GRAAF_RELEASES == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

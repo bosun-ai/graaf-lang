@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
-	contents, err := os.ReadFile("../fixtures/publish." + name)
+	contents, err := os.ReadFile("testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ var options = graaf.Options{Schema: "Dag", Document: "graphs/release.graaf"}
 func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 	engine := reader
 	ctx := t.Context()
-	checked, err := engine.FromStr(ctx, string(fixture(t, "graaf")), options)
+	checked, err := engine.FromStr(ctx, string(fixture(t, "publish.graaf")), options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 		t.Fatal(graph)
 	}
 	var want graaf.Graph
-	if err := json.Unmarshal(fixture(t, "json"), &want); err != nil {
+	if err := json.Unmarshal(fixture(t, "publish.json"), &want); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := json.Marshal(graph); err != nil {
@@ -110,7 +110,7 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 
 func TestCounterexampleSpansCountBytes(t *testing.T) {
 	engine := reader
-	broken := strings.NewReplacer("Publish", "🚀", "-> explain", "-> explain -> publish").Replace(string(fixture(t, "graaf")))
+	broken := strings.NewReplacer("Publish", "🚀", "-> explain", "-> explain -> publish").Replace(string(fixture(t, "publish.graaf")))
 	_, err := engine.FromStr(t.Context(), broken, options)
 	var failure *graaf.Error
 	if !errors.As(err, &failure) || failure.Document != options.Document || failure.Path != "nodes[1].requires" || !strings.Contains(err.Error(), "review -fail-> explain -> publish") {
@@ -198,22 +198,15 @@ func TestInvalidUTF8KeepsTheOriginalFileAndBytePosition(t *testing.T) {
 func TestStructuralGraphsAndConjunctions(t *testing.T) {
 	e := reader
 	ctx := t.Context()
-	read := func(file string) []byte {
-		data, err := os.ReadFile("../fixtures/" + file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
 	shape := graaf.Options{Schema: "Multigraph"}
-	network, err := e.FromStr(ctx, string(read("network.graaf")), shape)
+	network, err := e.FromStr(ctx, string(fixture(t, "network.graaf")), shape)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var expected graaf.Multigraph
 	// Kind.Data preserves raw bytes. Compare the same compact encoding.
 	var compact bytes.Buffer
-	if err := json.Compact(&compact, read("network.json")); err != nil {
+	if err := json.Compact(&compact, fixture(t, "network.json")); err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(compact.Bytes(), &expected); err != nil {
@@ -225,7 +218,7 @@ func TestStructuralGraphsAndConjunctions(t *testing.T) {
 	if !reflect.DeepEqual(network.Graph(), expected) {
 		t.Fatal(network)
 	}
-	flow, err := e.FromStr(ctx, string(read("required.graaf")), options)
+	flow, err := e.FromStr(ctx, string(fixture(t, "required.graaf")), options)
 	if err != nil || !reflect.DeepEqual(flow.Graph().Nodes[2].Requires, graaf.Requirements{"a.pass", "b.fail"}) {
 		t.Fatal(err, flow)
 	}
@@ -251,7 +244,7 @@ func TestStructuralGraphsAndConjunctions(t *testing.T) {
 
 func TestQueriesKeepOriginalNodeIDsArrowPositionsAndEvidence(t *testing.T) {
 	e, ctx := reader, t.Context()
-	text := "// 🚀\r\n" + string(fixture(t, "graaf"))
+	text := "// 🚀\r\n" + string(fixture(t, "publish.graaf"))
 	doc, err := e.ParseDocument(ctx, options.Document, text, options)
 	if err != nil || !doc.HasComments() {
 		t.Fatal(err, doc)
@@ -374,7 +367,7 @@ func TestQueriesKeepOriginalNodeIDsArrowPositionsAndEvidence(t *testing.T) {
 
 func TestEditorsCanLocateAndPrintFragments(t *testing.T) {
 	ctx, engine := t.Context(), reader
-	source := string(fixture(t, "graaf"))
+	source := string(fixture(t, "publish.graaf"))
 	checked, locations, syntax, err := engine.Format().WithSyntax(ctx, source, options)
 	if err != nil {
 		t.Fatal(err)
@@ -445,7 +438,7 @@ func TestAnEmptyStructuralGraphCanBeConstructedInGo(t *testing.T) {
 
 func TestNilListsAreEmptyUnlessTheySelectEdges(t *testing.T) {
 	ctx, engine := t.Context(), reader
-	input := string(fixture(t, "graaf"))
+	input := string(fixture(t, "publish.graaf"))
 	doc, err := engine.ParseDocument(ctx, options.Document, input, options)
 	if err != nil {
 		t.Fatal(err)
@@ -472,7 +465,7 @@ func TestNilListsAreEmptyUnlessTheySelectEdges(t *testing.T) {
 
 func TestOnlyOneRevisionCanUseAnArrowAndCheckedDataStaysPrivate(t *testing.T) {
 	ctx, engine := t.Context(), reader
-	input := string(fixture(t, "graaf"))
+	input := string(fixture(t, "publish.graaf"))
 	doc, err := engine.ParseDocument(ctx, options.Document, input, options)
 	if err != nil {
 		t.Fatal(err)
@@ -504,7 +497,7 @@ func TestOnlyOneRevisionCanUseAnArrowAndCheckedDataStaysPrivate(t *testing.T) {
 	if _, err := checked.Analysis().Select([]int{99}).Cycle(ctx); !errors.As(err, &failure) || failure.Path != "selection[0]" || failure.Document != options.Document {
 		t.Fatal(err)
 	}
-	fromFile, err := engine.FromFile(ctx, "../fixtures/publish.graaf", options)
+	fromFile, err := engine.FromFile(ctx, "testdata/publish.graaf", options)
 	if err != nil || !reflect.DeepEqual(checked.Graph(), fromFile.Graph()) {
 		t.Fatal(err)
 	}
@@ -512,7 +505,7 @@ func TestOnlyOneRevisionCanUseAnArrowAndCheckedDataStaysPrivate(t *testing.T) {
 
 func TestCheckedGraphsSupportConcurrentQueriesAndEditsToCopies(t *testing.T) {
 	ctx, engine := t.Context(), reader
-	graph, err := engine.FromStr(ctx, string(fixture(t, "graaf")), options)
+	graph, err := engine.FromStr(ctx, string(fixture(t, "publish.graaf")), options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -532,7 +525,7 @@ func TestCheckedGraphsSupportConcurrentQueriesAndEditsToCopies(t *testing.T) {
 
 func TestWritersReceiveOnlyCheckedGraphsAndPathsKeepLiteralKeys(t *testing.T) {
 	ctx := t.Context()
-	checked, err := reader.FromStrAt(ctx, options.Document, string(fixture(t, "graaf")), options)
+	checked, err := reader.FromStrAt(ctx, options.Document, string(fixture(t, "publish.graaf")), options)
 	if err != nil {
 		t.Fatal(err)
 	}

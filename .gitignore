@@ -7,6 +7,7 @@
 *.egg-info/
 /bindings/go/graaf.wasm
 /bindings/go/guides/
+/bindings/go/testdata/
 /bindings/ruby/guides/
 /bindings/ruby/lib/graaf/graaf.wasm
 /bindings/ruby/*.gem
