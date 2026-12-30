@@ -196,3 +196,38 @@ fn a_service_change_uses_the_schema_key_and_implicit_walk() {
         ]
     ));
 }
+
+#[test]
+fn plain_arrows_respect_the_default_destination_even_for_optional_kinds() {
+    #[derive(GraphSchema, Deserialize)]
+    struct Harbor {
+        #[graaf(nodes)]
+        stops: Vec<Place>,
+        #[graaf(edges)]
+        routes: Vec<Crossing>,
+    }
+
+    #[derive(Edge, Deserialize)]
+    struct Crossing {
+        #[graaf(from)]
+        from: String,
+        #[graaf(to)]
+        to: String,
+        #[graaf(kind)]
+        by: Option<Boat>,
+    }
+
+    #[derive(EdgeKind, Deserialize)]
+    enum Boat {
+        #[graaf(default, to(Pier))]
+        Ferry,
+    }
+
+    let prefix = r#"Harbor { a: Station("East") b: Pier("West") a -> "#;
+    assert!(graaf::from_str::<Harbor>(&format!("{prefix}b }}")).is_ok());
+    assert!(graaf::from_str::<Harbor>(&format!("{prefix}a }}")).is_err());
+    assert_eq!(
+        graaf::expected::<Harbor>(prefix),
+        Some(graaf::Expected::EdgeTarget(vec!["b"]))
+    );
+}

@@ -54,6 +54,37 @@ The value type of a map can define how to read and write a short declaration. Th
 
 Python, TypeScript, Go and Ruby follow Rust’s public modules, method owners and record definitions. CI checks the Rust inventory, generated calls and types, README examples and documented method paths. The package checks exercise a policy counterexample and verify that the shipped guides match this revision.
 
+## Developer tooling
+
+One set of Rust derives should give the people writing a graph the same vocabulary and checks as the program that reads it. Each row is a separately reviewable change. Start dependent work once its prerequisites have landed.
+
+| Step | What a user can do | Builds on |
+| --- | --- | --- |
+| 1 | [Complete destinations](format.md#completing-a-connection) after a plain or typed arrow, including midway through a chain | [Code index](../tests/edge_kinds.rs), [workflows](../tests/execution.rs) and [host bindings](../bindings/tests/host.rs) |
+| 2 | Complete nested fields and typed values with documentation from a derived schema | 1, schema interop |
+| 3 | Parse incomplete documents and highlight them with Tree-sitter | Existing language examples |
+| 4 | Highlight and fold files and fenced examples in Neovim | 3 |
+| 5 | Use a standalone TextMate grammar from a web page or editor | Existing language examples |
+| 6 | Check files and print schemas from a CLI or a small Rust host | Existing graph registry |
+| 7 | Get errors, completion and hover in Neovim through a language server | 2, 4, 6 |
+| 8 | Navigate, rename and repair references in a checked revision | 7, document editing |
+| 9 | Install a VS Code or Cursor extension | 5, 7 |
+| 10 | Use the same tooling with Zed and Helix | 3, 7 |
+| 11 | Format a checked document without losing comments or changing its data | Document editing and the writer |
+| 12 | Get offline hints from exported schemas, with full checks supplied by a native host | 2, 7 |
+| 13 | Explore a graph and jump to its source with `graaf view` | 6, analysis |
+| 14 | Select a failing route in an editor preview | 8, 13 |
+| 15 | Try and share examples in a browser playground | 5, 13, WebAssembly bindings |
+| 16 | Review changed connections and guarantees with `graaf diff` | 6, semantic differences |
+| 17 | Run checks and compare revisions in GitHub Actions | 6, 16 |
+
+Expose formatting through the CLI and language server once those consumers exist.
+Host applications can adopt completion, highlighting, checking and formatting separately.
+Keep their schemas and tests in their own repositories. Measure web startup and streamed
+rendering before replacing an existing highlighter. Offer a configuration schema to
+SchemaStore if a configuration file becomes necessary, and pursue GitHub Linguist
+support when public adoption meets its criteria.
+
 ## Release boundary
 
 The [release guide](releases.md) describes the version, package checks and publication controls. CI runs all five README programs before and after the shortcut is removed. It checks attribution and the MIT license inside each distribution. The [release tests](../scripts/test-release.sh) exercise the first registration tag, later releases and individual retries. Distribution uses short-lived credentials for all five channels. The [install guide](../README.md#install) links to the published packages.

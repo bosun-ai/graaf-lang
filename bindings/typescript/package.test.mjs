@@ -85,6 +85,7 @@ test("the host selects the schema", () => {
 
 test("named arrows and editor hints share the Rust vocabulary", () => {
     assert.deepEqual(schemaFor().ports.map(p => p.role), ["outcome","outcome","route"]);
+    assert.deepEqual(expected("Graph { a: Node b: Node a -fail-> b"), {kind:"edgeTarget",nodes:["a","b"]});
     assert.deepEqual(expected("Graph { a: Node a -fa"), {kind:"edgeKind",names:["pass","fail","fallback"]});
     const old = fromStr("Graph { entry: a a: Node b: Node c: Node a.pass -> b.fail -> c }").graph();
     assert.ok(toString(old).includes("a -pass-> b -fail-> c"));

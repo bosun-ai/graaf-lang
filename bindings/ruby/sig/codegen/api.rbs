@@ -66,6 +66,7 @@ module Graaf
     | { "kind" => "outcome", ?"names" => Array[String] }
     | { "kind" => "port" }
     | { "kind" => "edgeKind", "names" => Array[String] }
+    | { "kind" => "edgeTarget", "nodes" => Array[String] }
     | { "kind" => "fieldType", "field" => String }
     | { "kind" => "key", "path" => String, "excluded" => Array[String] }
     | { "kind" => "value", "path" => String }

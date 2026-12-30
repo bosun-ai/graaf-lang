@@ -90,6 +90,10 @@ func TestRoundTripThroughTheEmbeddedReader(t *testing.T) {
 	if err != nil || hint == nil || hint.Kind != "nodeKind" || hint.Field != "check" {
 		t.Fatal(hint, err)
 	}
+	hint, err = engine.Expected(ctx, "Dag { a: Node b: Node a -fail-> b", options)
+	if err != nil || hint == nil || hint.Kind != graaf.ExpectedKindEdgeTarget || !slices.Equal(hint.Nodes, []string{"a", "b"}) {
+		t.Fatal(hint, err)
+	}
 	hint, err = engine.Expected(ctx, "Dag { a: Node a -fa", options)
 	if err != nil || hint == nil || hint.Kind != graaf.ExpectedKindEdgeKind || strings.Join(hint.Names, ",") != "pass,fail,fallback" {
 		t.Fatal(hint, err)

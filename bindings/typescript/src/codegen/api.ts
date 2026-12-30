@@ -428,6 +428,13 @@ export type Expected =
           names: string[];
       }
     /**
+     * Declared nodes compatible with the arrow at the cursor.
+     */
+    | {
+          kind: "edgeTarget";
+          nodes: string[];
+      }
+    /**
      * A type name for a declaration.
      */
     | {

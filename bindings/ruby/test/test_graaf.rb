@@ -57,6 +57,7 @@ class GraafTest < Minitest::Test
     assert_raises(Graaf::Error) { Graaf.from_str(SOURCE) }
     assert Graaf.schema_for("Dag").rules["acyclic"]
     assert_equal "Dag", Graaf::Schemars.schema_for("Dag")["x-graaf"]["name"]
+    assert_equal({ "kind" => "edgeTarget", "nodes" => %w[a b] }, Graaf.expected("Dag { a: Node b: Node a -fail-> b", **DAG))
     assert_equal %w[pass fail fallback], Graaf.expected("Dag { a: Node a -fa", **DAG)["names"]
     assert_equal %w[link], Graaf.schema_for("Multigraph").suggest_edges.map(&:name)
     assert_nil Graaf.expected('Graph { a: Data("')

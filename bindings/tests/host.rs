@@ -112,6 +112,13 @@ fn registered_relationships_keep_their_serde_shape_and_endpoint_rules() {
         hints["ok"],
         json!({"kind":"edgeKind","names":["declares","references"]})
     );
+    let hints = call(
+        &json!({"op":"expected","schema":"Codebase","source":format!("{prefix}-references(23)-> ")}),
+    );
+    assert_eq!(
+        hints["ok"],
+        json!({"kind":"edgeTarget","nodes":["parse","verify"]})
+    );
 }
 
 #[test]

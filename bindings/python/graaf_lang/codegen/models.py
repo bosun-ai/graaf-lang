@@ -269,6 +269,15 @@ class ExpectedEdgeKind(TypedDict):
     names: list[str]
 
 
+class ExpectedEdgeTarget(TypedDict):
+    """
+    Declared nodes compatible with the arrow at the cursor.
+    """
+
+    kind: Literal['edgeTarget']
+    nodes: list[str]
+
+
 class ExpectedFieldType(TypedDict):
     """
     A type name for a declaration.
@@ -303,6 +312,7 @@ Expected: TypeAlias = (
     | ExpectedOutcome
     | ExpectedPort
     | ExpectedEdgeKind
+    | ExpectedEdgeTarget
     | ExpectedFieldType
     | ExpectedKey
     | ExpectedValue
