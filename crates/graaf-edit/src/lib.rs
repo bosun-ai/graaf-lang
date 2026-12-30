@@ -4,6 +4,7 @@
 //! and call [`Edit::apply`] to check the result. The original document stays
 //! available if a change fails. Get fresh edge handles from the new revision.
 //!
+//! Use [`Document::format`] to adjust layout and keep comments.
 //! If your application already has a replacement graph, [`Document::preview`]
 //! shows whether it can be applied as a patch or needs a full rewrite.
 //! The `graaf` crate exports these types with the `edit` feature.
@@ -33,6 +34,7 @@ mod document;
 mod edges;
 mod edit;
 mod error;
+mod format;
 mod preview;
 pub use document::{Document, Occurrence};
 pub use edit::Edit;

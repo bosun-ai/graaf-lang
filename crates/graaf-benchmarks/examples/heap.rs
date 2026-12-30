@@ -49,26 +49,38 @@ fn main() {
         }
         return;
     }
-    let output = std::env::args().nth(1).as_deref() == Some("output");
+    let mode = std::env::args().nth(1).unwrap_or_default();
     let directory = std::env::args_os().nth(2).map(std::path::PathBuf::from);
     if let Some(path) = &directory {
         std::fs::create_dir(path).unwrap();
     }
     for (name, source) in workloads() {
-        measure::<Release>(name, &source, output, directory.as_deref());
+        measure::<Release>(name, &source, &mode, directory.as_deref());
     }
     for (name, source) in graaf_benchmarks::code_graphs() {
-        measure::<code::Codebase>(name, &source, output, directory.as_deref());
+        measure::<code::Codebase>(name, &source, &mode, directory.as_deref());
     }
 }
 
 fn measure<G: graaf::GraphSchema + serde::de::DeserializeOwned + serde::Serialize>(
     name: &str,
     source: &str,
-    output: bool,
+    mode: &str,
     directory: Option<&std::path::Path>,
-) {
-    if output {
+) where
+    G::Node: serde::Serialize,
+    G::Edge: serde::Serialize,
+{
+    #[cfg(feature = "edit")]
+    if mode == "editor" {
+        profile(name, "editor", "open", || {
+            graaf::Document::<G>::parse(name, source).unwrap()
+        });
+        let doc = graaf::Document::<G>::parse(name, source).unwrap();
+        profile(name, "editor", "format", || doc.format().unwrap());
+        return;
+    }
+    if mode == "output" {
         let checked = graaf::from_str::<G>(source).unwrap();
         profile(name, "format", "graph", || {
             graaf::to_string(checked.graph()).unwrap()

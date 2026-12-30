@@ -5,7 +5,7 @@
 //! - Use [`from_str_with_spans`] for diagnostics after a successful read.
 //!   For incomplete input, ask [`expected`] what can appear at the cursor.
 //! - Format typed records with [`to_string`] or stream them with [`to_writer`].
-//!   Formatting replaces whitespace and drops comments.
+//!   Writing graph data replaces whitespace and drops comments.
 //! - Load a [`Schema`] from a Graaf file or a typed definition to
 //!   check documents whose kinds become known at load time.
 //!
@@ -34,6 +34,8 @@ mod syntax;
 
 #[cfg(feature = "syntax")]
 pub use print::{data_text, edge_text, node_text};
+#[cfg(feature = "syntax")]
+pub use projection::graph_fields;
 #[cfg(feature = "syntax")]
 pub use reader::with_syntax;
 #[cfg(feature = "syntax")]

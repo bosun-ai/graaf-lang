@@ -316,6 +316,10 @@ type locatedGraph struct {
 	Body Span `json:"body"`
 	// Individual arrow tokens in declaration order, including their kinds and payloads.
 	Arrows []Span `json:"arrows"`
+	// Start of every top-level declaration or connection chain.
+	Statements []int `json:"statements"`
+	// All quoted keys and values, including the delimiters.
+	Strings []Span `json:"strings"`
 	// All comments, including their opening markers.
 	Comments []Span `json:"comments"`
 	// A complete rewrite could remove comments from this revision.
@@ -701,6 +705,10 @@ func (s Formatter) EdgeText(ctx context.Context, edge Edge, options Options) (st
 // DataText writes a literal value using Graaf string escaping and record syntax.
 func (s Formatter) DataText(ctx context.Context, value json.RawMessage, options Options) (string, error) {
 	return call[string](ctx, s.engine, request{Op: "data_text", Options: options, Args: map[string]any{"value": value}})
+}
+
+func (e *Engine) formatDocument(ctx context.Context, source string, options Options) (revisionGraph, error) {
+	return call[revisionGraph](ctx, e, request{Op: "format_document", Source: &source, Options: options})
 }
 
 func (e *Engine) preview(ctx context.Context, source string, graph Graph, options Options) (preview, error) {

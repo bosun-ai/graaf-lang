@@ -252,6 +252,7 @@ Positions in paths still refer to the original graph.
 | `Document::checked` | `doc.Checked()` | Get the graph checked against this revision’s text. |
 | `Document::edge` | `doc.Edge(index)` | Select the edge at a zero-based position in declaration order. |
 | `Document::edit` | `doc.Edit()` | Start a batch of edits to this revision. |
+| `Document::format` | `doc.Format(ctx)` | Format the checked revision, keeping comments and graph data. |
 | `Document::has_comments` | `doc.HasComments()` | Whether a full rewrite could remove authored comments. |
 | `Document::into_parts` | `doc.IntoParts()` | Get the source, checked graph and locations together. |
 | `Document::locations` | `doc.Locations()` | Map serialized paths to UTF-8 byte ranges in `source`. |

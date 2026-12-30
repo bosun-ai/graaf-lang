@@ -24,6 +24,14 @@ cargo bench -p graaf-benchmarks --bench parsers --bench graphs --locked
 cargo run --release -p graaf-benchmarks --example heap --locked
 ```
 
+To measure [source formatting](editing.md#format-a-document), enable the editor in the heap example.
+
+```sh
+cargo run --release -p graaf-benchmarks --example heap --locked --features edit -- editor
+```
+
+`open` measures a new document with its graph and syntax positions. `format` starts with that document already open. It reports additional allocations for the checked replacement, including the comparison. The input stays live throughout and its memory is excluded. Each row reports total allocation count, total bytes allocated, peak live bytes and bytes retained by the result.
+
 Filter by stage, reader or workload. Save a baseline to compare two revisions on the same machine.
 
 ```sh

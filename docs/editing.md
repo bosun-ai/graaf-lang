@@ -22,6 +22,38 @@ Use `updated.locations()` for field ranges and `updated.syntax()` for the graph 
 - Replacing a whole short declaration group with `set` writes an ordinary record, such as `limits: { ... }`. This also works for empty maps and values with no short form.
 - Changes replace only selected source ranges. A replacement of an entire value or declaration can remove comments inside that range. Overlapping incompatible edits and invalid candidate graphs fail without modifying the input. Each application checks the entire new graph once.
 
+## Format a document
+
+Use `Document::format` to clean up a file and keep its comments. The result
+is a new checked document. Save its source only if the editor still has the
+revision you started with.
+
+```rust
+let map = Document::<Network>::parse("city.graaf", source)?;
+let next = map.format()?;
+if next.source() != map.source() {
+    println!("{}", next.source());
+}
+```
+
+For example, `park->museum // eastbound` becomes
+`park -> museum // eastbound`. A comment inside a chain stays between the
+same tokens. The formatter keeps separate chains separate, retains quoted keys,
+preserves existing block strings and uses the [writer's folding rules](format.md#folding-one-long-paragraph)
+for long paragraphs. It respects a leading byte order mark and CRLF line endings.
+A second pass on the same revision produces the same text.
+
+The graph, nodes and edges must implement `Serialize`. Graaf reparses the
+candidate with the same Rust schema, checks the comments in order and compares
+the serialized graph fields and each node and edge. A changing Serde default
+can make this check fail. The original revision stays available. As with other
+Serde operations, this comparison covers the data a type serializes.
+
+Use `next.locations()` and `next.syntax()` for the new positions, and obtain
+fresh edge handles from `next`. The syntax includes `statements` for declaration
+and chain starts and `strings` for quoted keys and values. All offsets are UTF-8
+bytes. See the [example](../examples/edit.rs) and [round-trip tests](../tests/document_format.rs).
+
 ## Editors that already have a modified graph
 
 Call `document.preview(&graph)`. It compares the serialized fields, attempts a source patch and checks the result against the request. The parser records comment ranges, so the editor can check that each comment survives in order. A `//` inside a quoted URL is ordinary text. This convenience API allocates representations of both graphs. Direct edits avoid those two full projections.

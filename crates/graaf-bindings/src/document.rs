@@ -16,6 +16,10 @@ pub(crate) struct Located<G> {
     body: [usize; 2],
     /// Individual arrow tokens in declaration order, including their kinds and payloads.
     arrows: Vec<[usize; 2]>,
+    /// Start of every top-level declaration or connection chain.
+    statements: Vec<usize>,
+    /// All quoted keys and values, including the delimiters.
+    strings: Vec<[usize; 2]>,
     /// All comments, including their opening markers.
     comments: Vec<[usize; 2]>,
     /// A complete rewrite could remove comments from this revision.
@@ -47,6 +51,8 @@ impl<G: GraphSchema> From<Document<G>> for Revision<G> {
         let syntax = doc.syntax();
         let body = span(&syntax.body);
         let arrows = syntax.arrows.iter().map(span).collect();
+        let statements = syntax.statements.clone();
+        let strings = syntax.strings.iter().map(span).collect();
         let comments = syntax.comments.iter().map(span).collect();
         let has_comments = doc.has_comments();
         let (source, checked, fields) = doc.into_parts();
@@ -59,6 +65,8 @@ impl<G: GraphSchema> From<Document<G>> for Revision<G> {
                 body,
                 arrows,
                 comments,
+                statements,
+                strings,
                 has_comments,
             },
         }

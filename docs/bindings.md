@@ -82,6 +82,7 @@ See the [Rust example](../bindings/src/catalog/checkpoint.rs) and its counterpar
 | `Document::parse` | `graaf.Document.parse` | `graaf.Document.parse` | `engine.ParseDocument` | `Graaf::Document.parse` |
 | `Analyze::analysis` | `checked.analysis()` | `checked.analysis()` | `checked.Analysis()` | `checked.analysis` |
 | `Analysis::prove` | `view.prove` | `view.prove` | `view.Prove` | `view.prove` |
+| `Document::format` | `doc.format()` | `doc.format()` | `doc.Format(ctx)` | `doc.format` |
 | `Document::edit` | `doc.edit()` | `doc.edit()` | `doc.Edit()` | `doc.edit` |
 | `Edit::disconnect` | `edit.disconnect` | `edit.disconnect` | `edit.Disconnect` | `edit.disconnect` |
 | `graaf::diff::compare` | `graaf.diff.compare` | `graaf.diff.compare` | `engine.Diff().Compare` | `Graaf::Diff.compare` |
@@ -129,6 +130,8 @@ assert not comparison.is_empty()
 ```
 
 Each edit refers to the original source. Two edits that touch the same bytes can conflict. To rename `b` after disconnecting its arrow, start a new batch with `fixed.edit()`.
+
+[Format a document](editing.md#format-a-document) when you need clean spacing with the original comments. The result owns the formatted source, checked graph and updated byte ranges.
 
 Use [edits](editing.md) to rename, insert or remove nodes, set a value, connect or disconnect nodes, replace one edge or insert a node between two others. `edit.set(["nodes", 0, "meta", "a.b"], value)` treats `"a.b"` as a single key. If you have an entire replacement graph, call `doc.preview(target)` and inspect the candidate text. A full rewrite can drop comments.
 

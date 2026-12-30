@@ -29,10 +29,12 @@ func (f Formatter) WithSyntax(ctx context.Context, source string, options Option
 
 // Syntax groups UTF-8 byte ranges from one checked revision.
 type Syntax struct {
-	Body     Span
-	Arrows   []Span
-	Comments []Span
-	doc      *Document
+	Body       Span
+	Arrows     []Span
+	Comments   []Span
+	Statements []int
+	Strings    []Span
+	doc        *Document
 }
 
 func (s Syntax) at(ctx context.Context, index int) (token, error) {

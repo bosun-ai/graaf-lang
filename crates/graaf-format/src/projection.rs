@@ -12,7 +12,26 @@ use serde::ser::{
 use serde_json::{Map, Value};
 use std::fmt;
 
-pub(super) fn metadata<G: GraphSchema + Serialize>(graph: &G) -> Result<Map<String, Value>, Error> {
+/// Project a Rust graph's ordinary fields and entry point without its rows.
+///
+/// This host hook reads Serde field names, including flattened records.
+/// Editors can compare these fields and then visit the nodes and edges
+/// individually, keeping only one pair of rows in memory at a time.
+///
+/// ```
+/// use graaf::GraphSchema;
+/// use serde::Serialize;
+///
+/// # #[cfg(feature = "syntax")]
+/// fn has_title<G: GraphSchema + Serialize>(graph: &G) -> Result<bool, graaf_format::Error> {
+///     Ok(graaf_format::graph_fields(graph)?.contains_key("title"))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// Return an [`Error`] if the record or a field fails to serialize.
+pub fn graph_fields<G: GraphSchema + Serialize>(graph: &G) -> Result<Map<String, Value>, Error> {
     let mut fields = Map::new();
     let mut projection = Projection::new(Part::Metadata {
         schema: &G::SCHEMA,

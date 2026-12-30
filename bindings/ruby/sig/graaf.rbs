@@ -86,6 +86,7 @@ module Graaf
     def edge_spans: (Array[Integer] edges) -> Array[span]
     def edge: (Integer index) -> Occurrence
     def edit: () -> Edit
+    def format: () -> Document
     def preview: (graph_value target) -> Preview
   end
 
@@ -107,6 +108,8 @@ module Graaf
       attr_reader body: span
       attr_reader arrows: Array[span]
       attr_reader comments: Array[span]
+      attr_reader statements: Array[Integer]
+      attr_reader strings: Array[span]
       def key_for: (Integer index) -> span?
       def group_key: (Integer index) -> span?
       def declaration: (Integer index) -> declaration?

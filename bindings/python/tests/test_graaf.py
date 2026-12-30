@@ -268,6 +268,10 @@ class PackageTests(unittest.TestCase):
         source = "// 🚀\r\n" + SOURCE
         doc = graaf.Document.parse(str(FILE), source, schema="Dag")
         self.assertTrue(doc.has_comments())
+        formatted = doc.format()
+        self.assertEqual(formatted.checked().graph(), doc.checked().graph())
+        self.assertTrue(formatted.source().startswith("// 🚀\r\nDag {\r\n"))
+        self.assertEqual(formatted.format().source(), formatted.source())
         edit = doc.edit()
         edit.set(["nodes", 1, "label"], "Ship")
         after = edit.apply()

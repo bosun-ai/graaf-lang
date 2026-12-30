@@ -95,6 +95,12 @@ export class Document<S extends SchemaName = SchemaName> {
     /** Start a batch of changes to the original source. */
     edit(): api.Edit<S> { return new api.Edit(this); }
 
+    /** Format this revision and return checked text with fresh byte ranges. */
+    format(): Document<S> {
+        const {source, located} = api.formatDocument(this.#source, this.#options);
+        return new Document<S>(read, source, this.#options, located);
+    }
+
     /** Inspect a replacement graph before saving it. */
     preview(target: GraphFor<S>) {
         return new Preview(api.preview(this.#source, target, this.#options));
@@ -135,6 +141,8 @@ export function fromStrWithSpans<S extends SchemaName = "Graph">(source: string,
 /** Token ranges use UTF-8 bytes with an exclusive end. */
 export class Syntax {
     readonly arrows: Span[];
+    readonly statements: number[];
+    readonly strings: Span[];
     readonly comments: Span[];
     readonly body: Span;
 
@@ -145,6 +153,8 @@ export class Syntax {
         this.#source = source;
         this.#options = options;
         this.arrows = structuredClone(value.arrows);
+        this.statements = value.statements.slice();
+        this.strings = structuredClone(value.strings);
         this.comments = structuredClone(value.comments);
         this.body = structuredClone(value.body);
     }

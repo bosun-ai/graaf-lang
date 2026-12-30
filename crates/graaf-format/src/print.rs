@@ -89,7 +89,7 @@ fn render<G: GraphSchema + Serialize>(
     mut send: impl FnMut(&mut String) -> Result<(), Error>,
 ) -> Result<String, Error> {
     let schema = &G::SCHEMA;
-    let mut root = crate::projection::metadata(graph)?;
+    let mut root = crate::projection::graph_fields(graph)?;
     let entry = schema
         .entry
         .map(|key| take_id(&mut root, key).map(|id| (key, id)))

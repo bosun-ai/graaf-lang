@@ -22,6 +22,8 @@ CI checks its syntax trees, highlighting, queries and incremental edits against 
 
 Enable `edit` to retain a checked document and revision, literal keys, typed paths and syntax occurrences. Renaming a shared station, changing one endpoint and inserting a stop preserve unrelated text. Invalid and stale edits fail before an updated document becomes available. A full rewrite is explicit.
 
+[Source formatting](editing.md#format-a-document) keeps comments and returns a checked revision. The [formatting tests](../tests/document_format.rs) move a comment through every gap in a release graph and check a second pass, typed chains, template strings and changing Serde defaults. All four language packages expose the same operation on a document.
+
 ## Task 2 — Graph analysis
 
 **Implemented.** [Analysis guide](analysis.md) · [Verification](../tests/analysis.rs). Rust matched Lean on 512 three-vertex graphs. The iterative traversal also passed a 20,000-vertex chain with a self-loop.

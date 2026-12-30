@@ -844,6 +844,8 @@ class LocatedDag(TypedDict):
     locations: dict[str, Span]
     body: Span
     arrows: list[Span]
+    statements: list[int]
+    strings: list[Span]
     comments: list[Span]
     has_comments: bool
 
@@ -857,6 +859,8 @@ class LocatedGraph(TypedDict):
     locations: dict[str, Span]
     body: Span
     arrows: list[Span]
+    statements: list[int]
+    strings: list[Span]
     comments: list[Span]
     has_comments: bool
 
@@ -870,6 +874,8 @@ class LocatedMultigraph(TypedDict):
     locations: dict[str, Span]
     body: Span
     arrows: list[Span]
+    statements: list[int]
+    strings: list[Span]
     comments: list[Span]
     has_comments: bool
 

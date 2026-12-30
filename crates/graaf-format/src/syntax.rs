@@ -10,6 +10,10 @@ pub struct Syntax {
     pub body: Range<usize>,
     /// One byte range per arrow, including any kind and payload on the arrow.
     pub arrows: Vec<Range<usize>>,
+    /// Start of each top-level declaration or connection chain, in source order.
+    pub statements: Vec<usize>,
+    /// Quoted keys and string values, including their delimiters.
+    pub strings: Vec<Range<usize>>,
     /// Comment ranges in source order, including their opening markers.
     pub comments: Vec<Range<usize>>,
     pub(crate) groups: Vec<(usize, Range<usize>)>,

@@ -67,6 +67,12 @@ module Graaf
 
     def edit = Edit.new(@source, @origin, @revision)
 
+    # Format this revision and return a checked document with fresh positions.
+    def format
+      result = Host.request("format_document", source: @source, **@origin)
+      REVISION.call(@origin, result.fetch("source"), result.fetch("located"))
+    end
+
     def preview(target)
       value = Host.request("preview", graph: target, source: @source, **@origin)
       Preview.new(value["source"], value["is_rewrite"])
@@ -76,12 +82,12 @@ module Graaf
   # A checked candidate. A rewrite may discard comments.
   Preview = Data.define(:source, :is_rewrite)
 
+  # Only construct a document after Rust has checked the whole revision.
+  REVISION = Document.method(:new)
+  private_constant :REVISION
+
   # Collect changes to one source revision.
   class Edit
-    # Only the reader and a successful edit may construct a checked revision.
-    REVISION = Document.method(:new)
-    private_constant :REVISION
-
     def initialize(source, origin, revision)
       @source, @origin, @revision = source, origin, revision
       @changes = []
@@ -114,11 +120,12 @@ module Graaf
 
     # Token positions are UTF-8 bytes with exclusive ends.
     class Syntax
-      attr_reader :body, :arrows, :comments
+      attr_reader :body, :arrows, :comments, :statements, :strings
 
       def initialize(source, origin, located)
         @source, @origin = source, origin
-        @body, @arrows, @comments = Host.copy(located.values_at("body", "arrows", "comments"))
+        @body, @arrows, @comments, @statements, @strings =
+          Host.copy(located.values_at("body", "arrows", "comments", "statements", "strings"))
       end
 
       def key_for(index) = token(index)["key"]

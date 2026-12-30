@@ -346,6 +346,13 @@ func TestQueriesKeepOriginalNodeIDsArrowPositionsAndEvidence(t *testing.T) {
 	if err != nil || !doc.HasComments() {
 		t.Fatal(err, doc)
 	}
+	formatted, err := doc.Format(ctx)
+	if err != nil || !strings.HasPrefix(formatted.Source(), "// 🚀\r\nDag {\r\n") || !reflect.DeepEqual(formatted.Checked().Graph(), doc.Checked().Graph()) {
+		t.Fatal(err, formatted)
+	}
+	if twice, err := formatted.Format(ctx); err != nil || twice.Source() != formatted.Source() {
+		t.Fatal(err, twice)
+	}
 	g, err := e.NewChecked(ctx, doc.Checked().Graph(), options)
 	if err != nil || !reflect.DeepEqual(g.Graph(), doc.Checked().Graph()) {
 		t.Fatal(err, g)
