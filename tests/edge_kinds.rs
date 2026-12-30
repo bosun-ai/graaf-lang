@@ -228,3 +228,41 @@ fn the_readme_code_index_uses_the_same_schema_as_the_example() {
         Relation::Declares { line: 12 }
     );
 }
+
+#[test]
+fn a_chain_suggests_only_destinations_of_its_last_arrow() {
+    let (prefix, _) = CODE.split_once("src -contains").unwrap();
+    for (tail, ids) in [
+        ("src -contains->", vec!["src", "lib-rs"]),
+        (
+            "src -contains-> lib-rs -declares { line: 12 }-> pa",
+            vec!["parse", "verify"],
+        ),
+        (
+            "lib-rs -references(23)-> // next\r\n ",
+            vec!["parse", "verify"],
+        ),
+        ("parse -contains-> ", vec![]),
+        ("future -contains-> lib-", vec!["src", "lib-rs"]),
+    ] {
+        assert_eq!(
+            graaf::expected::<Codebase>(&format!("{prefix}{tail}")),
+            Some(graaf::Expected::EdgeTarget(ids)),
+            "{tail}"
+        );
+    }
+    for tail in [
+        "src -> ",
+        "src -contains-> // skip",
+        "src -unknown-> ",
+        "src -contains-> lib-rs ",
+    ] {
+        assert!(
+            !matches!(
+                graaf::expected::<Codebase>(&format!("{prefix}{tail}")),
+                Some(graaf::Expected::EdgeTarget(_))
+            ),
+            "{tail}"
+        );
+    }
+}

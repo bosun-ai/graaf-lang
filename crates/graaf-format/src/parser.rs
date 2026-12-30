@@ -26,6 +26,9 @@ pub enum Expected<'s> {
     Port,
     /// Compatible names after a dash, filtered by any known source kind.
     EdgeKind(Vec<&'static str>),
+    /// Previously declared IDs with compatible endpoint kinds after an arrow.
+    /// The editor filters partial words. Graph policies still apply at parse time.
+    EdgeTarget(Vec<&'s str>),
     /// Compatible outcomes when a producer has restricted results.
     Outcomes(Vec<&'static str>),
     /// A type name for an entry in this graph field.
@@ -66,6 +69,8 @@ pub enum Expected<'s> {
 ///
 /// let hint = expected::<Map>("Map { lake: Pa");
 /// assert_eq!(hint, Some(Expected::NodeKind { field: Some("lake") }));
+/// let targets = expected::<Map>("Map { lake: Park dock: Pier lake -> do");
+/// assert_eq!(targets, Some(Expected::EdgeTarget(vec!["lake", "dock"])));
 /// assert_eq!(expected::<Map>("Map { // lake: Pa"), None);
 /// ```
 #[must_use]
@@ -715,6 +720,32 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         Ok(entries.into())
     }
 
+    fn edge_targets(
+        &self,
+        source: &str,
+        port: Option<&EdgeVariant>,
+        nodes: &[Node<'s>],
+    ) -> Expected<'s> {
+        let kind = port.or_else(|| {
+            let default = self.schema.default_port?;
+            self.schema.ports.iter().find(|p| p.name == default)
+        });
+        if let Some(edge) = kind
+            && !edge.from.is_empty()
+            && let Some(start) = nodes.iter().find(|n| n.id == source)
+            && !edge.accepts_source(start.kind.name)
+        {
+            return Expected::EdgeTarget(Vec::new());
+        }
+        Expected::EdgeTarget(
+            nodes
+                .iter()
+                .filter(|n| kind.is_none_or(|edge| edge.accepts_target(n.kind.name)))
+                .map(|n| n.id)
+                .collect(),
+        )
+    }
+
     fn connections(
         &mut self,
         mut source: &'s str,
@@ -750,7 +781,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                 (Some(kind), payload)
             };
             let arrow_span = arrow..self.at;
-            self.trivia();
+            if self.cursor_after_trivia() {
+                self.expected = Some(self.edge_targets(source, port, &graph.nodes));
+            }
             if self.value_missing() {
                 return Err(Error::new(arrow_span, "expected an edge target")
                     .at(&Self::member(&path, s.to)));

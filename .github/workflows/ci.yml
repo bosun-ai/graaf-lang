@@ -24,6 +24,26 @@ jobs:
       - run: cargo +stable fmt --all -- --check
       - name: Run tests and doctests with default features
         run: cargo +stable test --workspace --locked
+      - name: Complete an edge in Neovim
+        if: github.event_name == 'pull_request'
+        run: |
+          curl -fsSL --retry 3 https://github.com/neovim/neovim/releases/download/v0.12.3/nvim-linux-x86_64.tar.gz -o "$RUNNER_TEMP/nvim.tar.gz"
+          echo "c441b547142860bf01bcce39e36cbed185c41112813e15443b16e5237750724d  $RUNNER_TEMP/nvim.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/nvim.tar.gz" -C "$RUNNER_TEMP"
+          cargo +stable build --locked --example codebase
+          "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --headless -u NONE -i NONE -n -l scripts/check-completion.lua > "$RUNNER_TEMP/completion.txt"
+          {
+            echo '### Edge destinations before and after typing pa'
+            echo '```text'
+            cat "$RUNNER_TEMP/completion.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: edge-completion
+          path: ${{ runner.temp }}/completion.txt
+          if-no-files-found: error
       - name: Run tests and doctests with all features
         run: cargo +stable test --workspace --all-features --locked
       - run: cargo +stable test -p graaf-benchmarks --benches --locked

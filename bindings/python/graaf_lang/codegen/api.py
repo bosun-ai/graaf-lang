@@ -533,6 +533,7 @@ __all__ = [
     "EvidencePath",
     "Expected",
     "ExpectedEdgeKind",
+    "ExpectedEdgeTarget",
     "ExpectedFieldType",
     "ExpectedKey",
     "ExpectedNodeKind",

@@ -95,6 +95,9 @@ class PackageTests(unittest.TestCase):
         self.assertEqual([edge.role for edge in edges], ["outcome", "outcome", "route"])
         self.assertEqual(edges[0].payload, "unit")
         self.assertEqual(edges[0].from_, [])
+        self.assertEqual(graaf.expected("Graph { a: Node b: Node a -fail-> b"), {
+            "kind": "edgeTarget", "nodes": ["a", "b"]
+        })
         self.assertEqual(graaf.expected("Graph { a: Node a -fa"), {
             "kind": "edgeKind", "names": ["pass", "fail", "fallback"]
         })

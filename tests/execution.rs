@@ -81,6 +81,24 @@ fn a_dependency_is_visible_for_traversal_but_never_executes() {
 }
 
 #[test]
+fn plain_and_dotted_arrows_offer_the_declared_steps() {
+    let (prefix, _) = GRAPH.split_once("review ->").unwrap();
+    for tail in [
+        "review ->",
+        "review.reject -> ex",
+        "ship -retry-> review -> ",
+    ] {
+        assert_eq!(
+            graaf::expected::<Release>(&format!("{prefix}{tail}")),
+            Some(graaf::Expected::EdgeTarget(vec![
+                "review", "ship", "explain"
+            ])),
+            "{tail}"
+        );
+    }
+}
+
+#[test]
 fn only_results_of_the_declared_producer_can_be_required() {
     for name in ["review.retry", "review.depends_on", "explain.reject"] {
         let err = graaf::from_str::<Release>(&GRAPH.replace("review.pass", name)).unwrap_err();

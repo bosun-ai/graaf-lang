@@ -190,6 +190,7 @@ Pass the text before the cursor, including any partial word, to `graaf::expected
 | `node check: Sh` | `NodeKind { field: None }` always offers node kinds |
 | `title: ` or `params { lang: Path = ` | `Value(path)` looks up a header field or a declaration default in the host schema |
 | `check -fa` | `EdgeKind(names)` includes the allowed names for this source, even mid-chain |
+| `lib-rs -declares { line: 12 }-> pa` | `EdgeTarget(ids)` lists previously declared nodes allowed at the end of this arrow, in declaration order |
 | `limits { burst: Fr` | `FieldType("limits")` identifies the map whose type names the editor can suggest |
 | `requires ` or a new element of `requires […]` | `Requirement(ids)` contains the IDs declared so far |
 | `requires check.` | `Outcome` uses outcomes from `schema.ports`, or `Outcomes(names)` provides a list filtered by the producer kind |
@@ -200,3 +201,30 @@ A root key has an empty path. A nested path such as `jobs[0].approval.reviewers[
 If a source has not yet been declared, completion can offer all otherwise eligible names. The reader checks endpoints once it has the complete graph.
 
 This helper uses the same parser as a full read. It never runs the host deserializer or graph checks. It offers no suggestions inside comments or strings and stops at an earlier syntax error. Its result describes a position in the grammar. A complete document still needs to pass `graaf::from_str`.
+
+### Completing a connection
+
+In the [code index](../examples/codebase/codebase.graaf), a file can declare a symbol.
+After `src -contains-> lib-rs -declares { line: 12 }-> pa`, the parser offers
+`parse` and `verify`. The editor can filter these to `parse` using the prefix `pa`.
+The first arrow's restrictions stop at `lib-rs`.
+
+Try it in Neovim from the repository root. This [small example](../examples/codebase/complete.lua)
+asks the Rust reader for destinations using the text up to your cursor.
+
+```sh
+cargo build --locked --example codebase
+nvim -u NONE -i NONE -n examples/codebase/codebase.graaf -c 'luafile examples/codebase/complete.lua'
+```
+
+Remove `parse` after the first `-declares` arrow. In insert mode, press
+`Ctrl-X Ctrl-U` after the space to see both symbols. Cancel with `Ctrl-E`,
+type `pa` and repeat. Only `parse` remains. Run
+`nvim --headless -u NONE -i NONE -n -l scripts/check-completion.lua` to
+[replay both edits](../scripts/check-completion.lua) in a scratch buffer.
+
+Plain arrows use the schema's default edge kind when present. A known source
+of the wrong kind gives an empty list. A forward reference leaves the source
+kind open. Suggestions check endpoint kinds only. A complete graph can still
+fail a rule such as acyclicity. Rust consumers matching every `Expected`
+variant should handle `EdgeTarget` alongside `EdgeKind`.

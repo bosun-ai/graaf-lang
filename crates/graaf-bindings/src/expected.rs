@@ -21,6 +21,8 @@ pub(crate) enum Expected<'a> {
     Port,
     /// An arrow compatible with the source kind.
     EdgeKind { names: Vec<&'static str> },
+    /// Declared nodes compatible with the arrow at the cursor.
+    EdgeTarget { nodes: Vec<&'a str> },
     /// A type name for a declaration.
     FieldType { field: &'a str },
     /// Keys already in the record should be excluded from suggestions.
@@ -38,6 +40,7 @@ impl<'a> From<graaf::Expected<'a>> for Expected<'a> {
             graaf::Expected::Outcomes(names) => Self::Outcome { names: Some(names) },
             graaf::Expected::Port => Self::Port,
             graaf::Expected::EdgeKind(names) => Self::EdgeKind { names },
+            graaf::Expected::EdgeTarget(nodes) => Self::EdgeTarget { nodes },
             graaf::Expected::FieldType(field) => Self::FieldType { field },
             graaf::Expected::Key { path, excluded } => Self::Key { path, excluded },
             graaf::Expected::Value(path) => Self::Value { path },
