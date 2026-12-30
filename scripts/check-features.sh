@@ -20,6 +20,8 @@ cargo check --locked -p graaf-lang --features edit
 cargo check --locked -p graaf-lang --features analysis
 cargo check --locked -p graaf-lang --features proofs
 cargo check --locked -p graaf-lang --features diff
+# Workspace tests also enable graaf-lang/edit, which can hide incorrect imports.
+cargo test --locked -p graaf-format --all-features --doc
 production=$(cargo tree --locked --edges normal --prefix none -p graaf-lang)
 if printf '%s\n' "$production" | grep -E '^(graaf-(bindings|packages|benchmarks|edit|analysis|diff)|pyo3|schemars|wasm-bindgen|pest|criterion|dhat) '; then
     echo "Unexpected dependency in the default reader" >&2

@@ -54,13 +54,14 @@ pub struct AuthoredEdge<'s> {
 /// unfinished text at a cursor.
 ///
 /// ```
-/// use graaf::{SchemaDefinition, inspect_source};
+/// use graaf_format::inspect_source;
+/// use graaf_schema::SchemaDefinition;
 /// let text = r#"Schema { name: "Map" Town: Unit Town -edge("road")-> City }"#;
 /// let written = inspect_source::<SchemaDefinition>("map.schema.graaf", text)?;
 /// assert_eq!(written.nodes.len(), 1);
 /// assert_eq!(written.edges[0].to, "City");
 /// assert_eq!(&text[written.locations["relations[0].to"].clone()], "City");
-/// # Ok::<(), graaf::Error>(())
+/// # Ok::<(), graaf_format::Error>(())
 /// ```
 ///
 /// # Errors
