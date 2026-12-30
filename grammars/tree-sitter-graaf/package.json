@@ -1,0 +1,12 @@
+{
+  "name": "tree-sitter-graaf",
+  "private": true,
+  "scripts": {
+    "generate": "tree-sitter generate --output codegen/src && cp scanner.c codegen/src/",
+    "test": "npm run generate && tree-sitter test --rebuild && sh test/check.sh",
+    "build": "npm run generate && tree-sitter build codegen -o codegen/graaf.so"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "0.27.3"
+  }
+}
