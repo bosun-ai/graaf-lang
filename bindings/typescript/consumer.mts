@@ -114,3 +114,15 @@ const chapter: graaf.SchemaDocument = graaf.Document.parse("chapter.graaf", "Lib
 const location: graaf.Span = chapter.locations()["nodes[0].id"];
 // @ts-expect-error Project schemas do not grant editing through a registered host.
 chapter.edit();
+
+const [revised, declarations] = graaf.Schema.fromStrWithSpans("new.graaf", library.toString());
+const changes: graaf.diff.SchemaComparison = graaf.diff.compareSchemas(
+    library, revised, [{document: "book.graaf", source: "Library {}"}],
+);
+for (const change of changes.changes) {
+    if (change.change === "updated") {
+        const range: graaf.Span = declarations[change.after.path];
+    }
+}
+// @ts-expect-error Each input needs its own document path.
+graaf.diff.compareSchemas(library, revised, [{source: "Library {}"}]);

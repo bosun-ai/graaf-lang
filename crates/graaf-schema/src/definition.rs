@@ -31,7 +31,7 @@ pub type RecordFields = BTreeMap<String, Scalar>;
         description = "Editable data describing node kinds, allowed connections and graph rules."
     )
 )]
-#[graaf(name = "Schema", header(name, rules))]
+#[graaf(name = "Schema", header(name, rules), edge_key = crate::Tag::name)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaDefinition {
     /// Graph name before the opening brace in an instance.

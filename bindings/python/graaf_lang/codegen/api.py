@@ -346,6 +346,16 @@ def schema_from_str_at(source: str, *, document: str = "<memory>") -> SchemaDefi
     return cast(SchemaDefinition, _call("schema_from_str_at", schema=None, document=document, source=source))
 
 
+def schema_from_str_with_spans(source: str, *, document: str = "<memory>") -> SchemaRead:
+    """Check a schema and locate its declarations in the same read."""
+    return cast(SchemaRead, _call("schema_from_str_with_spans", schema=None, document=document, source=source))
+
+
+def schema_compare(before: SchemaDefinition, after: SchemaDefinition, documents: list[DocumentSource], *, document: str = "<memory>") -> SchemaComparison:
+    """Compare declarations and check the supplied documents under both schemas."""
+    return cast(SchemaComparison, _call("schema_compare", schema=None, document=document, before=before, after=after, documents=documents))
+
+
 def schema_from_json_at(source: str, *, document: str = "<memory>") -> SchemaDefinition:
     """Read the JSON representation of a Graaf schema, including its endpoint pairs."""
     return cast(SchemaDefinition, _call("schema_from_json_at", schema=None, document=document, source=source))

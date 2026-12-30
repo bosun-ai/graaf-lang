@@ -357,3 +357,29 @@ class PackageTests(unittest.TestCase):
         updated["nodes"].append({"id": "b", "kind": "Node", "requires": graaf.Requirement.new("a", "pass")})
         updated["edges"].append({"from": "a", "to": "b"})
         self.assertEqual(graaf.Checked.new(updated).graph()["nodes"][1]["requires"], "a.pass")
+
+
+class SchemaComparisonTests(unittest.TestCase):
+    def test_change_and_rejection_point_to_their_own_text(self):
+        contract = (FIXTURES / "library.schema.graaf").read_text(encoding="utf-8")
+        book = (FIXTURES / "library.graaf").read_text(encoding="utf-8").replace("Le Guin", "Lé Guin")
+        narrow = contract.replace('year: "u32"', 'year: "u8"')
+        before = graaf.Schema.from_str_at("old.graaf", contract)
+        after, locations = graaf.Schema.from_str_with_spans("new.graaf", narrow)
+        report = graaf.diff.compare_schemas(before, after, [
+            {"document": "short.graaf", "source": book.replace("year: 1968", "year: 68")},
+            {"document": "book.graaf", "source": book},
+        ])
+        [change] = report["changes"]
+        self.assertEqual(change["subject"], "Book")
+        path = change["after"]["path"]
+        self.assertEqual(path, "kinds[1].definition.Record.year")
+        self.assertIsInstance(locations[path], tuple)
+        self.assertEqual(narrow.encode()[slice(*locations[path])], b'"u8"')
+        short, original = report["documents"]
+        self.assertEqual(short, {"document": "short.graaf"})
+        self.assertNotIn("before", original)
+        failure = original["after"]
+        self.assertEqual(failure["path"], "nodes[1].kind.Book.year")
+        self.assertIsInstance(failure["span"], tuple)
+        self.assertEqual(book.encode()[slice(*failure["span"])], b"1968")

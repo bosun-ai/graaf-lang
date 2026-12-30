@@ -105,6 +105,9 @@ For analysis, edits and comparisons, use a built-in or registered graph type.
 If an integer exceeds JavaScript’s safe range, `parse` and `parseWithSpans` report its field and byte range.
 Use `format` to keep the value as text.
 
+To [compare two project schemas](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#compare-project-schemas),
+supply the same example files to both. The report locates changed declarations and any rejected values.
+
 ## API reference
 
 For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
@@ -150,6 +153,7 @@ Positions in paths still refer to the original graph.
 | `Schema::format` | `schema.format(document, source)` | Check a graph before formatting it as Graaf text. |
 | `Schema::from_json_at` | `graaf.Schema.fromJsonAt(document, source)` | Check a JSON string or an edited definition and return a new schema. |
 | `Schema::from_str_at` | `graaf.Schema.fromStrAt(document, source)` | Check a Schema document and keep the path on every error. |
+| `Schema::from_str_with_spans` | `graaf.Schema.fromStrWithSpans(document, source)` | Check a schema and locate its declarations in the same read. |
 | `Schema::load` | `await graaf.Schema.load(path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
 | `Schema::name` | `schema.name` | Get the graph name expected before the opening brace. |
 | `Schema::parse` | `schema.parse(document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
@@ -243,6 +247,7 @@ Positions in paths still refer to the original graph.
 | --- | --- | --- |
 | `diff::compare` | `graaf.diff.compare(before, after, options?)` | Compare checked revisions. Supply ID renames explicitly and ask the same policy questions of both graphs. |
 | `diff::compare_by` | `graaf.diff.compareBy(before, after, identity)` | Pair nodes by a unique string at a JSON pointer such as /meta/key in each node. |
+| `diff::compare_schemas` | `graaf.diff.compareSchemas(before, after, documents)` | Compare declarations and check the supplied documents under both schemas. |
 | `diff::Comparison::changes` | `comparison.changes()` | Get the changes in report order. |
 | `diff::Comparison::is_empty` | `comparison.isEmpty()` | Return whether the data and all policy statuses are unchanged. |
 | `diff::Comparison::policies` | `comparison.policies()` | Get both decisions for every claim in the comparison. |

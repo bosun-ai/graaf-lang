@@ -18,6 +18,38 @@ fn call(request: &Value) -> Value {
 }
 
 #[test]
+fn comparing_project_schemas_is_explicit_and_never_uses_a_registered_graph() {
+    let source = include_str!("../fixtures/library.schema.graaf");
+    let next = source.replace("year: \"u32\"", "year: \"u8\"");
+    let book = include_str!("../fixtures/library.graaf");
+    let checked = call(&json!({
+        "op":"schema_from_str_with_spans", "document":"new.graaf", "source":next,
+    }));
+    let range = &checked["ok"]["locations"]["kinds[1].definition.Record.year"];
+    let at = |i: usize| usize::try_from(range[i].as_u64().unwrap()).unwrap();
+    assert_eq!(&next[at(0)..at(1)], r#""u8""#);
+    let request = json!({
+        "op":"schema_compare",
+        "args":{
+            "before": call(&json!({"op":"schema_from_str_at","source":source}))["ok"],
+            "after":checked["ok"]["definition"],
+            "documents":[{"document":"book.graaf","source":book}],
+        }
+    });
+    let report = call(&request);
+    assert_eq!(report["ok"]["changes"][0]["after"]["value"], "u8");
+    let checks = &report["ok"]["documents"][0];
+    assert!(checks["before"].is_null());
+    assert_eq!(checks["after"]["document"], "book.graaf");
+    assert_eq!(checks["after"]["path"], "nodes[1].kind.Book.year");
+    let denied = graaf_bindings::Registry::new([])
+        .registered_only()
+        .call(&request.to_string());
+    let refused: Value = serde_json::from_str(&denied).unwrap();
+    assert_eq!(refused["error"]["path"], "schema");
+}
+
+#[test]
 fn a_rust_host_exposes_its_actual_type_and_cannot_drop_its_rules() {
     let source = include_str!("../../examples/release/release.graaf");
     let file = "team/shipping.graaf";

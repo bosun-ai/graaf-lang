@@ -47,7 +47,7 @@ def request(op, default):
     if name == "schemas":
         yield f"def schemas() -> {output}:"
         call = '_call("schemas")'
-    elif op.owner == "Schema":
+    elif op.project_schema:
         args = [f"{k}: {types.render(v)}" for k, v in op.required]
         args.extend(["*", *(f"{k}: {types.render(v)} | None = None" for k, v in op.optional),
                      'document: str = "<memory>"'])

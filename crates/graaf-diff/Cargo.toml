@@ -14,6 +14,7 @@ repository.workspace = true
 [dependencies]
 graaf-analysis = { version = "0.1.1", path = "../graaf-analysis", features = ["proofs"] }
 graaf-core = { version = "0.1.1", path = "../graaf-core" }
+graaf-format = { version = "0.1.1", path = "../graaf-format" }
 graaf-schema = { version = "0.1.1", path = "../graaf-schema" }
 schemars = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }

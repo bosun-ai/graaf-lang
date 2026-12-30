@@ -72,6 +72,31 @@ impl Schema {
             .map_err(|error| error.in_document(path))
     }
 
+    /// Compile a schema and locate its declarations in the same read.
+    ///
+    /// Use the returned map with this exact revision. Each range contains UTF-8 bytes.
+    ///
+    /// ```
+    /// use graaf_format::Schema;
+    /// let text = r#"Schema { name: "Library" Book: Record { pages: "u32" } }"#;
+    /// let (schema, ranges) = Schema::from_str_with_spans("library.schema.graaf", text)?;
+    /// assert_eq!(&text[ranges["kinds[0].definition.Record.pages"].clone()], r#""u32""#);
+    /// schema.parse("books.graaf", "Library { first: Book { pages: 400 } }")?;
+    /// # Ok::<(), graaf_format::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Return the same diagnostic as [`Self::from_str_at`] for an invalid schema.
+    pub fn from_str_with_spans(
+        path: impl AsRef<Path>,
+        source: &str,
+    ) -> Result<(Self, crate::SourceMap), Error> {
+        reader::decode::<SchemaDefinition, _, true, false>(source, Self::try_from)
+            .map(|(schema, fields, _)| (schema, fields))
+            .map_err(|error| error.in_document(path.as_ref()))
+    }
+
     /// Borrow the typed graph of declarations. To change it, clone the definition
     /// and check the new version with `Schema::try_from`.
     ///

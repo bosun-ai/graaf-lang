@@ -124,9 +124,13 @@ def owners(api, signatures):
             args.append((f"{key}: nil", f"?{key}: {types.optional(types.render(ty))}", ""))
             data.append(f"{key}: {key}")
         body = f'Host.request("{op.name}", schema: nil, {", ".join(data)})'
-        if constructor:
+        result = types.render(op.result)
+        if op.method == "from_str_with_spans":
+            body += '.then { |read| [new(read.fetch("definition")), read.fetch("locations")] }'
+            result = "[Schema, source_map]"
+        elif constructor:
             body = f"new({body})"
-        result = "Schema" if constructor else types.render(op.result)
+            result = "Schema"
         yield from method("    ", name, args, op.doc, result, body, signatures)
     yield "  end"
     for record in ("SchemaInfo", "EdgeVariant", "Declaration"):
@@ -173,7 +177,7 @@ def signatures(api):
             yield "  end"
             continue
         if name.startswith(("Located", "Revision", "Edit", "StructuralEdit")) or name in (
-                "Diagnostic", "RequirementParts", "DeclaredMap", "Token", "Preview", "Reachability"):
+                "RequirementParts", "DeclaredMap", "Token", "Preview", "Reachability"):
             continue
         if doc := summary(node):
             yield f"  # {doc}"

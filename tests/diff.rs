@@ -433,3 +433,37 @@ fn an_instance_cannot_require_unique_pairs_and_also_distinguish_parallel_edges()
     };
     assert_eq!(project("", rules).unwrap_err().path, "rules.edge_key");
 }
+
+#[test]
+fn two_relationships_between_the_same_kinds_keep_their_own_names() {
+    use graaf::diff::{
+        Change::Edge,
+        Edit::{Added, Removed},
+    };
+
+    let source = r#"Schema {
+        name: "Library" Author: Unit Book: Unit
+        Author -edge("wrote")-> Book
+        Author -edge("read")-> Book
+    }"#;
+    let revised = source.replace("wrote", "edited");
+    let a = graaf::from_str::<graaf::SchemaDefinition>(source).unwrap();
+    let b = graaf::from_str::<graaf::SchemaDefinition>(&revised).unwrap();
+    let report = compare(&a, &b, &[], &[]).unwrap();
+    assert!(
+        matches!(
+            report.changes(),
+            [
+                Edge {
+                    edit: Removed { index: 0, .. },
+                    ..
+                },
+                Edge {
+                    edit: Added { index: 0, .. },
+                    ..
+                },
+            ]
+        ),
+        "{report}"
+    );
+}

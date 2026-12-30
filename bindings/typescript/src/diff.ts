@@ -1,8 +1,16 @@
 import * as api from "./codegen/api.js";
 import { type Checked, snapshot } from "./graph.js";
+import type { Schema } from "./project.js";
 import { failure } from "./runtime.js";
 
-export type { Change, Rename, Status } from "./codegen/api.js";
+export type {
+    Change, DocumentCheck, DocumentSource, Rename, SchemaChange, SchemaComparison, SchemaValue, Status
+} from "./codegen/api.js";
+
+/** Compare declarations and check the supplied documents under both schemas. */
+export function compareSchemas(before: Schema, after: Schema, documents: api.DocumentSource[]): api.SchemaComparison {
+    return api.schemaCompare(before.definition, after.definition, documents);
+}
 
 /** The same claim evaluated on both checked revisions. */
 export class Policy {

@@ -67,7 +67,7 @@ def function(api, op):
             yield TypeScript("S").signature(op, True, True) + ";"
             yield f"/** {op.doc} */"
             yield TypeScript(api.default).signature(op, True, False) + ";"
-        dynamic = op.owner == "Schema"
+        dynamic = op.project_schema
         if dynamic:
             args = [f"{camel(k)}: {types.render(v)}" for k, v in op.required]
             if op.optional:

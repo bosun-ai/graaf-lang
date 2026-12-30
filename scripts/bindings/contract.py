@@ -138,6 +138,10 @@ class Operation:
     rust: str
 
     @property
+    def project_schema(self):
+        return self.name.startswith("schema_")
+
+    @property
     def owner(self):
         return self.rust.rsplit("::", 1)[0]
 
@@ -231,7 +235,8 @@ class Contract:
         """Models exported directly by Python and TypeScript, excluding wrappers and request types."""
         private = {"Requirements", "Diagnostic", "DeclaredMap", "SchemaInfo", "EdgeVariant", "Declaration", "Segment",
                    "Preview", "Requirement", "RequirementParts", "Reachability", "Token",
-                   "Comparison", "Change", "Rename", "Policy", "Status"}
+                   "Comparison", "Change", "Rename", "Policy", "Status", "SchemaRead",
+                   "DocumentSource", "DocumentCheck", "SchemaComparison", "SchemaChange", "SchemaValue"}
         return {name: node for name, node in self.types.items()
                 if name not in private and not name.startswith(("Located", "Revision", "Edit", "StructuralEdit"))}
 

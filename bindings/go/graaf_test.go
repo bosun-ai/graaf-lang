@@ -842,3 +842,40 @@ func TestKindsHaveDistinctTypesThatSurviveTheReader(t *testing.T) {
 		}
 	}
 }
+
+func TestComparingSchemasLocatesBothTheChangedFieldAndTheRejectedYear(t *testing.T) {
+	ctx := context.Background()
+	contract := string(fixture(t, "library.schema.graaf"))
+	book := strings.Replace(string(fixture(t, "library.graaf")), "Le Guin", "Lé Guin", 1)
+	narrow := strings.Replace(contract, "year: \"u32\"", "year: \"u8\"", 1)
+	before, err := reader.Schema().FromStrAt(ctx, "old.graaf", contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, locations, err := reader.Schema().FromStrWithSpans(ctx, "new.graaf", narrow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := reader.Diff().CompareSchemas(ctx, before, after, []graaf.DocumentSource{
+		{Document: "short.graaf", Source: strings.Replace(book, "year: 1968", "year: 68", 1)},
+		{Document: "book.graaf", Source: book},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Changes) != 1 || report.Changes[0].After == nil || report.Changes[0].Subject != "Book" {
+		t.Fatalf("unexpected changes: %+v", report.Changes)
+	}
+	value := report.Changes[0].After
+	where := locations[value.Path]
+	if value.Path != "kinds[1].definition.Record.year" || narrow[where[0]:where[1]] != "\"u8\"" {
+		t.Fatalf("wrong declaration: %+v", value)
+	}
+	if len(report.Documents) != 2 || report.Documents[0].Before != nil || report.Documents[0].After != nil || report.Documents[1].Before != nil {
+		t.Fatalf("unexpected results: %+v", report.Documents)
+	}
+	failure := report.Documents[1].After
+	if failure == nil || failure.Path != "nodes[1].kind.Book.year" || failure.Span == nil || book[failure.Span[0]:failure.Span[1]] != "1968" {
+		t.Fatalf("wrong year: %+v", failure)
+	}
+}

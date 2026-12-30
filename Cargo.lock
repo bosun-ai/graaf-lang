@@ -340,6 +340,7 @@ version = "0.1.1"
 dependencies = [
  "graaf-analysis",
  "graaf-core",
+ "graaf-format",
  "graaf-lang",
  "graaf-schema",
  "schemars",

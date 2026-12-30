@@ -187,6 +187,11 @@ module Graaf
       new(Host.request("schema_from_str_at", schema: nil, document: document, source: source))
     end
 
+    # Check a schema and locate its declarations in the same read.
+    def self.from_str_with_spans(document, source)
+      Host.request("schema_from_str_with_spans", schema: nil, document: document, source: source).then { |read| [new(read.fetch("definition")), read.fetch("locations")] }
+    end
+
     # Read the JSON representation of a Graaf schema, including its endpoint pairs.
     def self.from_json_at(document, source)
       new(Host.request("schema_from_json_at", schema: nil, document: document, source: json_source(source, document)))

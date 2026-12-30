@@ -65,13 +65,23 @@ def _call(op: str, *, schema: str | None = "Graph", document: str = "<memory>", 
     if "error" in result:
         raise GraafError(**result["error"])
     value = result["ok"]
-    if op in ("parse_with_spans", "schema_parse_with_spans", "apply"):
+    if op.endswith("_with_spans") or op == "apply":
         located = value["located"] if op == "apply" else value
         located["locations"] = {key: tuple(span) for key, span in located["locations"].items()}
         if "body" in located:
             located["body"] = tuple(located["body"])
             for name in ("arrows", "comments"):
                 located[name] = [tuple(span) for span in located[name]]
+    if op == "schema_compare":
+        for check in value["documents"]:
+            for side in ("before", "after"):
+                if (diagnostic := check.get(side)) is None:
+                    continue
+                if diagnostic["span"] is not None:
+                    diagnostic["span"] = tuple(diagnostic["span"])
+                diagnostic["route"] = [tuple(span) for span in diagnostic["route"]]
+                if (conflict := diagnostic.get("conflict")) and conflict["span"] is not None:
+                    conflict["span"] = tuple(conflict["span"])
     if op == "syntax_at":
         for name in ("key", "group_key"):
             if value[name] is not None:

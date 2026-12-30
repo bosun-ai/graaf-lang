@@ -47,3 +47,55 @@ ship requires stock.reserved (proven -> counterexample payment -> ship)
 `Display` summarizes changes without dumping payloads. Serialize the report with `serde_json::to_writer` to include payloads and all policy results. Treat the result as sensitive as either input. Missing fields are omitted, so null remains distinct. Use the [editor](editing.md) to apply changes. An empty comparison establishes no additional policy and says nothing about the parts of a larger graph absent from either document.
 
 Comparison materializes the two Serde representations and uses hash tables over their identities and payloads. Expected matching cost is linear in serialized size plus graph field sorting, assuming ordinary hash behavior and small keys. Each policy also pays its [query cost](queries.md). Prefer the default reader when you need only one checked graph.
+
+## What will a new schema break?
+
+Run `cargo run --locked --features diff --example compare_schemas`. The
+[example](../examples/compare_schemas.rs) changes the type of `line` in the
+[code index schema](../examples/schema/codebase.schema.graaf) and checks the
+same two files with both versions.
+
+```text
+File -declares-> Symbol   "u32" → "u8"
+new.schema.graaf   relations[1].fields.line   bytes 200..204
+small.graaf   accepted by both
+large.graaf: edges[1].relation.declares.line: expected u8   bytes 131..134   420
+```
+
+Both versions accept line 42. A `u8` only reaches 255, so line 420 fails
+under the new schema. The two ranges refer to different files.
+
+```rust
+use graaf::{Schema, diff::compare_schemas};
+
+let old = Schema::from_str_at("old.schema.graaf", previous)?;
+let (new, ranges) = Schema::from_str_with_spans("new.schema.graaf", proposed)?;
+let report = compare_schemas(&old, &new, [("src/index.graaf", index)])?;
+for file in &report.documents {
+    if let (Ok(()), Err(problem)) = (&file.before, &file.after) {
+        println!("New rejection at {problem}");
+    }
+}
+```
+
+The comparison matches a kind by name and an arrow by its source kind,
+relationship name and target kind. Reordering declarations or editing comments
+alone leaves the report empty. Renaming a relationship removes one declaration
+and adds another. For an update, look up `before.path` and `after.path` in the
+matching revision's map. Changing a field type highlights its value. Replacing
+an entire kind of payload highlights the kind token. JSON and typed definitions
+also work with `compare_schemas`. The paths still identify their fields.
+
+| Earlier read | Later read | What we learned about this file |
+| --- | --- | --- |
+| Accepted | Accepted | Both schemas read the file. |
+| Accepted | Rejected | This change breaks the file. |
+| Rejected | Accepted | The new schema accepts a previously invalid file. |
+| Rejected | Rejected | Inspect both errors. They may describe different problems. |
+
+Both schemas must compile before comparison. Graaf reads one instance at a
+time, releases the graph and keeps the file name and first diagnostic from
+each read. A failed read does not stop the rest. The result covers only the
+supplied examples. An empty list of files provides no compatibility evidence.
+Host callbacks and execution policies remain the responsibility of the host.
+See the [package calls](bindings.md#compare-project-schemas).

@@ -214,6 +214,25 @@ class Diagnostic(TypedDict):
     conflict: NotRequired[Conflict]
 
 
+class DocumentCheck(TypedDict):
+    """
+    A missing diagnostic means the read succeeded under that schema.
+    """
+
+    document: str
+    after: NotRequired[Diagnostic]
+    before: NotRequired[Diagnostic]
+
+
+class DocumentSource(TypedDict):
+    """
+    One named Graaf document to check under both schemas.
+    """
+
+    document: str
+    source: str
+
+
 EdgeInstance = TypedDict(
     'EdgeInstance',
     {
@@ -466,6 +485,15 @@ class SchemaRules(TypedDict):
     acyclic: NotRequired[bool]
     reachable: NotRequired[bool]
     unique_edges: NotRequired[bool]
+
+
+class SchemaValue(TypedDict):
+    """
+    A declaration or field in one revision of a schema.
+    """
+
+    path: str
+    value: Json
 
 
 Segment: TypeAlias = str | int
@@ -757,6 +785,49 @@ RelationDefinition = TypedDict(
 )
 
 
+class SchemaChangeAdded(TypedDict):
+    """
+    A declaration or field appears only in the later schema.
+    """
+
+    change: Literal['added']
+    subject: str
+    after: SchemaValue
+
+
+class SchemaChangeRemoved(TypedDict):
+    """
+    A declaration or field appears only in the earlier schema.
+    """
+
+    change: Literal['removed']
+    subject: str
+    before: SchemaValue
+
+
+class SchemaChangeUpdated(TypedDict):
+    """
+    The same declaration has different data in each revision.
+    """
+
+    change: Literal['updated']
+    subject: str
+    before: SchemaValue
+    after: SchemaValue
+
+
+SchemaChange: TypeAlias = SchemaChangeAdded | SchemaChangeRemoved | SchemaChangeUpdated
+
+
+class SchemaComparison(TypedDict):
+    """
+    Declaration changes and both reads of each supplied document.
+    """
+
+    changes: list[SchemaChange]
+    documents: list[DocumentCheck]
+
+
 class VerdictProven(TypedDict):
     status: Literal['proven']
     evidence: Evidence
@@ -910,3 +981,12 @@ class SchemaDefinition(TypedDict):
     kinds: list[KindDefinition]
     relations: list[RelationDefinition]
     rules: NotRequired[SchemaRules]
+
+
+class SchemaRead(TypedDict):
+    """
+    A checked schema and the UTF-8 byte ranges of its declarations.
+    """
+
+    definition: SchemaDefinition
+    locations: dict[str, Span]

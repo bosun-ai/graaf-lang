@@ -27,6 +27,14 @@ class Schema:
         return cls(document, source)
 
     @classmethod
+    def from_str_with_spans(cls, document: str, source: str) -> tuple[Schema, api.SourceMap]:
+        """Check a schema and locate its declarations in the same read."""
+        read = api.schema_from_str_with_spans(source, document=document)
+        schema = cls.__new__(cls)
+        schema._definition = read["definition"]
+        return schema, read["locations"]
+
+    @classmethod
     def from_json_at(cls, document: str, source: str | api.SchemaDefinition) -> Schema:
         """Check a JSON string or the typed data returned by definition."""
         if not isinstance(source, str):
