@@ -991,7 +991,7 @@ export interface GraphInstance {
     outgoing: IndexedLink[][];
 }
 /**
- * One declaration. Its ID borrows the document and its kind borrows the schema.
+ * A node's ID, declared kind and checked payload.
  */
 export interface NodeInstance {
     /**
@@ -1251,7 +1251,7 @@ export interface RevisionMultigraph {
     located: LocatedMultigraph;
 }
 /**
- * A checked schema that can read many documents without recompiling Rust.
+ * Editable data describing node kinds, allowed connections and graph rules.
  */
 export interface SchemaDefinition {
     /**

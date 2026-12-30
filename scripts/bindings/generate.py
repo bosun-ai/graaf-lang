@@ -51,9 +51,16 @@ def readme(api, language):
     yield "and [example.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/schema/example.graaf) together."
     yield "This program checks the file and prints `declares`. Change `42` to `-1` to see a type error.\n"
     yield f"```{syntax}\n{program}\n```\n"
+    yield "A loaded schema returns a snapshot with nodes, edges and outgoing links."
+    if language != "go":
+        yield "A `SchemaDocument` is read-only. Its checked value is the same kind of snapshot."
+    yield "For analysis, edits and comparisons, use a built-in or registered graph type.\n"
+    if language == "typescript":
+        yield "If an integer exceeds JavaScript’s safe range, `parse` and `parseWithSpans` report its field and byte range."
+        yield "Use `format` to keep the value as text.\n"
     yield "## API reference\n"
     yield "For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data."
-    yield "A document keeps its schema and path. Its checked graph creates an analysis view."
+    yield "A document for a registered graph keeps its schema and path. Its checked graph creates an analysis view."
     yield "Editing gives you a new revision. Ask that revision for fresh arrow handles.\n"
     yield {
         "python": "Use `import graaf_lang as graaf`. Pass `schema=` and `document=` when reading a buffer.",

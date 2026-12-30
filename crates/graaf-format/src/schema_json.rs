@@ -24,14 +24,16 @@ impl Schema {
     pub fn from_json_at(path: impl AsRef<Path>, source: &str) -> Result<Self, Error> {
         let path = path.as_ref();
         let mut reader = serde_json::Deserializer::from_str(source);
-        let definition: SchemaDefinition =
-            serde_path_to_error::deserialize(&mut reader).map_err(|error| {
-                let mut field =
-                    crate::field::path_for(error.path(), &graaf_schema::FieldSet::Plain);
-                let error = error.into_inner();
-                let span = error_span(source, &error, &mut field);
-                Error::caused_by(span, error).at(&field).in_document(path)
-            })?;
+        let mut track = serde_path_to_error::Track::new();
+        let definition = SchemaDefinition::from_record(serde_path_to_error::Deserializer::new(
+            &mut reader,
+            &mut track,
+        ))
+        .map_err(|error| {
+            let mut field = crate::field::path_for(&track.path(), &graaf_schema::FieldSet::Plain);
+            let span = error_span(source, &error, &mut field);
+            Error::caused_by(span, error).at(&field).in_document(path)
+        })?;
         reader
             .end()
             .map_err(|e| Error::caused_by(position(source, &e), e).in_document(path))?;

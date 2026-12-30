@@ -142,6 +142,19 @@ fn a_registry_only_advertises_the_operations_it_accepts() {
 }
 
 #[test]
+fn packages_describe_the_editable_definition_on_both_sides_of_the_reader() {
+    let mut types = schemars::SchemaGenerator::default();
+    assert_eq!(
+        types.subschema_for::<graaf::Schema>(),
+        types.subschema_for::<graaf::SchemaDefinition>()
+    );
+    assert_eq!(
+        schemars::schema_for!(graaf::Schema),
+        schemars::schema_for!(graaf::SchemaDefinition)
+    );
+}
+
+#[test]
 fn editors_can_describe_the_schema_document_using_the_normal_export() {
     let registry = graaf_bindings::graphs![described; graaf::SchemaDefinition];
     let response: Value =

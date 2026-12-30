@@ -337,7 +337,7 @@ type Node struct {
 	Requires Requirements `json:"requires,omitzero"`
 }
 
-// NodeInstance — One declaration. Its ID borrows the document and its kind borrows the schema.
+// NodeInstance — A node's ID, declared kind and checked payload.
 type NodeInstance struct {
 	// Identifier used by arrows and the entry.
 	ID string `json:"id"`
@@ -465,7 +465,7 @@ const ScalarI32 Scalar = "i32"
 const ScalarI64 Scalar = "i64"
 const ScalarF64 Scalar = "f64"
 
-// SchemaDefinition — A checked schema that can read many documents without recompiling Rust.
+// SchemaDefinition — Editable data describing node kinds, allowed connections and graph rules.
 type SchemaDefinition struct {
 	// Graph name before the opening brace in an instance.
 	Name string `json:"name"`

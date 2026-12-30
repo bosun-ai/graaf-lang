@@ -528,3 +528,120 @@ fn json_points_at_the_rejected_key_even_after_multibyte_text() {
     let err = Schema::from_json_at("typo.json", text).unwrap_err();
     assert_eq!(&text[err.span()], "]");
 }
+
+#[test]
+fn formatting_preserves_floats_on_nodes_and_arrows() {
+    let schema = Schema::from_str_at(
+        "readings.schema.graaf",
+        r#"Schema {
+        name: "Readings"
+        Value: Node("f64")
+        Sample: Record { n: "f64" }
+        Value -edge("scale")-> Sample { value: "f64" }
+        Sample -edge("shift")-> Value { fields: { by: "f64" } }
+    }"#,
+    )
+    .unwrap();
+    let source = "Readings {
+        a: Value(30e22)
+        b: Sample { n: 37e-23 }
+        a -scale(37e-23)-> b -shift { by: 30e22 }-> a
+    }";
+    let graph = schema.parse("original.graaf", source).unwrap();
+    let text = schema.format("original.graaf", source).unwrap();
+    let read = schema.parse("formatted.graaf", &text).unwrap();
+    assert_eq!(graph.nodes(), read.nodes());
+    assert_eq!(graph.edges(), read.edges());
+    assert_eq!(graph.nodes()[1].payload.get("n"), Some(&3.7e-22.into()));
+    assert_eq!(text, read.to_string());
+}
+
+#[test]
+fn reordering_declarations_does_not_change_the_edges_of_a_graph() {
+    let read_schema = |edges| {
+        Schema::from_str_at(
+            "map.schema.graaf",
+            &format!(r#"Schema {{ name: "Map" Town: Unit {edges} }}"#),
+        )
+        .unwrap()
+    };
+    let first = read_schema(r#"Town -edge("road")-> Town -edge("rail")-> Town"#);
+    let second = read_schema(r#"Town -edge("rail")-> Town -edge("road")-> Town"#);
+    let source = "Map { a: Town b: Town a -road-> b -rail-> a }";
+    let a = first.parse("map.graaf", source).unwrap();
+    let b = second.parse("map.graaf", source).unwrap();
+    assert_eq!(a.edges(), b.edges());
+    assert!(!format!("{:?}", a.edges()).contains("endpoints"));
+    assert_ne!(a.edges()[0], b.edges()[1]);
+}
+
+#[test]
+fn bare_kinds_reject_payloads_at_their_declaration() {
+    let schema =
+        Schema::from_str_at("map.schema.graaf", r#"Schema { name: "Map" Town: Unit }"#).unwrap();
+    for extra in [r#"("Delft")"#, r#"{ name: "Delft" }"#] {
+        let source = format!("Map {{\n    a: Town\n    b: Town // 📍\n    {extra}\n}}");
+        let err = schema.parse("map.graaf", &source).unwrap_err();
+        assert_eq!(err.document(), Path::new("map.graaf"));
+        assert_eq!(err.path(), "nodes[1].kind.Town", "{err}");
+        assert_eq!(&source[err.span()], &extra[..1]);
+        assert!(err.to_string().contains("payload"), "{err}");
+    }
+}
+
+#[test]
+fn the_kind_token_has_its_own_range_for_every_payload_shape() {
+    let schema = Schema::from_str_at(
+        "map.schema.graaf",
+        r#"Schema {
+        name: "Map" Town: Unit Port: Node("String") Stop: Record { line: "u8" }
+    }"#,
+    )
+    .unwrap();
+    let text = r#"Map { node entry: Town b: Port("🚢") c: Stop { line: 42 } }"#;
+    let (_, spans) = schema.parse_with_spans("map.graaf", text).unwrap();
+    for (i, name) in ["Town", "Port", "Stop"].iter().enumerate() {
+        let path = format!("nodes[{i}].kind");
+        assert_eq!(&text[spans[&path].clone()], *name);
+    }
+    assert_eq!(&text[spans["nodes[2].kind.Stop.line"].clone()], "42");
+}
+
+#[test]
+fn rules_require_named_flags_in_both_source_formats() {
+    for flags in ["[]", "[true]", "[false,true]", "[false,false,true]"] {
+        let graaf = format!(r#"Schema {{ name: "Map" rules: {flags} Town: Unit }}"#);
+        let json = format!(r#"{{"name":"Map","rules":{flags},"kinds":[],"relations":[]}}"#);
+        for (text, result) in [
+            (&graaf, Schema::from_str_at("rules", &graaf)),
+            (&json, Schema::from_json_at("rules", &json)),
+        ] {
+            let error = result.unwrap_err();
+            assert_eq!(error.path(), "rules", "{error}");
+            assert_eq!(error.document(), Path::new("rules"));
+            assert_eq!(&text[error.span()], flags);
+        }
+        assert!(serde_json::from_str::<Schema>(&json).is_err());
+    }
+}
+
+#[test]
+fn json_definitions_require_named_fields_at_each_level() {
+    for (text, path) in [
+        (r#"["Map",{},[],[]]"#, "$"),
+        (
+            r#"{"name":"Map","kinds":[["Town","Unit"]],"relations":[]}"#,
+            "kinds[0]",
+        ),
+        (
+            r#"{"name":"Map","kinds":[{"name":"Town","definition":"Unit"}],"relations":[["Town","Town",{"edge":"road"}]]}"#,
+            "relations[0]",
+        ),
+    ] {
+        let err = Schema::from_json_at("map.json", text).unwrap_err();
+        assert_eq!(err.path(), path, "{err}");
+        assert_eq!(err.document(), Path::new("map.json"));
+        assert!(text[err.span()].starts_with('['));
+        assert!(serde_json::from_str::<Schema>(text).is_err());
+    }
+}

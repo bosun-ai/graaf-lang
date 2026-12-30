@@ -24,21 +24,90 @@ pub type RecordFields = BTreeMap<String, Scalar>;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, GraphSchema)]
-#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(
+        description = "Editable data describing node kinds, allowed connections and graph rules."
+    )
+)]
 #[graaf(name = "Schema", header(name, rules))]
 #[serde(deny_unknown_fields)]
 pub struct SchemaDefinition {
     /// Graph name before the opening brace in an instance.
     pub name: String,
     /// Checks applied to each instance.
-    #[serde(default, skip_serializing_if = "SchemaRules::empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "SchemaRules::empty",
+        deserialize_with = "record"
+    )]
+    #[cfg_attr(feature = "schemars", schemars(with = "SchemaRules"))]
     pub rules: SchemaRules,
     /// Kinds in declaration order.
     #[graaf(nodes)]
+    #[serde(deserialize_with = "records")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Vec<KindDefinition>"))]
     pub kinds: Vec<KindDefinition>,
     /// Allowed pairs in declaration order.
     #[graaf(edges)]
+    #[serde(deserialize_with = "records")]
+    #[cfg_attr(feature = "schemars", schemars(with = "Vec<RelationDefinition>"))]
     pub relations: Vec<RelationDefinition>,
+}
+
+impl SchemaDefinition {
+    /// Read a definition with named fields from a Serde decoder.
+    ///
+    /// Use this when embedding an editable definition in another document.
+    /// For a checked schema, deserialize [`CompiledSchema`](crate::CompiledSchema) directly.
+    ///
+    /// ```
+    /// use graaf_schema::SchemaDefinition;
+    /// use serde::Deserialize;
+    ///
+    /// #[derive(Deserialize)]
+    /// struct Project {
+    ///     #[serde(deserialize_with = "SchemaDefinition::from_record")]
+    ///     schema: SchemaDefinition,
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Reject positional lists and malformed fields. Check references and
+    /// constraints with [`CompiledSchema::try_from`](crate::CompiledSchema).
+    pub fn from_record<'de, D: Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        record(decoder)
+    }
+}
+
+// Serde structs normally also accept positional sequences. Keep the generated
+// field decoder and require a map before handing it the first key.
+fn record<'de, D: Deserializer<'de>, T: Deserialize<'de>>(decoder: D) -> Result<T, D::Error> {
+    struct Named<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> de::Visitor<'de> for Named<T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a record with named fields")
+        }
+
+        fn visit_map<M: de::MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
+            T::deserialize(de::value::MapAccessDeserializer::new(map))
+        }
+    }
+    decoder.deserialize_map(Named(std::marker::PhantomData))
+}
+
+fn records<'de, D: Deserializer<'de>, T: Deserialize<'de>>(decoder: D) -> Result<Vec<T>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(transparent, bound(deserialize = "T: Deserialize<'de>"))]
+    struct Row<T>(#[serde(deserialize_with = "record")] T);
+    Ok(Vec::<Row<T>>::deserialize(decoder)?
+        .into_iter()
+        .map(|row| row.0)
+        .collect())
 }
 
 /// Structural rules for graph instances. Each defaults to false.

@@ -494,7 +494,10 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             .action
             .map_or_else(|| path.clone(), |a| Self::member(&path, a));
         let field = Self::member(&action, kind.field());
-        let kind_end = self.at;
+        let kind_span = self.at - kind.name().len()..self.at;
+        if s.action.is_some() {
+            self.record(action, kind_span.clone());
+        }
         let payload = if kind.payload() == Payload::Unit {
             if s.action.is_none() {
                 return Err(Error::new(
@@ -502,6 +505,13 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                     "a unit variant requires a named kind field",
                 ));
             }
+            self.trivia();
+            if self.rest().starts_with(['(', '{']) {
+                return Err(self
+                    .error(format!("'{}' takes no payload", kind.name()))
+                    .at(&field));
+            }
+            self.at = kind_span.end;
             None
         } else if self.take("(") {
             let value = self.value(&field, 0)?;
@@ -509,12 +519,13 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             Some(value)
         } else {
             let pos = self.at;
-            let name = kind_end - kind.name().len()..kind_end;
             if !self.rest().starts_with('{') {
-                return Err(Error::new(name, "expected a node payload in '(' or '{'").at(&field));
+                return Err(
+                    Error::new(kind_span, "expected a node payload in '(' or '{'").at(&field),
+                );
             }
             if SYNTAX {
-                self.syntax.keys.push((pos, name));
+                self.syntax.keys.push((pos, kind_span));
             }
             let data = self
                 .object(&field, 0, Fields::Data)

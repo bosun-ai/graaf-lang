@@ -21,8 +21,7 @@ use std::collections::HashMap;
 /// assert_eq!(schema.name(), "Library");
 /// # Ok::<(), graaf_schema::Violation>(())
 /// ```
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(try_from = "SchemaDefinition")]
+#[derive(Debug, Serialize)]
 pub struct CompiledSchema {
     #[serde(flatten)]
     definition: SchemaDefinition,
@@ -32,8 +31,16 @@ pub struct CompiledSchema {
     arrows: HashMap<String, Endpoints>,
 }
 
+impl<'de> Deserialize<'de> for CompiledSchema {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        SchemaDefinition::from_record(decoder)?
+            .try_into()
+            .map_err(serde::de::Error::custom)
+    }
+}
+
 /// The exact pairs of node kinds allowed for one relation name.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Endpoints {
     first: usize,
     targets: HashMap<String, HashMap<String, usize>>,

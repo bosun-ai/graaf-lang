@@ -76,10 +76,14 @@ graph = schema.parse("example.graaf", source)
 puts graph["edges"][1]["kind"]
 ```
 
+A loaded schema returns a snapshot with nodes, edges and outgoing links.
+A `SchemaDocument` is read-only. Its checked value is the same kind of snapshot.
+For analysis, edits and comparisons, use a built-in or registered graph type.
+
 ## API reference
 
 For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
-A document keeps its schema and path. Its checked graph creates an analysis view.
+A document for a registered graph keeps its schema and path. Its checked graph creates an analysis view.
 Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
 Use `require "graaf"`. Pass `schema:` and `document:` when reading a buffer.
@@ -116,11 +120,13 @@ Positions in paths still refer to the original graph.
 
 | Rust | Package | What it does |
 | --- | --- | --- |
+| `Schema::definition` | `schema.definition` | Get an editable copy of the kinds, relations and rules. |
 | `Schema::expected` | `schema.expected(prefix)` | Suggest compatible arrows or target IDs at the cursor. |
 | `Schema::format` | `schema.format(document, source)` | Check a graph before formatting it as Graaf text. |
-| `Schema::from_json_at` | `Graaf::Schema.from_json_at(document, source)` | Read the JSON representation of a Graaf schema, including its endpoint pairs. |
+| `Schema::from_json_at` | `Graaf::Schema.from_json_at(document, source)` | Check a JSON string or an edited definition and return a new schema. |
 | `Schema::from_str_at` | `Graaf::Schema.from_str_at(document, source)` | Check a Schema document and keep the path on every error. |
 | `Schema::load` | `Graaf::Schema.load(path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
+| `Schema::name` | `schema.name` | Get the graph name expected before the opening brace. |
 | `Schema::parse` | `schema.parse(document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
 | `Schema::parse_with_spans` | `schema.parse_with_spans(document, source)` | Return the checked graph and UTF-8 byte ranges for its fields. |
 | `Schema::suggest_edges` | `schema.suggest_edges(source_kind: nil, target_kind: nil)` | List compatible arrow names once, keeping the declared source and target pairs together. |

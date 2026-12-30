@@ -101,7 +101,7 @@ module Graaf
   # A node with optional metadata and required results.
   type node = { "id" => String, "kind" => node_kind, ?"label" => String, ?"meta" => Hash[String, json], ?"requires" => requirements }
 
-  # One declaration. Its ID borrows the document and its kind borrows the schema.
+  # A node's ID, declared kind and checked payload.
   type node_instance = { "id" => String, "kind" => String, "payload" => json }
 
   # A plain node or a node with a JSON-compatible value.
@@ -166,7 +166,7 @@ module Graaf
     | "i64"
     | "f64"
 
-  # A checked schema that can read many documents without recompiling Rust.
+  # Editable data describing node kinds, allowed connections and graph rules.
   type schema_definition = { "name" => String, "kinds" => Array[kind_definition], "relations" => Array[relation_definition], ?"rules" => schema_rules }
 
   # The field names, allowed variants and rules of one graph type.

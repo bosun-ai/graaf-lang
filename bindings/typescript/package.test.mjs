@@ -270,7 +270,8 @@ test("file reads and checked writes preserve the document and literal keys", asy
 test("reference calls resolve on the documented owners in the package", () => {
     const schema = graaf.schemaFor();
     const owners = {
-        graaf, info: schema, fields: schema.fields, variant: schema.ports[0], schema: graaf.Schema.prototype,
+        graaf, info: schema, fields: schema.fields, variant: schema.ports[0],
+        schema: graaf.Schema.fromStrAt("map.schema.graaf", 'Schema { name: "Map" Town: Unit }'),
         checked: graaf.Checked.prototype, view: graaf.Analysis.prototype, path: graaf.Path.prototype,
         doc: graaf.Document.prototype, edit: graaf.Edit.prototype, preview: graaf.Preview.prototype,
         syntax: graaf.format.Syntax.prototype, tree: graaf.Reachability.prototype,
@@ -280,11 +281,17 @@ test("reference calls resolve on the documented owners in the package", () => {
     const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
     const calls = [...readme.matchAll(/^\| `[^`]+` \| `([^`]+)`/gm)].map(match => match[1]);
     assert.ok(calls.includes("view.prove(claim)"));
+    assert.ok(calls.includes("schema.definition"));
     for (const call of calls) {
-        const [path, args] = call.replace(/^await /, "").slice(0, -1).split("(");
+        const [path, args] = call.replace(/^await /, "").replace(/\)$/, "").split("(");
         // Only a custom host has compact declarations. consumer.mts checks this interface.
         if (path === "declaration.isReserved") continue;
         const member = path.split(".").reduce((o, name) => o?.[name], owners);
+        if (args === undefined) {
+            assert.notEqual(member, undefined, call);
+            assert.notEqual(typeof member, "function", call);
+            continue;
+        }
         assert.equal(typeof member, "function", call);
         assert.ok(member.length <= (args ? args.split(", ").length : 0), call);
         assert.doesNotMatch(call, /[*=]/);
@@ -315,4 +322,49 @@ test("checked inputs and literal path parts work together without exposing reque
     assert.equal("options" in doc.syntax(), false);
     assert.throws(() => new graaf.Checked(graph, options), TypeError);
     assert.throws(() => new graaf.Document(source, options, {graph}), TypeError);
+});
+
+test("unsafe integers keep their field and UTF-8 location when reading project data", () => {
+    const schema = graaf.Schema.fromStrAt("counter.schema.graaf", `Schema {
+        name: "Counter"
+        Reading: Record { "peak.N": "u64" }
+        Count: Node("i64")
+        Reading -edge("next")-> Count { value: "i64" }
+        Count -edge("back")-> Reading { fields: { n: "u64" } }
+    }`);
+    const source = `Counter {
+        // 📊
+        a: Reading { "peak.N": 12 }
+        b: Count(-34)
+        a -next(-56)-> b -back { n: 78 }-> a
+    }`;
+    const file = "counter.graaf";
+    for (const [value, unsafe, path] of [
+        ["12", "9007199254740993", 'nodes[0].kind.Reading["peak.N"]'],
+        ["-34", "-9007199254740992", "nodes[1].kind.Count"],
+        ["-56", "-9223372036854775808", "edges[0].relation.next"],
+        ["78", "18446744073709551615", "edges[1].relation.back.n"],
+    ]) {
+        const input = source.replace(value, unsafe);
+        for (const read of [
+            () => schema.parse(file, input),
+            () => schema.parseWithSpans(file, input),
+            () => graaf.Document.parse(file, input, {schema}),
+        ]) {
+            assert.throws(read, error => {
+                assert.ok(error instanceof GraafError);
+                assert.equal(error.document, file);
+                assert.equal(error.path, path);
+                assert.equal(Buffer.from(input).subarray(...error.span).toString(), unsafe);
+                assert.match(error.message, /safe integer/);
+                return true;
+            });
+        }
+        assert.ok(schema.format(file, input).includes(unsafe));
+    }
+    const graph = schema.parse(file, source.replace("12", "9007199254740991").replace("-34", "-9007199254740991"));
+    assert.equal(graph.nodes[0].payload["peak.N"], Number.MAX_SAFE_INTEGER);
+    assert.equal(graph.nodes[1].payload, Number.MIN_SAFE_INTEGER);
+    const both = source.replace("12", "9007199254740993").replace("-34", "-9007199254740992");
+    assert.throws(() => schema.parse(file, both), {path: 'nodes[0].kind.Reading["peak.N"]'});
 });

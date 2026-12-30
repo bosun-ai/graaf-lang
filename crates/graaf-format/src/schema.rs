@@ -11,12 +11,24 @@ use std::{fmt, path::Path};
 /// declaration before returning a schema.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(transparent)]
-#[cfg_attr(
-    feature = "schemars",
-    derive(schemars::JsonSchema),
-    schemars(with = "SchemaDefinition", rename = "SchemaDefinition")
-)]
 pub struct Schema(CompiledSchema);
+
+// Packages exchange the editable definition. Use its identity and docs so
+// a host describing both types gets one entry in the generated schema.
+#[cfg(feature = "schemars")]
+impl schemars::JsonSchema for Schema {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        SchemaDefinition::schema_name()
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        SchemaDefinition::schema_id()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        SchemaDefinition::json_schema(generator)
+    }
+}
 
 impl From<CompiledSchema> for Schema {
     fn from(schema: CompiledSchema) -> Self {

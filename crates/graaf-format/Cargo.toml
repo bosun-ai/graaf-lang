@@ -26,7 +26,7 @@ graaf-core = { version = "0.1.1", path = "../graaf-core" }
 graaf-schema = { version = "0.1.1", path = "../graaf-schema" }
 schemars = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 serde_path_to_error = "0.1"
 thiserror = "2"
 

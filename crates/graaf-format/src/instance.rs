@@ -19,7 +19,9 @@ use serde::{Serialize, Serializer};
 )]
 pub struct GraphInstance<'s>(Checked<Records<'s>>);
 
-/// One declaration. Its ID borrows the document and its kind borrows the schema.
+/// A node's ID, declared kind and checked payload.
+///
+/// The ID borrows the document and the kind borrows the schema.
 #[derive(Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct NodeInstance<'s> {
@@ -33,7 +35,7 @@ pub struct NodeInstance<'s> {
 }
 
 /// One checked arrow in document order.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct EdgeInstance<'s> {
     /// Source node ID.
@@ -46,7 +48,29 @@ pub struct EdgeInstance<'s> {
     #[cfg_attr(feature = "schemars", schemars(with = "serde_json::Value"))]
     pub payload: PayloadValue<'s>,
     #[serde(skip)]
-    pub(super) endpoints: &'s Endpoints,
+    endpoints: &'s Endpoints,
+}
+
+// The endpoint index belongs to the schema. Neither its contents nor the
+// order of declarations is part of the arrow's value.
+impl PartialEq for EdgeInstance<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.from == other.from
+            && self.to == other.to
+            && self.kind == other.kind
+            && self.payload == other.payload
+    }
+}
+
+impl std::fmt::Debug for EdgeInstance<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EdgeInstance")
+            .field("from", &self.from)
+            .field("to", &self.to)
+            .field("kind", &self.kind)
+            .field("payload", &self.payload)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Serialize)]

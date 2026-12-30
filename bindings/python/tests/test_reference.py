@@ -22,13 +22,17 @@ class PublicApi(unittest.TestCase):
         readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
         calls = re.findall(r"^\| `[^`]+` \| `([^`]+)`", readme, re.M)
         self.assertIn("view.prove(claim)", calls)
+        self.assertIn("schema.definition", calls)
         for call in calls:
             with self.subTest(call=call):
-                path, args = call[:-1].split("(")
+                path, opening, args = call.removesuffix(")").partition("(")
                 root, *members = path.split(".")
                 target = graaf if root == "graaf" else owners[root]
                 for member in members:
                     target = getattr(target, member)
+                if not opening:
+                    self.assertIsInstance(target, property)
+                    continue
                 parts = args.split(", ") if args else []
                 positional = [None] * (root != "graaf")  # unbound method
                 positional.extend(None for arg in parts if "=" not in arg and arg != "*")

@@ -5,7 +5,7 @@ from contract import camel, edit_name, pascal, summary
 # These operations use existing checked data or local I/O. All remaining
 # callable methods come from Rust's operation list and Edit enum.
 LOCAL = set("""
-graaf::from_str_at graaf::from_file graaf::to_writer Schema::load
+graaf::from_str_at graaf::from_file graaf::to_writer Schema::load Schema::definition Schema::name
 Analyze::analysis Analysis::select Checked::graph Checked::node_indices
 Checked::edge_indices Checked::outgoing Document::parse Document::checked
 Document::source Document::locations Document::has_comments Document::into_parts
@@ -17,7 +17,7 @@ diff::Comparison::is_empty diff::Policy::changed
 
 # These Rust accessors are fields or values in the other languages.
 VALUES = set("""
-Schema::definition Schema::name PayloadValue::get GraphInstance::outgoing
+PayloadValue::get GraphInstance::outgoing
 GraphInstance::name GraphInstance::entry GraphInstance::nodes GraphInstance::edges
 Checked::into_inner GraphSchema::entry GraphSchema::nodes GraphSchema::edges
 Node::id Node::requirement Node::requirements Edge::source_id Edge::target_id
@@ -27,7 +27,7 @@ Error::document Error::path Error::span Error::route Error::conflict diff::Error
 
 # Host implementation hooks, registration, diagnostics and native Rust integrations.
 HOST = set("""
-Registry::registered_only CompiledSchema::definition CompiledSchema::endpoints
+Registry::registered_only SchemaDefinition::from_record CompiledSchema::definition CompiledSchema::endpoints
 Endpoints::accepts Tag::field Tag::name Tag::payload Tag::supports_dot
 Vocabulary::accepts Vocabulary::arrow Vocabulary::edge_names Vocabulary::kind Vocabulary::name GraphSchema::rules
 graaf_contracts::check graaf_contracts::query
@@ -75,6 +75,8 @@ ARGS = {
     "diff::compare": ["before", "after"], "diff::compare_by": ["before", "after", "identity"],
 }
 DOCS = {
+    "Schema::definition": "Get an editable copy of the kinds, relations and rules.",
+    "Schema::name": "Get the graph name expected before the opening brace.",
     "Analysis::node": "Look up a node ID and return its zero-based position.",
     "Checked::links_from": "Given a node position, return target positions and arrow positions.",
     "Analysis::successors": "Given a node ID, return target IDs and arrow positions in declaration order.",
@@ -157,6 +159,8 @@ def receiver(language, owner, method):
 def call(api, language, rust, op):
     owner, method = rust.rsplit("::", 1)
     target, member = receiver(language, owner, method)
+    if rust in ("Schema::definition", "Schema::name") and language != "go":
+        return f"{target}.{member}"
     args = list(arguments(api, language, rust, op))
     optional = [k for k, _ in op.optional if k != "selection"] if op else []
     entry = (owner == "graaf" and method != "schema_for" or owner in ("graaf_format", "graaf_schema")
@@ -206,5 +210,9 @@ def tables(api, language):
                 if op and op.owner != "Edit":
                     doc = op.doc
                 doc = DOCS.get(rust, summary({"description": doc})).replace("Borrow ", "Return ")
+                if rust == "Schema::from_json_at" and language != "go":
+                    doc = "Check a JSON string or an edited definition and return a new schema."
                 name = rust + ("!" if rust == "graaf::schema_for" else "")
                 yield f"| `{name}` | `{call(api, language, rust, op)}` | {doc} |"
+                if rust == "Schema::from_json_at" and language == "go":
+                    yield "| `Schema::try_from` | `engine.Schema().FromDefinition(ctx, document, definition)` | Check an edited definition and return a new schema. |"

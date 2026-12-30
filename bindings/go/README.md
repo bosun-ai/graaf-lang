@@ -138,10 +138,13 @@ func main() {
 }
 ```
 
+A loaded schema returns a snapshot with nodes, edges and outgoing links.
+For analysis, edits and comparisons, use a built-in or registered graph type.
+
 ## API reference
 
 For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
-A document keeps its schema and path. Its checked graph creates an analysis view.
+A document for a registered graph keeps its schema and path. Its checked graph creates an analysis view.
 Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
 Use `graaf.New(ctx)` once, then defer `engine.Close(ctx)`. Set `Schema` and `Document` in `graaf.Options`. Calls that enter Rust return an error as their last result.
@@ -178,11 +181,14 @@ Positions in paths still refer to the original graph.
 
 | Rust | Package | What it does |
 | --- | --- | --- |
+| `Schema::definition` | `schema.Definition()` | Get an editable copy of the kinds, relations and rules. |
 | `Schema::expected` | `schema.Expected(ctx, prefix)` | Suggest compatible arrows or target IDs at the cursor. |
 | `Schema::format` | `schema.Format(ctx, document, source)` | Check a graph before formatting it as Graaf text. |
 | `Schema::from_json_at` | `engine.Schema().FromJSONAt(ctx, document, source)` | Read the JSON representation of a Graaf schema, including its endpoint pairs. |
+| `Schema::try_from` | `engine.Schema().FromDefinition(ctx, document, definition)` | Check an edited definition and return a new schema. |
 | `Schema::from_str_at` | `engine.Schema().FromStrAt(ctx, document, source)` | Check a Schema document and keep the path on every error. |
 | `Schema::load` | `engine.Schema().Load(ctx, path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
+| `Schema::name` | `schema.Name()` | Get the graph name expected before the opening brace. |
 | `Schema::parse` | `schema.Parse(ctx, document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
 | `Schema::parse_with_spans` | `schema.ParseWithSpans(ctx, document, source)` | Return the checked graph and UTF-8 byte ranges for its fields. |
 | `Schema::suggest_edges` | `schema.SuggestEdges(ctx, sourceKind, targetKind)` | List compatible arrow names once, keeping the declared source and target pairs together. |

@@ -146,7 +146,9 @@ func main() {
 
 These rows show alternatives. Give each kind one definition and start its name with an uppercase letter. Every field in a record is required. Extra fields are errors. An arrow takes either a single value or a set of named fields. Omit both for a bare arrow. Each hop in a chain needs its own name.
 
-Use `String`, `bool`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64` or `f64`. Integer types check the range and reject fractions and quoted numbers. The JavaScript package rejects integers outside its safe range. Use a string for larger IDs.
+Use `String`, `bool`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64` or `f64`. Integer types check the range and reject fractions and quoted numbers. Formatting a finite `f64` may change its spelling. Reading the result preserves its value.
+
+TypeScript's `parse`, `parseWithSpans` and `Document.parse` return JavaScript numbers. If an integer falls outside the safe range, the error points to its field and UTF-8 byte range. For example, `9007199254740993` fits in a `u64` but loses precision as a JavaScript number. Use `schema.format(path, source)` to keep that integer in text, or declare large identifiers as `String`.
 
 You can repeat an arrow name with the **same payload** on different pairs. The [library schema](../bindings/fixtures/library.schema.graaf) allows `Author -owns-> Book` and `Publisher -owns-> Edition`. It rejects `Author -owns-> Edition`. A duplicate of the same declaration reports both locations.
 
@@ -160,18 +162,18 @@ Every read checks IDs, endpoint references, arrow directions and data. A documen
 | `acyclic` | No path of one or more arrows leads back to its start. |
 | `unique_edges` | A directed pair appears at most once, even with different arrow names. |
 
-For a graph that needs all three, write `rules: { reachable: true, acyclic: true, unique_edges: true }` next to `name`.
+For a graph that needs all three, write `rules: { reachable: true, acyclic: true, unique_edges: true }` next to `name`. Always name the flags. Both Graaf and JSON reject positional lists such as `rules: [true]`.
 
 ## Inspect and format a graph
 
 Rust borrows IDs from the document and kind names from the schema. Keep both alive while you use the graph. Use `graph.outgoing(i)` to visit the links of node position `i`. Each link carries the target node and the original edge position. The other packages return a snapshot with `nodes`, `edges` and `outgoing`, indexed from zero. A payload is a scalar, an object or null. Go preserves the payload bytes in `json.RawMessage`.
 
-- `schema.parse_with_spans` keeps half-open UTF-8 byte ranges for field paths. Slice the original bytes, especially when earlier text includes non-ASCII characters.
+- `schema.parse_with_spans` keeps half-open UTF-8 byte ranges for field paths. In the example, `nodes[0].kind` covers `File` and `nodes[0].kind.File` covers `"lib.rs"`. Slice the original bytes, especially when earlier text includes non-ASCII characters.
 - `schema.suggest_edges(Some("File"), Some("Symbol"))` yields `declares` in Rust. Leave either end open to see every matching name. A name appears once even if it applies to several pairs.
 - `schema.expected(prefix)` suggests what can follow unfinished text. It uses the actual source kind to filter arrow names and target IDs.
 - `schema.format(path, source)` checks the graph and writes it with consistent spacing. It drops comments. `schema.to_string()` writes the schema itself. Use the spelling in your package's API reference.
 
-In TypeScript, Python and Ruby, `Document.parse` also accepts a project schema. Its read-only document keeps the original text, graph and ranges. In TypeScript, the following code uses the same `schema` and `source` as above.
+In TypeScript, Python and Ruby, `Document.parse` also accepts a project schema. Its read-only `SchemaDocument` keeps the original text, graph and ranges. Its checked value is a data snapshot. Use a built-in or registered graph for analysis, editing and comparisons. In TypeScript, the following code uses the same `schema` and `source` as above.
 
 ```ts
 import { Document } from "@bosun-ai/graaf-lang";
@@ -198,7 +200,7 @@ With `schemars` enabled on `graaf-schema`, a Rust editor host can call `graaf_sc
 
 ## Exchange definitions as data
 
-A Graaf schema can travel as a typed value or a JSON document. The following definition describes a town and a road.
+A Graaf schema can travel as a typed value or a JSON document. Use objects with named fields for the definition, its rules and each row in the `kinds` and `relations` arrays. The following definition describes a town and a road.
 
 ```json
 {

@@ -350,7 +350,7 @@ class Link(TypedDict):
 
 class NodeInstance(TypedDict):
     """
-    One declaration. Its ID borrows the document and its kind borrows the schema.
+    A node's ID, declared kind and checked payload.
     """
 
     id: str
@@ -893,7 +893,7 @@ class RevisionMultigraph(TypedDict):
 
 class SchemaDefinition(TypedDict):
     """
-    A checked schema that can read many documents without recompiling Rust.
+    Editable data describing node kinds, allowed connections and graph rules.
     """
 
     name: str
