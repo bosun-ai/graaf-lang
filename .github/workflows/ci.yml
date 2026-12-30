@@ -69,6 +69,23 @@ jobs:
       - run: cargo +stable package --workspace --locked --exclude graaf-benchmarks --exclude graaf-packages
       - run: python3 scripts/check-archives.py target/package/*.crate
       - run: sh scripts/check-quickstart.sh rust
+      - name: Replay the CLI guide with an installed binary
+        if: github.event_name == 'pull_request'
+        run: |
+          cargo +stable install --debug --locked --path bindings --features cli --bin graaf --root "$RUNNER_TEMP/cli"
+          PATH="$RUNNER_TEMP/cli/bin:$PATH" sh scripts/check-cli.sh "$RUNNER_TEMP/cli-example"
+          {
+            echo '### Checking a requirement'
+            echo '```console'
+            cat "$RUNNER_TEMP/cli-example/transcript.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: cli-example
+          path: ${{ runner.temp }}/cli-example
+          if-no-files-found: error
 
   rustdoc:
     runs-on: ubuntu-latest

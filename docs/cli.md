@@ -36,8 +36,24 @@ error exits with status 1. File and command usage errors exit with status 2.
 
 Without `--json`, graph errors go to standard error with the filename, line,
 column and field path. Lines and columns start at one. Columns count Unicode
-characters. To see the counterexample, add `-> publish` after `explain` on
-the last arrow in a copy of the example. The error points to `review.pass`.
+characters.
+
+Copy `publish.graaf` to `bypass.graaf` and add `-> publish` after `explain`
+on the last arrow. The new route reaches `publish` even when the review
+fails. Graaf points to `review.pass` and prints the route that bypasses it.
+
+```console
+$ graaf check publish.graaf
+publish.graaf OK
+$ graaf check bypass.graaf
+bypass.graaf:4:36: nodes[1].requires: publish requires review.pass
+  review -fail-> explain -> publish
+```
+
+From the repository root, run `sh scripts/check-cli.sh target/cli-example`
+with the installed `graaf` on your path. This replays both checks, compares
+the output with this guide and saves the two files, the JSON diagnostic,
+the schema and the result of checking a custom graph type.
 
 With `--json`, a graph or file error writes an `error` object to standard
 output. Its `document`, `path` and `message` identify the problem. A `span`
