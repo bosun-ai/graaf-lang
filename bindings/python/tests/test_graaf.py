@@ -14,6 +14,19 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 
 class PackageTests(unittest.TestCase):
 
+    def test_schema_locations_are_independent_snapshots_of_immutable_byte_ranges(self):
+        schema = graaf.Schema.from_str_at("map.schema.graaf", 'Schema { name: "Map" Town: Unit }')
+        source = "// 🚉\nMap { a: Town }"
+        read = schema.parse_with_spans("map.graaf", source)
+        doc = graaf.Document.parse("map.graaf", source, schema=schema)
+        locations = doc.locations()
+        self.assertEqual(locations, read["locations"])
+        for snapshot in (locations, read["locations"]):
+            self.assertTrue(all(isinstance(span, tuple) for span in snapshot.values()))
+            self.assertEqual(source.encode()[slice(*snapshot["nodes[0].id"])], b"a")
+        locations.clear()
+        self.assertEqual(doc.locations(), read["locations"])
+
     def test_a_checked_schema_file_supplies_typed_graphs_and_editor_hints(self):
         schema = graaf.Schema.load(FIXTURES / "library.schema.graaf")
         text = (FIXTURES / "library.graaf").read_text(encoding="utf-8")
