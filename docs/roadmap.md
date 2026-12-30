@@ -55,6 +55,28 @@ The [TextMate grammar](../grammars/graaf.tmLanguage.json) ships as a
 The package tests tokenize the examples and fixtures with both Shiki engines
 and import the grammar without WebAssembly.
 
+For a visual check, run the [browser test](../bindings/typescript/browser/check.mjs)
+from a checkout set up for the [npm package](releases.md). Set `CHROME_PATH`
+if Chrome or Chromium lives outside `/usr/bin/google-chrome`.
+
+```sh
+cd bindings/typescript
+npm ci --ignore-scripts
+sh pack.sh
+sh test-package.sh "$PWD"/dist/*.tgz
+node browser/check.mjs
+```
+
+Open `dist/highlighting/preview.html` to see the code index in light and dark
+themes. The `textmate` PR artifact also has a screenshot, a graph written
+by Graaf and the seven samples in `samples.json`.
+
+Each offline Chromium page imports the bundle and highlights the first example.
+Then the JavaScript engine receives 128 characters at a time. At each update,
+reusing the state of completed lines must give the same HTML as starting over.
+Timings cover the import through first highlight and both ways of generating
+the full stream. Network, layout, paint and host editor work are excluded.
+
 ## Task 8 — Typed language packages
 
 **Implemented.** [Package guide](bindings.md) · [Rust host tests](../bindings/tests/tools.rs) · [Generator](../scripts/bindings/generate.py).
