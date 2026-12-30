@@ -42,7 +42,7 @@ impl<const N: usize> Registry<N> {
     ///
     /// Return zero on success, one on a graph or schema error and two on
     /// a file error. Clap handles help and usage errors before dispatch.
-    #[must_use]
+    #[must_use = "return the exit code from main so callers can detect failed checks"]
     pub fn run_cli(&self) -> ExitCode {
         match Command::parse() {
             Command::Schemas => {
