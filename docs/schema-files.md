@@ -140,11 +140,35 @@ func main() {
 | `Town: Unit` | `a: Town` |
 | `Town: Node("String")` | `a: Town("Utrecht")` |
 | `Town: Record { name: "String", stops: "u16" }` | `a: Town { name: "Delft", stops: 2 }` |
+| `Town: Record { name: "String", stops: "u16" } with { positional: "name" }` | `a: Town("Delft") { stops: 2 }` |
 | `Town -edge("road")-> Town` | `a -road-> b` |
 | `Town -edge("road")-> Town { value: "u16" }` | `a -road(34)-> b` |
 | `Town -edge("road")-> Town { fields: { km: "u16" } }` | `a -road { km: 34 }-> b` |
 
 These rows show alternatives. Give each kind one definition and start its name with an uppercase letter. Every field in a record is required. Extra fields are errors. An arrow takes either a single value or a set of named fields. Omit both for a bare arrow. Each hop in a chain needs its own name.
+
+### Put one field in parentheses
+
+Choose a field whose meaning is easy to guess. In the [library schema](../bindings/fixtures/library.schema.graaf), the book title reads well before the year.
+
+```graaf
+Schema {
+    name: "Shelf"
+    Book: Record { title: "String", year: "u32" } with { positional: "title" }
+}
+```
+
+```graaf
+Shelf {
+    earthsea: Book("A Wizard of Earthsea") { year: 1968 }
+}
+```
+
+The longer spelling `Book { title: "A Wizard of Earthsea", year: 1968 }` supplies exactly the same data. The writer uses the shorter one. The argument keeps its field type, name and source location. Supply it once. Omitting it or supplying both spellings is an error.
+
+The schema checks the name as soon as it loads. It must refer to an existing field of a `Record`. In JSON, put `"positional": "title"` beside the kind's `name` and `definition`. A payload can itself contain a field called `positional`. See [the Rust equivalent](format.md#one-positional-field).
+
+### Choose data types and relationships
 
 Use `String`, `bool`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64` or `f64`. Integer types check the range and reject fractions and quoted numbers. Formatting a finite `f64` may change its spelling. Reading the result preserves its value.
 

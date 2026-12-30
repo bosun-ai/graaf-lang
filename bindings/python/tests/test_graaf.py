@@ -48,6 +48,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(graph["edges"][1]["payload"]["since"], 1971)
         self.assertEqual(schema.expected(text.split("-> book")[0] + "-> "), {"kind": "edgeTarget", "nodes": ["book"]})
         copy = graaf.Schema.from_json_at("copy.json", json.dumps(schema.definition))
+        short = text.replace('Book { title: "A Wizard of Earthsea",', 'Book("A Wizard of Earthsea") {')
+        self.assertEqual(copy.definition["kinds"][1]["positional"], "title")
+        self.assertEqual(copy.parse("short.graaf", short), graph)
+        self.assertIn('Book("A Wizard of Earthsea")', copy.format("library.graaf", text))
         self.assertEqual(copy.parse("copy.graaf", schema.format("library.graaf", text)), graph)
         self.assertEqual(graaf.Schema.from_str_at("copy.schema.graaf", str(copy)).name, "Library")
         for bad, path, token in [

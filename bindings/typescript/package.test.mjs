@@ -30,6 +30,10 @@ test("a schema file supplies typed nodes, exact endpoint pairs and editor hints"
     assert.equal(graph.edges[1].payload.since, 1971);
     assert.deepEqual(schema.expected(text.split("-> book")[0] + "-> "), {kind:"edgeTarget", nodes:["book"]});
     const copy = graaf.Schema.fromJsonAt("copy.json", JSON.stringify(schema.definition));
+    const short = text.replace('Book { title: "A Wizard of Earthsea",', 'Book("A Wizard of Earthsea") {');
+    assert.equal(copy.definition.kinds[1].positional, "title");
+    assert.deepEqual(copy.parse("short.graaf", short), graph);
+    assert.ok(copy.format("library.graaf", text).includes('Book("A Wizard of Earthsea")'));
     assert.deepEqual(copy.parse("copy.graaf", schema.format("library.graaf", text)), graph);
     assert.equal(graaf.Schema.fromStrAt("copy.schema.graaf", copy.toString()).name, "Library");
     const crossed = text.replace("-> book", "-> first");

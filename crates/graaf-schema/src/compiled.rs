@@ -1,6 +1,6 @@
 //! Index an owned definition without depending on a parser or graph storage.
 use crate::{
-    KindDefinition, NodeIssue, NodeShape, Payload, RelationDefinition, RelationShape,
+    KindDefinition, NodeIssue, NodeShape, Payload, Positional, RelationDefinition, RelationShape,
     SchemaDefinition, Tag, Violation, Vocabulary, is_identifier,
 };
 use serde::{Deserialize, Serialize};
@@ -98,6 +98,14 @@ impl TryFrom<SchemaDefinition> for CompiledSchema {
                 )
                 .with_conflict(format!("kinds[{first}].name")));
             }
+            if let Some(field) = &kind.positional
+                && !matches!(&kind.definition, NodeShape::Record(fields) if fields.contains_key(field))
+            {
+                return Err(Violation::at(
+                    format!("kinds[{i}].positional"),
+                    format!("'{}' has no record field '{field}'", kind.name),
+                ));
+            }
         }
         let mut arrows = HashMap::new();
         for (i, relation) in definition.relations.iter().enumerate() {
@@ -153,6 +161,13 @@ impl TryFrom<SchemaDefinition> for CompiledSchema {
 }
 
 impl Tag for KindDefinition {
+    fn positional(&self) -> Option<Positional<'_>> {
+        self.positional.as_deref().map(|field| Positional {
+            field,
+            aliases: &[],
+        })
+    }
+
     fn name(&self) -> &str {
         &self.name
     }

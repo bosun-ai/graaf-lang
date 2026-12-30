@@ -90,7 +90,7 @@ module Graaf
   type kind = { "name" => String, "field" => String, "unit" => bool, "payload" => payload, ?"aliases" => Array[String], ?"description" => String, ?"positional" => positional, ?"route_only" => bool }
 
   # A node in the type graph. Its name is the kind used in each instance.
-  type kind_definition = { "name" => String, "definition" => node_shape }
+  type kind_definition = { "name" => String, "definition" => node_shape, ?"positional" => String }
 
   # One adjacent node and the arrow that reaches it.
   type link = { "node" => String, "edge" => Integer }

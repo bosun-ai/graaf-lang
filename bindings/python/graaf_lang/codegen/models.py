@@ -833,6 +833,7 @@ class KindDefinition(TypedDict):
 
     name: str
     definition: NodeShape
+    positional: NotRequired[str]
 
 
 class LocatedDag(TypedDict):

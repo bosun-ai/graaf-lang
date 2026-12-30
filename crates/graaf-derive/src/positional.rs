@@ -22,7 +22,7 @@ pub(super) fn record(c: &Container) -> Result<TokenStream> {
     Ok(implementation(
         c,
         &quote!(::graaf::Record),
-        &quote!(const POSITIONAL: ::graaf::Positional = #value;),
+        &quote!(const POSITIONAL: ::graaf::Positional<'static> = #value;),
     ))
 }
 

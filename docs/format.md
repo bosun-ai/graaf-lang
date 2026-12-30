@@ -236,6 +236,10 @@ A record node can put one field in parentheses. For example,
 `build: Container { image: "rust", command: "test" }`. The formatter omits
 an empty trailing record. Requirements and `with` still belong to the node.
 
+For a [schema file](schema-files.md#put-one-field-in-parentheses), write
+`Container: Record { image: "String", command: "String" } with { positional: "image" }`.
+The field must exist. The short and named forms give it the same type.
+
 Mark the field with `#[graaf(positional)]` inside a named variant. For a
 separate struct, derive `graaf::Record` on it, mark its field the same way
 and declare the variant as `Query(#[graaf(record)] Sql)`. Serde checks the

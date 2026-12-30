@@ -62,7 +62,9 @@ class Go(Types):
             optional = required != len(variants)
             if name == "SchemaInfo" and key == "fields":
                 kind = "FieldSet"
-            if optional and kind != "Requirements" and (key == "label" or kind == "int" or
+            # An empty label or quoted field name differs from a missing one.
+            keep_empty = key == "label" or (name, key) == ("KindDefinition", "positional")
+            if optional and kind != "Requirements" and (keep_empty or kind == "int" or
                              kind not in self.scalars.values() and kind not in self.string_names
                              and not kind.startswith(("[]", "map[", "*", "json."))):
                 kind = self.optional(kind)

@@ -58,6 +58,18 @@ func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
 		t.Fatalf("locations: %v", doc.Locations)
 	}
 	edited := schema.Definition()
+	if edited.Kinds[1].Positional == nil || *edited.Kinds[1].Positional != "title" {
+		t.Fatal("expected a positional title")
+	}
+	short := strings.Replace(text, `Book { title: "A Wizard of Earthsea",`, `Book("A Wizard of Earthsea") {`, 1)
+	if got, err := schema.Parse(ctx, "short.graaf", short); err != nil || !reflect.DeepEqual(got, graph) {
+		t.Fatal(got, err)
+	}
+	*edited.Kinds[1].Positional = "year"
+	if got, err := schema.Format(ctx, "library.graaf", text); err != nil || !strings.Contains(got, `Book("A Wizard of Earthsea")`) {
+		t.Fatal(got, err)
+	}
+	edited = schema.Definition()
 	edited.Kinds[1].Definition.Record["year"] = graaf.ScalarString
 	other, err := reader.Schema().FromDefinition(ctx, "new.json", edited)
 	if err != nil {
@@ -107,6 +119,18 @@ func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
 	_, err = schema.Parse(ctx, "bad.graaf", strings.Replace(text, "since: 1968", `since: "1968"`, 1))
 	if !errors.As(err, &failure) || failure.Path != "edges[0].relation.owns.since" {
 		t.Fatalf("wrong payload diagnostic: %v", err)
+	}
+}
+
+func TestAnEmptyQuotedFieldCanBePositional(t *testing.T) {
+	ctx, engine := t.Context(), reader
+	definition := `Schema { name: "Build" Job: Record { "": "u16" } with { positional: "" } }`
+	schema, err := engine.Schema().FromStrAt(ctx, "build.schema.graaf", definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schema.Parse(ctx, "build.graaf", "Build { ci: Job(8) }"); err != nil {
+		t.Fatal(err)
 	}
 }
 

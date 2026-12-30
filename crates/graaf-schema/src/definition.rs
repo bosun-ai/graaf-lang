@@ -154,6 +154,10 @@ pub struct KindDefinition {
     /// Data supplied after the kind name.
     #[graaf(kind)]
     pub definition: NodeShape,
+    /// Name of the record field that can also be supplied in parentheses.
+    /// The named spelling and the field's type stay the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positional: Option<String>,
 }
 
 /// The data a node declaration must supply.
