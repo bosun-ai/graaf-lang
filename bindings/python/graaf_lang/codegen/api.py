@@ -609,6 +609,7 @@ __all__ = [
     "OrderCycle",
     "Path",
     "Payload",
+    "Positional",
     "Relation",
     "RelationDefinition",
     "RelationShape",

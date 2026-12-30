@@ -14,6 +14,9 @@ pub struct Kind {
     pub unit: bool,
     /// Shape of the data after the name.
     pub payload: crate::Payload,
+    /// Field supplied between parentheses before a record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positional: Option<Positional>,
     /// Help text taken from the Rust variant’s documentation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<&'static str>,
@@ -23,6 +26,22 @@ pub struct Kind {
     /// Compatibility flag. A derived node kind always sets this to `false`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub route_only: bool,
+}
+
+/// The field that can precede a record in parentheses.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Positional {
+    /// Serialized field name.
+    pub field: &'static str,
+    /// Other spellings accepted on input.
+    pub aliases: &'static [&'static str],
+}
+
+/// A record that offers a positional shorthand.
+pub trait Record {
+    /// Mapping from the argument to the serialized record.
+    const POSITIONAL: Positional;
 }
 
 /// A node or arrow kind and how its payload is written.
@@ -35,6 +54,10 @@ pub trait Tag {
     }
     /// Whether to read a unit, scalar or record.
     fn payload(&self) -> Payload;
+    /// The record field that accepts a single argument before the settings.
+    fn positional(&self) -> Option<Positional> {
+        None
+    }
     /// Whether the short dot spelling is legal.
     fn supports_dot(&self) -> bool {
         false
@@ -75,6 +98,9 @@ pub trait Vocabulary {
 }
 
 impl Tag for Kind {
+    fn positional(&self) -> Option<Positional> {
+        self.positional
+    }
     fn name(&self) -> &str {
         self.name
     }

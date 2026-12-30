@@ -28,7 +28,7 @@ Error::document Error::path Error::span Error::route Error::conflict diff::Error
 # Host implementation hooks, registration, diagnostics and native Rust integrations.
 HOST = set("""
 Registry::registered_only SchemaDefinition::from_record CompiledSchema::definition CompiledSchema::endpoints
-Endpoints::accepts Tag::field Tag::name Tag::payload Tag::supports_dot
+Endpoints::accepts Tag::field Tag::name Tag::payload Tag::positional Tag::supports_dot
 Vocabulary::accepts Vocabulary::arrow Vocabulary::edge_names Vocabulary::kind Vocabulary::name GraphSchema::rules
 graaf_contracts::check graaf_contracts::query
 Checked::to_petgraph GraphSchema::check_edge GraphSchema::edge_key

@@ -333,7 +333,7 @@ pub(super) fn payload(text: &mut String, value: &Value, record: bool) {
 
 fn write_node(text: &mut String, mut node: Object, schema: &SchemaInfo) -> Result<(), Error> {
     let id = take_id(&mut node, schema.id)?;
-    let (kind, value) = if let Some(key) = schema.action {
+    let (kind, mut value) = if let Some(key) = schema.action {
         match node.remove(key) {
             Some(Value::String(tag)) => {
                 let unit = schema
@@ -352,7 +352,15 @@ fn write_node(text: &mut String, mut node: Object, schema: &SchemaInfo) -> Resul
         action(&mut node, schema.kinds)?
     };
     node_head(text, &id, schema.entry.is_some(), kind.name);
-    if !kind.unit {
+    if let Some(arg) = kind.positional
+        && let Some(map) = value.as_object_mut()
+        && let Some(argument) = map.remove(arg.field)
+    {
+        payload(text, &argument, false);
+        if !map.is_empty() {
+            payload(text, &value, true);
+        }
+    } else if !kind.unit {
         payload(text, &value, value.is_object());
     }
     if let Some(key) = schema.requires

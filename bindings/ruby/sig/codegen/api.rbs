@@ -87,7 +87,7 @@ module Graaf
   type indexed_link = { "node" => Integer, "edge" => Integer }
 
   # A variant in the language and its Serde field on the wire.
-  type kind = { "name" => String, "field" => String, "unit" => bool, "payload" => payload, ?"aliases" => Array[String], ?"description" => String, ?"route_only" => bool }
+  type kind = { "name" => String, "field" => String, "unit" => bool, "payload" => payload, ?"aliases" => Array[String], ?"description" => String, ?"positional" => positional, ?"route_only" => bool }
 
   # A node in the type graph. Its name is the kind used in each instance.
   type kind_definition = { "name" => String, "definition" => node_shape }
@@ -130,6 +130,9 @@ module Graaf
 
   # The same external claim is evaluated on both graphs, even after a rename.
   type policy = { "claim" => claim, "before" => status, "after" => status }
+
+  # The field that can precede a record in parentheses.
+  type positional = { "field" => String, "aliases" => Array[String] }
 
   # The arrow kinds accepted by Multigraph.
   type relation = "link"

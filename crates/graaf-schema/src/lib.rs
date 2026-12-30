@@ -53,4 +53,4 @@ pub use requirement::{Requirement, is_identifier};
 pub use requirements::Requirements;
 pub use scalar::Scalar;
 pub use violation::{NodeIssue, Violation};
-pub use vocabulary::{Kind, Tag, Vocabulary};
+pub use vocabulary::{Kind, Positional, Record, Tag, Vocabulary};

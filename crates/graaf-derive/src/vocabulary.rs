@@ -58,13 +58,14 @@ fn vocabulary(c: &Container, vocabulary: Vocabulary) -> Result<Tokens> {
         let (name, field) = variant_names(variant, &mut fields)?;
         let doc = description(variant);
         if vocabulary == Vocabulary::Nodes {
+            let positional = crate::positional::argument(variant)?;
             let aliases = variant
                 .attrs
                 .aliases()
                 .iter()
                 .filter(|s| s.as_str() != field);
             arms.push(quote!(#pattern => #name,));
-            items.push(quote!{ ::graaf::Kind { name: #name, field: #field, unit: #unit, route_only: false, description:#doc, payload: ::graaf::Payload::#payload, aliases:&[#(#aliases),*] } });
+            items.push(quote!{ ::graaf::Kind { positional:#positional, name: #name, field: #field, unit: #unit, route_only: false, description:#doc, payload: ::graaf::Payload::#payload, aliases:&[#(#aliases),*] } });
         } else {
             let name = RenameRule::SnakeCase.apply_to_variant(&name);
             if !names.insert(name.clone()) {

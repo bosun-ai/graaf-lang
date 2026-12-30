@@ -103,3 +103,18 @@ Plan {
   (node (identifier) (kind))
   (node (identifier) (kind) (record (field (identifier) (string))))
   (MISSING "}"))
+
+==================
+A node can have an argument followed by settings and metadata
+==================
+
+Release {
+    build: Container("rust") { command: "test" } with { label: "CI" }
+}
+
+---
+
+(graph (identifier)
+  (node (identifier) (kind) (argument (string))
+    (record (field (identifier) (string)))
+    (metadata (record (field (identifier) (string))))))

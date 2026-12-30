@@ -228,3 +228,15 @@ of the wrong kind gives an empty list. A forward reference leaves the source
 kind open. Suggestions check endpoint kinds only. A complete graph can still
 fail a rule such as acyclicity. Rust consumers matching every `Expected`
 variant should handle `EdgeTarget` alongside `EdgeKind`.
+
+## One positional field
+
+A record node can put one field in parentheses. For example,
+`build: Container("rust") { command: "test" }` supplies the same data as
+`build: Container { image: "rust", command: "test" }`. The formatter omits
+an empty trailing record. Requirements and `with` still belong to the node.
+
+Mark the field with `#[graaf(positional)]` inside a named variant. For a
+separate struct, derive `graaf::Record` on it, mark its field the same way
+and declare the variant as `Query(#[graaf(record)] Sql)`. Serde checks the
+value type. Supplying the field twice, even via an alias, is an error.

@@ -30,6 +30,7 @@ export type {
     Options,
     Order,
     Payload,
+    Positional,
     Relation,
     RelationDefinition,
     RelationShape,
