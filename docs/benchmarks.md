@@ -58,13 +58,14 @@ sh scripts/measure-editor.sh origin/main target/editor-comparison
 
 Both revisions use the same runner. Criterion takes 20 samples per operation
 on a chain with 10,000 nodes and a code index with 5,001 nodes and 10,000 edges.
-`change.txt` compares timings where the base has the same benchmark. The first
-release of the editor benchmarks can only compare checked reads. New operations
-get their own measurements.
+The checked reader runs with default features on both revisions, in both
+orders. `change.txt` compares the checkout with the base. `reverse.txt`
+compares the base with the checkout, so its sign is reversed. Only then
+does the script enable `edit` for the new opening and formatting measurements.
 
 The `document-format` artifact contains `measurements.csv` with medians, 95%
 confidence intervals and heap figures for the new revision. It also includes
-the base and checkout IDs, base heap counts in `base-heap.csv`, sample data and output from the [editor example](../examples/edit.rs).
+the base and checkout IDs, base heap counts in `base-heap.csv`, sample data and\noutput from the [editor example](../examples/edit.rs).
 Use these timings to investigate changes. Runner load varies, so CI checks
 that the measurements exist and leaves the timing comparison to the reviewer.
 

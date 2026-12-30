@@ -328,7 +328,7 @@ jobs:
             echo '| --- | ---: | ---: | ---: |'
             awk -F, 'NR > 1 {printf "| %s | %.2f | %.2f | %.2f |\n", $1, $5/1000, $10/1048576, $11/1048576}' "$out/measurements.csv"
             echo
-            echo 'Formatting starts with the original document open. See change.txt for comparisons with the base.'
+            echo 'Formatting starts with the original document open. See change.txt and reverse.txt for the two orders of the default reader comparison.'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

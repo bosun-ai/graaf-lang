@@ -17,21 +17,32 @@ git archive "$base" | tar -xf - -C "$work"
     rustc -Vv
 } > "$out/revisions.txt"
 
-measure() {
-    cargo bench --locked -p graaf-benchmarks --all-features --bench parsers --bench graphs -- \
-        '^(checked/handwritten|graph/(open|format-document))/(chain-10000|code-10000)$' \
-        --warm-up-time 1 --measurement-time 3 --sample-size 20 --noplot "$@" base
+readers() {
+    cargo bench --locked -p graaf-benchmarks --bench parsers -- \
+        '^checked/handwritten/(chain-10000|code-10000)$' \
+        --warm-up-time 1 --measurement-time 3 --sample-size 20 --noplot "$@"
 }
 
-# On the first run the base only has the checked reader.
-(cd "$work" && measure --save-baseline) > "$out/base.txt"
-measure --baseline-lenient > "$out/change.txt"
+# Compare default builds in both orders before running anything with the editor enabled.
+(cd "$work" && readers --save-baseline base) > "$out/base.txt"
+readers --baseline base > "$out/change.txt"
+CRITERION_HOME="$out/reverse" readers --save-baseline checkout > "$out/checkout.txt"
+(cd "$work" && CRITERION_HOME="$out/reverse" readers --baseline checkout) > "$out/reverse.txt"
 for case in chain-10000 code-10000; do
     test -s "$CRITERION_HOME/checked/handwritten/$case/change/estimates.json"
+    test -s "$out/reverse/checked/handwritten/$case/change/estimates.json"
 done
-(cd "$work" && cargo run --release --locked -p graaf-benchmarks --example heap) > "$out/base-heap.csv"
-cargo run --release --locked -p graaf-benchmarks --example heap --features edit -- \
-    editor chain-10000 code-10000 > "$out/heap.csv"
+cargo bench --locked -p graaf-benchmarks --features edit --bench graphs -- \
+    '^graph/(open|format-document)/(chain-10000|code-10000)$' \
+    --warm-up-time 1 --measurement-time 3 --sample-size 20 --noplot > "$out/editor.txt"
+
+heap() {
+    cargo run --release --locked -p graaf-benchmarks --example heap "$@"
+}
+(cd "$work" && heap) > "$out/base-heap.csv"
+heap -- checked chain-10000 code-10000 > "$out/heap.csv"
+heap --features edit -- editor chain-10000 code-10000 > "$work/editor.csv"
+tail -n +2 "$work/editor.csv" >> "$out/heap.csv"
 python3 crates/graaf-benchmarks/report.py "$CRITERION_HOME" < "$out/heap.csv" > "$out/measurements.csv"
 awk -F, '
     NR > 1 && (NF != 11 || $4 != 20 || $6 > $5 || $7 < $5 || $11 <= 0 || $11 > $10 || $10 > $9) {
@@ -40,4 +51,4 @@ awk -F, '
     }
     END { if (NR != 7) exit 1 }
 ' "$out/measurements.csv"
-cat "$out/change.txt" "$out/measurements.csv"
+cat "$out/change.txt" "$out/reverse.txt" "$out/measurements.csv"

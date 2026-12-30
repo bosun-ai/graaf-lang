@@ -78,11 +78,14 @@ fn measure<G: graaf::GraphSchema + serde::de::DeserializeOwned + serde::Serializ
     G::Node: serde::Serialize,
     G::Edge: serde::Serialize,
 {
-    #[cfg(feature = "edit")]
-    if mode == "editor" {
+    if mode == "checked" {
         profile(name, "handwritten", "checked", || {
             Reader::Handwritten.checked::<G>(source).unwrap()
         });
+        return;
+    }
+    #[cfg(feature = "edit")]
+    if mode == "editor" {
         profile(name, "open", "graph", || {
             graaf::Document::<G>::parse(name, source).unwrap()
         });
