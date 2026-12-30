@@ -37,5 +37,7 @@ bool tree_sitter_graaf_external_scanner_scan(void *payload, TSLexer *lexer, cons
             return true;
         }
     }
-    return false;
+    // While the author edits the closing fence, the rest is still string data.
+    lexer->mark_end(lexer);
+    return true;
 }
