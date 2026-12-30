@@ -6,6 +6,12 @@ Graaf describes finite, typed, directed multigraphs. The host chooses the schema
 
 These milestones describe the first [public release](https://github.com/bosun-ai/graaf-lang/releases/tag/v0.1.0). A milestone includes runnable examples, public API tests, failure diagnostics and documentation. Performance claims require reproducible before and after measurements. Mathematical claims include a Lean 4 model and Rust tests against independent cases. A model proof does not verify the Rust implementation.
 
+## Editing a partial document
+
+The [Tree-sitter grammar](../grammars/tree-sitter-graaf) recognizes Graaf while you type.
+CI checks its syntax trees, highlighting, queries and incremental edits against the
+[grammar tests](../grammars/tree-sitter-graaf/test) and parses the examples and package fixtures.
+
 ## Task 1 — Lossless editing
 
 **Implemented.** [Editing guide](editing.md) · [Acceptance tests](../tests/edit.rs) · [Literal keys](../tests/locations.rs). The editor and location tests pass, including revision checks, all 81 endpoint assignments on a two-arrow chain with three nodes, key renames, [edge payload edits](../tests/execution.rs), comment preservation and CRLF input.

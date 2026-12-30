@@ -1,0 +1,105 @@
+==================
+Connections use the kind and payload of each arrow
+==================
+
+Index {
+    src -contains-> lib-rs -declares { line: 12 }-> parse
+    lib-rs -references(23)-> parse
+}
+
+---
+
+(graph (identifier)
+  (chain (identifier)
+    (connection (arrow (identifier)) (identifier))
+    (connection (arrow (identifier) (record (field (identifier) (number)))) (identifier)))
+  (chain (identifier)
+    (connection (arrow (identifier) (argument (number))) (identifier))))
+
+==================
+Requirements, explicit IDs and data fields use different vocabularies
+==================
+
+Plan {
+    entry: entry
+    node entry: Review { requires: true, with: null }
+    send: Run("ship") requires [entry.pass, check.ready] with { label: "go" }
+    entry.pass -> send { retry: false }
+}
+
+---
+
+(graph (identifier)
+  (entry (identifier))
+  (node (identifier) (kind)
+    (record (field (identifier) (boolean)) (field (identifier) (null))))
+  (node (identifier) (kind) (argument (string))
+    (requirement (fact (identifier) (identifier)) (fact (identifier) (identifier)))
+    (metadata (record (field (identifier) (string)))))
+  (chain (identifier)
+    (connection (arrow (identifier)) (identifier) (record (field (identifier) (boolean))))))
+
+==================
+Graph data, compact fields and nested values
+==================
+
+Survey {
+    // All names belong to the host.
+    label: "Survey"
+    limits {
+        "sample": Count? with { title: "size" }
+        sizes: Counts = [1, -2.5e+4, {"a.b": []},]
+    }
+    entry-: Collect
+    entry-->later
+}
+
+---
+
+(graph (identifier) (comment)
+  (property (identifier) (string))
+  (declarations (identifier)
+    (declaration (string) (identifier) (metadata (record (field (identifier) (string)))))
+    (declaration (identifier) (identifier) (list (number) (number) (record (field (string) (list))))))
+  (node (identifier) (kind))
+  (chain (identifier) (connection (arrow) (identifier))))
+
+==================
+Delimiters leave template text, embedded quotes and arrows alone
+==================
+
+Plan {
+    text: """"""
+    other: >"""
+        {{ x }} // literal
+        """
+    code: """""""
+        """""" -> {% raw %}
+        """""""
+    a: Run("""echo "done" """)
+    a -> b
+}
+
+---
+
+(graph (identifier)
+  (property (identifier) (block_string))
+  (property (identifier) (block_string))
+  (property (identifier) (block_string))
+  (node (identifier) (kind) (argument (block_string)))
+  (chain (identifier) (connection (arrow) (identifier))))
+
+==================
+Keep declarations when the author is still typing
+==================
+
+Plan {
+    a: Node
+    b: Box { label: "draft" }
+
+---
+
+(graph (identifier)
+  (node (identifier) (kind))
+  (node (identifier) (kind) (record (field (identifier) (string))))
+  (MISSING "}"))

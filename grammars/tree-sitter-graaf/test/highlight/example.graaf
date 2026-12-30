@@ -1,0 +1,18 @@
+Codebase {
+// <- type
+    lib-rs: File("src/lib.rs")
+//  ^ variable
+//          ^ type
+//               ^ string
+    lib-rs -declares { line: 12 }-> parse
+//          ^ function
+//                     ^ property
+//                           ^ number
+//                               ^ operator
+//                                  ^ variable
+    lib-rs -references(23)-> parse
+//          ^ function
+    node entry: Symbol("entry")
+//  ^ keyword
+//       ^ variable
+}
