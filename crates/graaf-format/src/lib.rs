@@ -13,6 +13,7 @@
 //! document editor.
 
 mod block;
+mod completion;
 mod de;
 mod field;
 pub use graaf_schema::Segment;
@@ -39,6 +40,7 @@ pub use reader::with_syntax;
 #[cfg(feature = "syntax")]
 pub use syntax::Syntax;
 
+pub use completion::{Completion, CompletionKind, complete};
 pub use diagnostic::{Error, SourceMap};
 pub use parser::{Expected, expected};
 pub use print::{to_string, to_writer};

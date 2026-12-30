@@ -16,6 +16,7 @@ pub use graaf_analysis::{Analysis, Analyze, Cycle, Path};
 pub use graaf_analysis::{ArrivalStates, Claim, Evidence, Trace, Verdict};
 pub use graaf_core::{Checked, EdgeIndex, Link, NodeIndex, Reachability};
 pub use graaf_derive::{Edge, EdgeKind, Field, Fields, GraphSchema, Node, NodeKind, Ports, Record};
+pub use graaf_format::{Completion, CompletionKind, complete};
 pub use graaf_format::{
     EdgeInstance, Error, Expected, GraphInstance, NodeInstance, PayloadValue, Schema, Segment,
     SourceMap, expected, from_file, from_str, from_str_at, from_str_with_spans, to_string,

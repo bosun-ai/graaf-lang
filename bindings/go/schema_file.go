@@ -94,6 +94,11 @@ func (s *Schema) Expected(ctx context.Context, prefix string) (*Expected, error)
 	return s.engine.schemaExpected(ctx, s.definition, prefix, s.document)
 }
 
+// Complete suggests names, fields and literal values up to the cursor.
+func (s *Schema) Complete(ctx context.Context, prefix string) ([]Completion, error) {
+	return s.engine.schemaComplete(ctx, s.definition, prefix, s.document)
+}
+
 // SuggestEdges lists compatible arrow names once, in declaration order.
 func (s *Schema) SuggestEdges(ctx context.Context, sourceKind, targetKind *string) ([]string, error) {
 	return s.engine.schemaSuggestEdges(ctx, s.definition, sourceKind, targetKind, s.document)

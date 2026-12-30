@@ -14,10 +14,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Some(name) if name == "--complete" => {
             let prefix = std::io::read_to_string(std::io::stdin())?;
-            if let Some(graaf::Expected::EdgeTarget(ids)) = graaf::expected::<Codebase>(&prefix) {
-                for id in ids {
-                    println!("{id}");
-                }
+            let schema = graaf_schemars::schema_for::<Codebase>();
+            for item in graaf::complete::<Codebase>(&prefix, schema.as_value()) {
+                println!("{}", item.insert_text);
             }
             return Ok(());
         }

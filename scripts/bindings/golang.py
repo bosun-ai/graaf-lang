@@ -134,7 +134,7 @@ class Go(Types):
         args = []
         scopes = {"graaf_format": "Formatter", "graaf_schema": "Vocabulary",
                   "graaf_schemars": "Schemars"}
-        public = {"schemas", "format", "expected", "requirement"}
+        public = {"schemas", "format", "expected", "complete", "requirement"}
         checked = op.owner in ("Checked", "GraphSchema") and op.method != "new"
         if op.owner == "Analysis":
             name, receiver = exported(op.method), "v Analysis"

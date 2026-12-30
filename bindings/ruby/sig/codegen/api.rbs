@@ -26,6 +26,17 @@ module Graaf
   # Changes, policy decisions and a readable summary from the same comparison.
   type comparison = { "changes" => Array[change], "policies" => Array[policy], "summary" => String, "is_empty" => bool }
 
+  # One suggestion for the word at the cursor. The host can filter partial words.
+  type completion = { "label" => String, "insert_text" => String, "kind" => completion_kind, "detail" => (String)?, "documentation" => (String)? }
+
+  # What the suggested text means at this cursor.
+  type completion_kind = "field"
+    | "value"
+    | "field_type"
+    | "node"
+    | "node_kind"
+    | "edge_kind"
+
   # The first occurrence of a duplicate, with its path and byte range when known.
   type conflict = { "path" => String, "span" => (span)? }
 
@@ -210,6 +221,9 @@ module Graaf
   # Suggest what can follow the text up to the cursor. An absent result means no suggestion.
   def self.expected: (String source, ?schema: schema_name, ?document: String) -> (expected)?
 
+  # Suggest names, fields and literal values for the text up to the cursor.
+  def self.complete: (String source, ?schema: schema_name, ?document: String) -> Array[completion]
+
   # Write formatted Graaf text after checking the graph. Use an edit to keep comments.
   def self.to_string: ((graph | dag | multigraph) graph, ?schema: schema_name, ?document: String) -> String
 
@@ -336,6 +350,9 @@ module Graaf
 
     # Suggest compatible arrows or target IDs at the cursor.
     def expected: (String source) -> (expected)?
+
+    # Suggest names, fields and literal values for the text up to the cursor.
+    def complete: (String source) -> Array[completion]
 
     # Check a graph before formatting it as Graaf text.
     def format: (String document, String source) -> String

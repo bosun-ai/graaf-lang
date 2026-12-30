@@ -52,6 +52,11 @@ export class Schema {
         return api.schemaExpected(this.#definition, prefix);
     }
 
+    /** Suggest names, fields and literal values up to the cursor. */
+    complete(prefix: string): api.Completion[] {
+        return api.schemaComplete(this.#definition, prefix);
+    }
+
     /** List compatible arrow names once, in declaration order. */
     suggestEdges(options: {sourceKind?: string; targetKind?: string} = {}): string[] {
         return api.schemaSuggestEdges(this.#definition, options);

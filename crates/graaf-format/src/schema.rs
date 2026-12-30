@@ -161,6 +161,22 @@ impl Schema {
         self.parse(path, source).map(|graph| graph.to_string())
     }
 
+    /// Suggest names and literals up to the cursor, omitting fields already written.
+    ///
+    /// ```
+    /// # use graaf_format::Schema;
+    /// let map = Schema::from_str_at("map.graaf", r#"
+    ///     Schema { name: "Map" Town: Record { name: "String", stops: "u32" } }
+    /// "#)?;
+    /// let choices = map.complete(r#"Map { a: Town { name: "Delft", "#);
+    /// assert_eq!(choices[0].label, "stops");
+    /// # Ok::<(), graaf_format::Error>(())
+    /// ```
+    #[must_use]
+    pub fn complete(&self, prefix: &str) -> Vec<crate::Completion> {
+        crate::completion::project(&self.0, prefix)
+    }
+
     /// Suggest compatible arrows or targets for an incomplete document.
     ///
     /// ```

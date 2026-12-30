@@ -60,6 +60,10 @@ class Schema:
         """Ask the Rust reader what can follow this incomplete document."""
         return api.schema_expected(self._definition, prefix)
 
+    def complete(self, prefix: str) -> list[api.Completion]:
+        """Suggest names, fields and literal values up to the cursor."""
+        return api.schema_complete(self._definition, prefix)
+
     def suggest_edges(self, *, source_kind: str | None = None, target_kind: str | None = None) -> list[str]:
         """List compatible arrow names once, in declaration order."""
         return api.schema_suggest_edges(self._definition, source_kind=source_kind, target_kind=target_kind)

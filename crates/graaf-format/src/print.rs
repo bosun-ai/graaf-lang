@@ -282,7 +282,7 @@ fn can_declare(value: &Value, fields: &Declaration) -> bool {
             .is_some_and(|required| !required || value.get(fields.default).is_none())
 }
 
-fn key(text: &mut String, field: &str) {
+pub(super) fn key(text: &mut String, field: &str) {
     if identifier(field) {
         text.push_str(field);
     } else {

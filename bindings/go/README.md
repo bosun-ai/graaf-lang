@@ -161,6 +161,7 @@ Positions in paths still refer to the original graph.
 
 | Rust | Package | What it does |
 | --- | --- | --- |
+| `graaf::complete` | `engine.Complete(ctx, prefix, opts)` | Suggest names, fields and literal values for the text up to the cursor. |
 | `graaf::expected` | `engine.Expected(ctx, prefix, opts)` | Suggest what can follow the text up to the cursor. An absent result means no suggestion. |
 | `graaf::from_file` | `engine.FromFile(ctx, path, opts)` | Read a UTF-8 file and check it against the graph schema. |
 | `graaf::from_str` | `engine.FromStr(ctx, source, opts)` | Read a graph with reference and policy checks. The selected schema must match the header. |
@@ -181,6 +182,7 @@ Positions in paths still refer to the original graph.
 
 | Rust | Package | What it does |
 | --- | --- | --- |
+| `Schema::complete` | `schema.Complete(ctx, prefix)` | Suggest names, fields and literal values for the text up to the cursor. |
 | `Schema::definition` | `schema.Definition()` | Get an editable copy of the kinds, relations and rules. |
 | `Schema::expected` | `schema.Expected(ctx, prefix)` | Suggest compatible arrows or target IDs at the cursor. |
 | `Schema::format` | `schema.Format(ctx, document, source)` | Check a graph before formatting it as Graaf text. |

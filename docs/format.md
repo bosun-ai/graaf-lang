@@ -180,7 +180,20 @@ The streaming path retains graph-level metadata, one encoded member at a time, t
 
 ## Completing a document
 
-Pass the text before the cursor, including any partial word, to `graaf::expected::<G>(prefix)`. The editor filters suggestions by the letters typed.
+Pass the text before the cursor, including a partial word. For a [project schema](schema-files.md), call `schema.complete(prefix)`. For a Rust graph, generate its data schema once and reuse it while the user types.
+
+```rust
+let schema = graaf_schemars::schema_for::<Codebase>();
+let prefix = r#"Codebase { parse: Symbol("parse") parse -uses { kind: "call", "#;
+let items = graaf::complete::<Codebase>(prefix, schema.as_value());
+assert_eq!(items[0].insert_text, "site_count");
+```
+
+Filter the suggestions by `label`. Insert `insert_text` to keep quotes around a string choice or an unusual key. The editor owns the replacement range, spaces and punctuation. Show `detail` and `documentation` when available. The [code index example](../examples/codebase/main.rs) prints one insertion per line.
+
+Graaf follows local references in the data schema, including recursive records, lists, maps and variants. It skips fields already supplied by an argument or by the author. A map with arbitrary keys needs the host to suggest particular names. Only the reader can check the final graph.
+
+Use `graaf::expected::<G>(prefix)` or `schema.expected(prefix)` for the lower-level cursor context when adding project information.
 
 | Cursor follows | Suggestion |
 | --- | --- |
@@ -210,7 +223,7 @@ After `src -contains-> lib-rs -declares { line: 12 }-> pa`, the parser offers
 The first arrow's restrictions stop at `lib-rs`.
 
 Try it in Neovim from the repository root. This [small example](../examples/codebase/complete.lua)
-asks the Rust reader for destinations using the text up to your cursor.
+asks the Rust reader for destinations, fields and string choices using the text up to your cursor.
 
 ```sh
 cargo build --locked --example codebase
@@ -221,7 +234,7 @@ Remove `parse` after the first `-declares` arrow. In insert mode, press
 `Ctrl-X Ctrl-U` after the space to see both symbols. Cancel with `Ctrl-E`,
 type `pa` and repeat. Only `parse` remains. Run
 `nvim --headless -u NONE -i NONE -n -l scripts/check-completion.lua` to
-[replay both edits](../scripts/check-completion.lua) in a scratch buffer.
+[replay the edits](../scripts/check-completion.lua) in a scratch buffer. The same test fills in `line`, chooses `"call"` and completes the remaining `site_count` field.
 
 Plain arrows use the schema's default edge kind when present. A known source
 of the wrong kind gives an empty list. A forward reference leaves the source
