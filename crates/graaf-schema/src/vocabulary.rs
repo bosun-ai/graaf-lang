@@ -12,6 +12,9 @@ pub struct Kind {
     pub unit: bool,
     /// Shape of the data after the name.
     pub payload: crate::Payload,
+    /// Field supplied between parentheses before a record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub positional: Option<Positional>,
     /// Help text taken from the Rust variant’s documentation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<&'static str>,
@@ -21,4 +24,20 @@ pub struct Kind {
     /// Compatibility flag. A derived node kind always sets this to `false`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub route_only: bool,
+}
+
+/// The field that can precede a record in parentheses.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Positional {
+    /// Serialized field name.
+    pub field: &'static str,
+    /// Other spellings accepted on input.
+    pub aliases: &'static [&'static str],
+}
+
+/// A record that offers a positional shorthand.
+pub trait Record {
+    /// Mapping from the argument to the serialized record.
+    const POSITIONAL: Positional;
 }

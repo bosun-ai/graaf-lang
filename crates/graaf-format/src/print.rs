@@ -339,7 +339,19 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
         ""
     };
     let _ = write!(text, "\n    {prefix}{id}: {}", kind.name);
-    if payload.is_object() {
+    let mut payload = payload;
+    if let Some(arg) = kind.positional
+        && let Some(map) = payload.as_object_mut()
+        && let Some(value) = map.remove(arg.field)
+    {
+        text.push('(');
+        data(text, &value, 1);
+        text.push(')');
+        if !map.is_empty() {
+            text.push(' ');
+            data(text, &payload, 1);
+        }
+    } else if payload.is_object() {
         text.push(' ');
         data(text, &payload, 1);
     } else if !kind.unit {

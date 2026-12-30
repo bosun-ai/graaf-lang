@@ -491,6 +491,22 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                 ));
             }
             None
+        } else if let Some(arg) = kind.positional.filter(|_| self.take("(")) {
+            let start = self.at - 1;
+            let path = Self::member(&field, arg.field);
+            let value = self.value(&path, 1)?;
+            self.expect(")").map_err(|e| e.at(&path))?;
+            let mut data = Object::new();
+            data.insert(arg.field.into(), value);
+            let end = self.at;
+            self.trivia();
+            if self.rest().starts_with('{') {
+                self.object_into(&field, 0, Fields::Data, &mut data, arg.aliases)?;
+            } else {
+                self.at = end;
+            }
+            self.record(field, start..self.at);
+            Some(Value::Object(data))
         } else if self.take("(") {
             let value = self.value(&field, 0)?;
             self.expect(")").map_err(|e| e.at(&field))?;
@@ -858,8 +874,20 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
     }
 
     fn object(&mut self, path: &str, depth: usize, fields: Fields) -> Result<Object, Error> {
-        self.expect("{")?;
         let mut map = Object::new();
+        self.object_into(path, depth, fields, &mut map, &[])?;
+        Ok(map)
+    }
+
+    fn object_into(
+        &mut self,
+        path: &str,
+        depth: usize,
+        fields: Fields,
+        map: &mut Object,
+        aliases: &[&str],
+    ) -> Result<(), Error> {
+        self.expect("{")?;
         while !self.take("}") {
             if self.at_cursor() {
                 let excluded = fields
@@ -893,10 +921,13 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             if val.is_string() && self.rest().trim_start().starts_with(':') {
                 return Err(Error::new(start..end, "expected a value after ':'").at(&field));
             }
-            insert(&mut map, &key, val, start..end).map_err(|e| e.at(&field))?;
+            if aliases.contains(&key.as_str()) {
+                return Err(Error::new(start..end, "duplicate positional field").at(&field));
+            }
+            insert(map, &key, val, start..end).map_err(|e| e.at(&field))?;
             self.separator()?;
         }
-        Ok(map)
+        Ok(())
     }
 
     fn value(&mut self, path: &str, depth: usize) -> Result<Value, Error> {

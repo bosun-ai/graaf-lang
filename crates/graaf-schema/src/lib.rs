@@ -31,4 +31,4 @@ pub use path::Segment;
 pub use relation::{EdgeRole, EdgeVariant, Payload};
 pub use requirement::{Requirement, is_identifier};
 pub use violation::{NodeIssue, Violation};
-pub use vocabulary::Kind;
+pub use vocabulary::{Kind, Positional, Record};

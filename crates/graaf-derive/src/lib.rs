@@ -14,6 +14,7 @@ mod field;
 mod fields;
 mod graph;
 mod node;
+mod positional;
 mod roles;
 mod vocabulary;
 
@@ -258,4 +259,9 @@ expansion::derive! {
     /// assert_eq!(Relation::DEFAULT_PORT, Some("references"));
     /// ```
     EdgeKind, edge_kind, vocabulary::edge_kinds
+}
+
+expansion::derive! {
+    /// Mark one field of a named record with #[graaf(positional)].
+    Record, record, positional::record
 }

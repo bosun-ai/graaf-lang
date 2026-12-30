@@ -15,7 +15,7 @@ pub use graaf_analysis::{Analysis, Analyze, Cycle, Path};
 #[cfg(feature = "proofs")]
 pub use graaf_analysis::{ArrivalStates, Claim, Evidence, Trace, Verdict};
 pub use graaf_core::{Checked, EdgeIndex, Link, NodeIndex, Reachability};
-pub use graaf_derive::{Edge, EdgeKind, Field, Fields, GraphSchema, Node, NodeKind, Ports};
+pub use graaf_derive::{Edge, EdgeKind, Field, Fields, GraphSchema, Node, NodeKind, Ports, Record};
 pub use graaf_format::{
     Error, Expected, Segment, SourceMap, expected, from_file, from_str, from_str_at,
     from_str_with_spans, to_string, to_writer,
@@ -24,6 +24,6 @@ pub use graaf_format::{
 pub use graaf_schema::discovery as __private;
 pub use graaf_schema::{
     Declaration, Edge, EdgeKind, EdgeRole, EdgeVariant, Field, FieldSet, Fields, GraphSchema, Kind,
-    Node, NodeIssue, NodeKind, Outcomes, Payload, Ports, Requirement, Requirements, Rules, Schema,
-    Violation, schema_for,
+    Node, NodeIssue, NodeKind, Outcomes, Payload, Ports, Positional, Record, Requirement,
+    Requirements, Rules, Schema, Violation, schema_for,
 };
