@@ -93,18 +93,46 @@ the full stream. Network, layout, paint and host editor work are excluded.
 
 Python, TypeScript, Go and Ruby follow Rust’s public modules, method owners and record definitions. CI checks the Rust inventory, generated calls and types, README examples and documented method paths. The package checks exercise a policy counterexample and verify that the shipped guides match this revision.
 
+## Typed graphs
+
+An application can [derive a graph from Rust types](schema.md) or
+[load a graph schema from a file](schema-files.md). An author who writes
+the same graph either way should get the same help with a field, the same
+path through the graph and the same location for a mistake. Keep application
+checks in the host. A tool should say which checks it can run.
+
+The following changes are in delivery order. Each row gives an example to
+test. Ship independent changes separately and merge prerequisites first.
+
+| Step | Goal | How to tell it works |
+| --- | --- | --- |
+| 1 | Bring the command line and source formatter up to date | Check a registered graph. Format a schema and a [positional record](format.md#one-positional-field) twice without losing comments. |
+| 2 | Run [analysis](analysis.md) on a graph read with a project schema | Find the same path and source arrows as the Rust example, using the existing adjacency index. |
+| 3 | Check a project from the command line | Select a local schema explicitly. A duplicate declaration points into the schema. A wrong value points into the graph. |
+| 4 | Describe positional fields and string choices in a schema file | Read both spellings of a record. Reject the same misspelled relationship value in the [code index](../examples/codebase/schema.rs) and its [file schema](../examples/codebase/codebase.schema.graaf). |
+| 5 | Share completion and source inspection across editors | Suggest only unused fields. Locate an arrow to a missing node and offer a repair before the graph can pass its checks. |
+| 6 | Share endpoint constraints across the graph | Compare retained memory, peak memory and read time on the [100,000-edge example](benchmarks.md). Preserve error order and locations. |
+| 7 | Explain the impact of a schema change | [Compare](differences.md) two schemas. Narrow a line number from `u32` to `u8` and show why one file still accepts 42 and another rejects 420. Report which files were checked. |
+| 8 | Open the schema and its instance together in Neovim | Complete an arrow, jump to its declaration and see a diagnostic change after editing the schema. |
+
+Use the same examples in Rust and the [language packages](bindings.md).
+Prefer a named field when the reader would need to guess what an argument means.
+Try optional fields, defaults, reusable records and collections against real
+examples before extending the type vocabulary.
+
 ## Developer tooling
 
-One set of Rust derives should give the people writing a graph the same vocabulary and checks as the program that reads it. Each row is a separately reviewable change. Start dependent work once its prerequisites have landed.
+Editors should use the vocabulary and checks of the program that reads the graph.
+The list below tracks individual integrations and their prerequisites.
 
 | Step | What a user can do | Builds on |
 | --- | --- | --- |
 | 1 | [Complete destinations](format.md#completing-a-connection) after a plain or typed arrow, including midway through a chain | [Code index](../tests/edge_kinds.rs), [workflows](../tests/execution.rs) and [host bindings](../bindings/tests/host.rs) |
-| 2 | Complete nested fields and typed values with documentation from a derived schema | 1, schema interop |
+| 2 | Complete nested fields and typed values with documentation from the active schema | 1, schema interop |
 | 3 | Parse incomplete documents and highlight them with Tree-sitter | Existing language examples |
 | 4 | Highlight and fold files and fenced examples in Neovim | 3 |
 | 5 | Use a standalone TextMate grammar from a web page or editor | Existing language examples |
-| 6 | Check files and print schemas from a CLI or a small Rust host | Existing graph registry |
+| 6 | Check files against registered types or project schemas and export a registered type for editor hints | Graph registry and schema reader |
 | 7 | Get errors, completion and hover in Neovim through a language server | 2, 4, 6 |
 | 8 | Navigate, rename and repair references in a checked revision | 7, document editing |
 | 9 | Install a VS Code or Cursor extension | 5, 7 |
