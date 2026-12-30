@@ -46,7 +46,7 @@ impl<'s> PayloadValue<'s> {
         Some(&fields[i].1)
     }
 
-    fn scalar(value: Value, ty: Scalar) -> Result<Self, Error> {
+    fn scalar(value: Value, ty: &Scalar) -> Result<Self, Error> {
         check(&value, ty)?;
         Ok(Self::Scalar(value))
     }
@@ -64,7 +64,7 @@ impl<'s> PayloadValue<'s> {
             let value = map
                 .remove(key)
                 .ok_or_else(|| Error::new(0..0, format!("missing field `{key}`")).at(&path()))?;
-            check(&value, *ty).map_err(|e| e.at(&path()))?;
+            check(&value, ty).map_err(|e| e.at(&path()))?;
             row.push((key.as_str(), value));
         }
         Ok(Self::Record(row.into_boxed_slice()))
@@ -82,9 +82,11 @@ fn unknown(key: &str) -> Error {
     Error::new(0..0, format!("unknown field `{key}`")).at(&Segment::path(&[Segment::Key(key)]))
 }
 
-fn check(value: &Value, ty: Scalar) -> Result<(), Error> {
+fn check(value: &Value, ty: &Scalar) -> Result<(), Error> {
     if ty.accepts(value) {
         Ok(())
+    } else if let Scalar::Enum(choices) = ty {
+        Err(Error::new(0..0, format!("expected one of {choices:?}")))
     } else {
         Err(Error::new(0..0, format!("expected {}", ty.name())))
     }
@@ -94,14 +96,14 @@ impl<'s> PayloadValue<'s> {
     pub(super) fn node(kind: &'s KindDefinition, value: Value) -> Result<Self, Error> {
         match &kind.definition {
             NodeShape::Unit => Ok(Self::Unit),
-            NodeShape::Node(ty) => Self::scalar(value, *ty),
+            NodeShape::Node(ty) => Self::scalar(value, ty),
             NodeShape::Record(fields) => Self::record(value, fields),
         }
         .map_err(|e| e.under(&kind.name))
     }
 
     pub(super) fn edge(arrow: &'s RelationDefinition, value: Value) -> Result<Self, Error> {
-        match arrow.value {
+        match &arrow.value {
             Some(ty) => Self::scalar(value, ty),
             None => Self::record(value, &arrow.fields),
         }

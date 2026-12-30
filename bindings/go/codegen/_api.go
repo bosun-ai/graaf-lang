@@ -415,7 +415,7 @@ type RelationDefinition struct {
 	// Required fields for a record on the arrow. Leave empty for a bare or scalar arrow.
 	Fields map[string]Scalar `json:"fields,omitempty"`
 	// Single value type, if the arrow takes a value in parentheses.
-	Value Scalar `json:"value,omitempty"`
+	Value Scalar `json:"value,omitzero"`
 }
 
 // RelationShape — The arrow that names a relationship in a project schema.
@@ -460,20 +460,17 @@ type Rules struct {
 	OutcomeRule string `json:"outcome_rule,omitempty"`
 }
 
-// Scalar — Supported scalar types. Integer types use the ranges of the corresponding Rust types.
-type Scalar string
-
-const ScalarString Scalar = "String"
-const ScalarBool Scalar = "bool"
-const ScalarU8 Scalar = "u8"
-const ScalarU16 Scalar = "u16"
-const ScalarU32 Scalar = "u32"
-const ScalarU64 Scalar = "u64"
-const ScalarI8 Scalar = "i8"
-const ScalarI16 Scalar = "i16"
-const ScalarI32 Scalar = "i32"
-const ScalarI64 Scalar = "i64"
-const ScalarF64 Scalar = "f64"
+var ScalarString = Scalar{name: "String"}
+var ScalarBool = Scalar{name: "bool"}
+var ScalarU8 = Scalar{name: "u8"}
+var ScalarU16 = Scalar{name: "u16"}
+var ScalarU32 = Scalar{name: "u32"}
+var ScalarU64 = Scalar{name: "u64"}
+var ScalarI8 = Scalar{name: "i8"}
+var ScalarI16 = Scalar{name: "i16"}
+var ScalarI32 = Scalar{name: "i32"}
+var ScalarI64 = Scalar{name: "i64"}
+var ScalarF64 = Scalar{name: "f64"}
 
 // SchemaDefinition — Editable data describing node kinds, allowed connections and graph rules.
 type SchemaDefinition struct {

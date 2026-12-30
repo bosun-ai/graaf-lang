@@ -1,0 +1,5 @@
+Schema {
+    name: "Transit"
+    Stop: Unit
+    Stop -edge("ride")-> Stop { fields: { by: { enum: ["bus", "rail"] } } }
+}

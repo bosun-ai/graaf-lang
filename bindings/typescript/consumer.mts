@@ -106,6 +106,7 @@ checked.analysis().query("schemas");
 
 const library = await graaf.Schema.load("library.schema.graaf");
 const definition: graaf.SchemaDefinition = library.definition;
+definition.kinds.push({name: "Mode", definition: {Node: {enum: ["bus", "rail"]}}});
 definition.kinds.push({name: "Page", definition: {Node: "u32"}});
 // @ts-expect-error Schema definitions also have a typed scalar vocabulary.
 definition.kinds.push({name: "Page", definition: {Node: "typo"}});

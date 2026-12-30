@@ -615,6 +615,7 @@ __all__ = [
     "RelationShape",
     "Rules",
     "Scalar",
+    "ScalarEnum",
     "SchemaDefinition",
     "SchemaName",
     "SchemaRules",

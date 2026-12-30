@@ -13,6 +13,17 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 
 
 class PackageTests(unittest.TestCase):
+    def test_string_choices_survive_a_definition_round_trip(self):
+        schema = graaf.Schema.load(FIXTURES / "transit.schema.graaf")
+        copy = graaf.Schema.from_json_at("copy.json", schema.definition)
+        source = 'Transit { a: Stop b: Stop a -ride { by: "rail" }-> b }'
+        self.assertEqual(copy.definition["relations"][0]["fields"]["by"], {"enum": ["bus", "rail"]})
+        self.assertEqual(copy.parse("map.graaf", source)["edges"][0]["payload"]["by"], "rail")
+        with self.assertRaises(graaf.GraafError) as failure:
+            copy.parse("map.graaf", source.replace("rail", "riel"))
+        self.assertEqual(failure.exception.document, "map.graaf")
+        self.assertEqual(failure.exception.path, "edges[0].relation.ride.by")
+
 
     def test_schema_locations_are_independent_snapshots_of_immutable_byte_ranges(self):
         schema = graaf.Schema.from_str_at("map.schema.graaf", 'Schema { name: "Map" Town: Unit }')

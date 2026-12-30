@@ -6,6 +6,15 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+fn check_fields(fields: &crate::RecordFields) -> Result<(), Violation> {
+    for (name, field) in fields {
+        field
+            .check_declaration()
+            .map_err(|error| error.under(crate::Segment::path(&[crate::Segment::Key(name)])))?;
+    }
+    Ok(())
+}
+
 /// A checked definition and the indexes for looking up its vocabulary.
 ///
 /// Use `CompiledSchema::try_from(definition)` for typed input. Serde runs
@@ -90,6 +99,14 @@ impl TryFrom<SchemaDefinition> for CompiledSchema {
                     "a node kind must start with an uppercase letter",
                 ));
             }
+            match &kind.definition {
+                NodeShape::Unit => {}
+                NodeShape::Node(ty) => ty
+                    .check_declaration()
+                    .map_err(|error| error.under(format!("kinds[{i}].definition.Node")))?,
+                NodeShape::Record(fields) => check_fields(fields)
+                    .map_err(|error| error.under(format!("kinds[{i}].definition.Record")))?,
+            }
             if let Some(first) = kinds.insert(kind.name.clone(), i) {
                 return Err(Violation::node(
                     format!("kinds[{i}].name"),
@@ -124,6 +141,12 @@ impl TryFrom<SchemaDefinition> for CompiledSchema {
                     "an edge can have either a value or named fields",
                 ));
             }
+            if let Some(ty) = &relation.value {
+                ty.check_declaration()
+                    .map_err(|error| error.under(format!("relations[{i}].value")))?;
+            }
+            check_fields(&relation.fields)
+                .map_err(|error| error.under(format!("relations[{i}].fields")))?;
             let pairs = arrows.entry(name.to_owned()).or_insert_with(|| Endpoints {
                 first: i,
                 targets: HashMap::new(),

@@ -24,7 +24,7 @@ class Go(Types):
         return "[]" + item
 
     def optional(self, item):
-        return item if item.startswith(("[]", "map[")) else "*" + item
+        return item if item == "Scalar" or item.startswith(("[]", "map[")) else "*" + item
 
     def mapping(self, item):
         return "map[string]" + item
@@ -72,7 +72,7 @@ class Go(Types):
             # its JSON encoder so the nonempty conjunction rule still applies.
             suffix = ""
             if optional:
-                suffix = ",omitzero" if kind == "Requirements" else ",omitempty"
+                suffix = ",omitzero" if kind in ("Requirements", "Scalar") else ",omitempty"
             yield f'{exported(key)} {kind} `json:"{key}{suffix}"`'
 
     def definitions(self, api):
@@ -93,6 +93,16 @@ class Go(Types):
                 continue
             if name in ("NodeKind", "NodeShape", "Requirements", "Segment"):
                 continue  # These untagged unions use Go JSON codecs.
+            if name == "Scalar":
+                # The Go codec stores either a primitive name or a list of strings.
+                for variant in alternatives(node):
+                    if "const" in variant:
+                        value = variant["const"]
+                        yield f'var Scalar{pascal(value)} = Scalar{{name: "{value}"}}'
+                    elif list(variant.get("properties", {})) != ["enum"]:
+                        raise ValueError(f"unhandled scalar: {variant}")
+                yield ""
+                continue
             # A field required only by some schemas is optional on the shared record.
             records = api.families[name].values() if name in api.families else [name]
             variants = [variant for item in dict.fromkeys(records)
