@@ -71,19 +71,9 @@ impl Adjacency {
             }
             let source = &nodes[from as usize];
             let target = &nodes[to as usize];
-            if let Some(field) = schema.port {
-                if let Some(kind) = edge.variant() {
-                    kind.check(source.kind_name(), target.kind_name(), field)
-                        .map_err(|why| {
-                            why.under(Segment::path(&[Field(schema.edges), Index(i)]))
-                        })?;
-                } else if edge.missing_kind() {
-                    return Err(Violation::at(
-                        Segment::path(&[Field(schema.edges), Index(i), Field(field)]),
-                        "expected an edge kind",
-                    ));
-                }
-            }
+            graph
+                .check_endpoints(source, edge, target)
+                .map_err(|why| why.under(Segment::path(&[Field(schema.edges), Index(i)])))?;
             G::check_edge(i, source, edge, target)?;
             offsets[from as usize + 1] += 1;
             resolved.push((from, to));

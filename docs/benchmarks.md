@@ -14,6 +14,32 @@ cargo run --release -p graaf-benchmarks --example heap --locked -- schemas
 
 The heap report separates loading the schema from the memory used by a checked graph. The latter excludes the source string and already loaded schema. Node IDs borrow the document. Kind names and record keys borrow the schema. Each row releases its temporary object as soon as the reader has checked its values. These native measurements exclude the cost of transferring data to another language.
 
+### Sharing endpoint rules
+
+The graph now borrows the compiled schema once. On a 64-bit Mac this removed
+one eight-byte pointer from each project arrow. The [layout test](../tests/schema_files.rs)
+checks that the edge slice holds only three names and the payload per row.
+
+| 100,000 project arrows | Bytes per arrow | Retained heap | Peak heap | Range of read medians |
+| --- | ---: | ---: | ---: | ---: |
+| Per-edge reference at `de5a382` | 88 | 17,177,855 B | 19,907,101 B | 46.61–47.05 ms |
+| Shared schema | 80 | 16,377,855 B | 18,858,525 B | 46.49–47.02 ms |
+
+This saved 800,000 retained bytes and 1,048,576 peak bytes on this input.
+Both versions made 400,038 allocations. The timings overlap. These measurements
+support a memory saving and give little evidence for a change in read speed.
+
+The [eight runs](../benchmarks/endpoint-rules-darwin-arm64.csv) alternate the
+order within pairs. Each row gives the Criterion median and its 95% confidence
+interval. Heap columns repeat the separate heap measurement for each version.
+Run the heap command above and this timing filter on each revision. The
+measurements used macOS 26.3.1 on arm64 with Rust 1.99.0.
+
+```sh
+cargo bench --locked -p graaf-benchmarks --bench schemas -- \
+  'schemas/check/project/code-100000$' --sample-size 35 --warm-up-time 2 --measurement-time 7 --noplot
+```
+
 ## Reproduce the comparison
 
 Run from the Graaf workspace root on a quiet machine. The first command checks both suites without timing them.

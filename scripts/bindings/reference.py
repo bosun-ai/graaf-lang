@@ -32,6 +32,7 @@ Endpoints::accepts Tag::field Tag::name Tag::payload Tag::positional Tag::suppor
 Vocabulary::accepts Vocabulary::arrow Vocabulary::edge_names Vocabulary::kind Vocabulary::name GraphSchema::rules
 graaf_contracts::check graaf_contracts::query
 Checked::to_petgraph GraphSchema::check_edge GraphSchema::edge_key
+GraphSchema::check_endpoints
 Edge::missing_kind Edge::variant Edge::port EdgeKind::missing EdgeKind::port EdgeKind::variant
 Node::kind_name NodeKind::kind_name EdgeVariant::described EdgeVariant::new
 FieldSet::named SchemaInfo::check_kinds GraphType::described GraphType::of Registry::new
