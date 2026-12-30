@@ -1,6 +1,7 @@
 import * as api from "./codegen/api.js";
 import type { GraphFor, ReadArgs, SchemaName, Span } from "./codegen/api.js";
 import { Checked, context, read, type Context } from "./graph.js";
+import * as project from "./project.js";
 import { call, failure, isPosition } from "./runtime.js";
 
 export type SourceMap = Record<string, Span>;
@@ -46,9 +47,12 @@ export class Document<S extends SchemaName = SchemaName> {
     }
 
     /** Read a document. Keep the path on every error from this revision. */
-    static parse<S extends SchemaName = "Graph">(document: string, source: string, ...args: ReadArgs<S>): Document<S> {
-        const options = {...context<S>(...args), document};
-        return new Document(read, source, options, api.parseWithSpans(source, options));
+    static parse(document: string, source: string, options: {schema: project.Schema}): project.SchemaDocument;
+    static parse<S extends SchemaName = "Graph">(document: string, source: string, ...args: ReadArgs<S>): Document<S>;
+    static parse(document: string, source: string, options: api.Options<SchemaName> | {schema: project.Schema} = {}): Document | project.SchemaDocument {
+        if (options.schema instanceof project.Schema) return new project.SchemaDocument(document, source, options.schema);
+        const scope = {...context<SchemaName>(options as api.Options<SchemaName>), document};
+        return new Document(read, source, scope, api.parseWithSpans(source, scope));
     }
 
     [apply](edits: unknown[]): Document<S> {

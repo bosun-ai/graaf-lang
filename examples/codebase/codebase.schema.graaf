@@ -1,0 +1,13 @@
+Schema {
+    name: "Codebase"
+
+    Directory: Node("String")
+    File: Node("String")
+    Symbol: Node("String")
+
+    Directory -edge("contains")-> Directory
+    Directory -edge("contains")-> File
+    File -edge("declares")-> Symbol { fields: { line: "u32" } }
+    File -edge("references")-> Symbol { value: "u32" }
+    Symbol -edge("uses")-> Symbol { fields: { kind: "String", site_count: "u32" } }
+}

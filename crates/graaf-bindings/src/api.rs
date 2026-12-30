@@ -10,7 +10,7 @@ use crate::{
 };
 use graaf::{
     Analyze, Checked, Document, EdgeVariant, GraphSchema, Node, Outcomes, Requirement,
-    Requirements, Schema, Violation,
+    Requirements, SchemaInfo, Violation,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -107,7 +107,7 @@ macro_rules! operations {
 operations! {
     |G, file, json_schema|
     /// Return the registered vocabulary, field names and rules without reading a graph.
-    graaf::schema_for as schema() -> Schema { G::SCHEMA }
+    graaf::schema_for as schema() -> SchemaInfo { G::SCHEMA }
     /// Return the JSON Schema for the serialized graph, including its x-graaf rules.
     graaf_schemars::schema_for as json_schema() -> BTreeMap<String, Value> {
         let export = json_schema.ok_or_else(|| Diagnostic::new(file, "schema", "this host has no JSON Schema"))?;
@@ -142,7 +142,7 @@ operations! {
         arrow
     }
     /// List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open.
-    Schema::suggest_edges(source_kind: Option<String>, target_kind: Option<String>) -> Vec<&'static EdgeVariant> {
+    SchemaInfo::suggest_edges(source_kind: Option<String>, target_kind: Option<String>) -> Vec<&'static EdgeVariant> {
         G::SCHEMA.suggest_edges(source_kind.as_deref(), target_kind.as_deref()).collect()
     }
     /// Suggest what can follow the text up to the cursor. An absent result means no suggestion.

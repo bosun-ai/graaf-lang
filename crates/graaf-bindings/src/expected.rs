@@ -20,7 +20,7 @@ pub(crate) enum Expected<'a> {
     /// A route after a dot.
     Port,
     /// An arrow compatible with the source kind.
-    EdgeKind { names: Vec<&'static str> },
+    EdgeKind { names: Vec<&'a str> },
     /// Declared nodes compatible with the arrow at the cursor.
     EdgeTarget { nodes: Vec<&'a str> },
     /// A type name for a declaration.

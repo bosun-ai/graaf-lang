@@ -1,9 +1,9 @@
 use crate::diagnostic::Diagnostic;
-use graaf::{Declaration, EdgeVariant, Requirement, Schema};
+use graaf::{Declaration, EdgeVariant, Requirement, SchemaInfo};
 use serde::Serialize;
 
 pub(crate) fn arrow(
-    schema: &Schema,
+    schema: &SchemaInfo,
     file: &str,
     name: &str,
 ) -> Result<&'static EdgeVariant, Diagnostic> {

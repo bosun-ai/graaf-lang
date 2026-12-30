@@ -29,6 +29,26 @@ fn profile<T>(name: &str, reader: &str, stage: &str, read: impl Fn() -> T) {
 
 fn main() {
     println!("case,reader,stage,blocks,total_bytes,peak_bytes,retained_bytes");
+    if std::env::args().nth(1).as_deref() == Some("schemas") {
+        let load = || {
+            graaf::Schema::from_str_at(
+                "codebase.schema.graaf",
+                include_str!("../../../examples/codebase/codebase.schema.graaf"),
+            )
+            .unwrap()
+        };
+        profile("codebase", "project", "schema", load);
+        let schema = load();
+        for (name, source) in graaf_benchmarks::code_graphs() {
+            profile(name, "derived", "checked", || {
+                graaf::from_str_at::<code::Codebase>(name, &source).unwrap()
+            });
+            profile(name, "project", "checked", || {
+                schema.parse(name, &source).unwrap()
+            });
+        }
+        return;
+    }
     let output = std::env::args().nth(1).as_deref() == Some("output");
     let directory = std::env::args_os().nth(2).map(std::path::PathBuf::from);
     if let Some(path) = &directory {

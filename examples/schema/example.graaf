@@ -1,0 +1,7 @@
+Codebase {
+    lib: File("lib.rs")
+    util: File("util.rs")
+    parse: Symbol("parse")
+
+    lib -imports-> util -declares { line: 42 }-> parse
+}

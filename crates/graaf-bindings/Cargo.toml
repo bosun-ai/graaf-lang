@@ -27,7 +27,7 @@ thiserror = "2"
 workspace = true
 
 [features]
-schema = ["dep:graaf-schemars", "dep:schemars"]
+schema = ["dep:graaf-schemars", "dep:schemars", "graaf-format/schemars"]
 generate = ["schema", "dep:graaf-diff"]
 
 [package.metadata.docs.rs]

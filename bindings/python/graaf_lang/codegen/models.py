@@ -214,6 +214,17 @@ class Diagnostic(TypedDict):
     conflict: NotRequired[Conflict]
 
 
+EdgeInstance = TypedDict(
+    'EdgeInstance',
+    {
+        'from': str,
+        'to': str,
+        'kind': str,
+        'payload': Json,
+    },
+)
+
+
 EdgeKind: TypeAlias = Literal['pass', 'fail', 'fallback']
 
 
@@ -337,6 +348,16 @@ class Link(TypedDict):
     edge: int
 
 
+class NodeInstance(TypedDict):
+    """
+    A node's ID, declared kind and checked payload.
+    """
+
+    id: str
+    kind: str
+    payload: Json
+
+
 class Data(TypedDict):
     """
     An ordinary Graaf value, including null, a record or a list.
@@ -375,6 +396,17 @@ class Reachability(TypedDict):
 Relation: TypeAlias = Literal['link']
 
 
+class RelationShape1(TypedDict):
+    """
+    Allow a named structural edge between the two kinds.
+    """
+
+    edge: str
+
+
+RelationShape: TypeAlias = RelationShape1
+
+
 Rename = TypedDict(
     'Rename',
     {
@@ -410,6 +442,21 @@ class Rules(TypedDict):
     edge_rule: str | None
     edge_key: NotRequired[str]
     outcome_rule: NotRequired[str]
+
+
+Scalar: TypeAlias = Literal[
+    'String', 'bool', 'u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f64'
+]
+
+
+class SchemaRules(TypedDict):
+    """
+    Structural rules for graph instances. Each defaults to false.
+    """
+
+    acyclic: NotRequired[bool]
+    reachable: NotRequired[bool]
+    unique_edges: NotRequired[bool]
 
 
 Segment: TypeAlias = str | int
@@ -594,6 +641,27 @@ Evidence: TypeAlias = (
 )
 
 
+class GraphInstance(TypedDict):
+    """
+    A checked graph with outgoing links indexed by source position.
+    """
+
+    name: str
+    entry: str | None
+    nodes: list[NodeInstance]
+    edges: list[EdgeInstance]
+    outgoing: list[list[IndexedLink]]
+
+
+class GraphRead(TypedDict):
+    """
+    A checked project graph and the locations of its fields in the original text.
+    """
+
+    graph: GraphInstance
+    locations: dict[str, Span]
+
+
 class Kind(TypedDict):
     """
     A variant in the language and its Serde field on the wire.
@@ -630,6 +698,25 @@ class Node(TypedDict):
     requires: NotRequired[Requirements]
 
 
+class NodeShapeNode(TypedDict):
+    """
+    A single value in parentheses.
+    """
+
+    Node: Scalar
+
+
+class NodeShapeRecord(TypedDict):
+    """
+    A set of required, named fields in braces.
+    """
+
+    Record: dict[str, Scalar]
+
+
+NodeShape: TypeAlias = Literal['Unit'] | NodeShapeNode | NodeShapeRecord
+
+
 class OrderCycle(TypedDict):
     cycle: Path
     path: str
@@ -648,6 +735,18 @@ class Policy(TypedDict):
     after: Status
 
 
+RelationDefinition = TypedDict(
+    'RelationDefinition',
+    {
+        'from': str,
+        'to': str,
+        'definition': RelationShape,
+        'fields': NotRequired[dict[str, Scalar]],
+        'value': NotRequired[Scalar],
+    },
+)
+
+
 class VerdictProven(TypedDict):
     status: Literal['proven']
     evidence: Evidence
@@ -658,8 +757,8 @@ Verdict: TypeAlias = (
 )
 
 
-Schema = TypedDict(
-    'Schema',
+SchemaInfo = TypedDict(
+    'SchemaInfo',
     {
         'name': SchemaName,
         'entry': str | None,
@@ -715,6 +814,15 @@ class Graph(TypedDict):
     nodes: list[Node]
     edges: list[Edge]
     meta: NotRequired[dict[str, Json]]
+
+
+class KindDefinition(TypedDict):
+    """
+    A node in the type graph. Its name is the kind used in each instance.
+    """
+
+    name: str
+    definition: NodeShape
 
 
 class LocatedDag(TypedDict):
@@ -781,3 +889,14 @@ class RevisionMultigraph(TypedDict):
 
     source: str
     located: LocatedMultigraph
+
+
+class SchemaDefinition(TypedDict):
+    """
+    Editable data describing node kinds, allowed connections and graph rules.
+    """
+
+    name: str
+    kinds: list[KindDefinition]
+    relations: list[RelationDefinition]
+    rules: NotRequired[SchemaRules]

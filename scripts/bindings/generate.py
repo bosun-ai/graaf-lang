@@ -43,9 +43,24 @@ def readme(api, language):
     yield "The example prints `start -> ship`. After the edit removes that shortcut,"
     yield "the same claim returns `proven`. The original document still has all three arrows."
     yield "Compare the [Rust example](https://github.com/bosun-ai/graaf-lang/blob/main/bindings/src/catalog/checkpoint.rs).\n"
+    guide = (ROOT / "docs/schema-files.md").read_text()
+    program = guide.split(f"```{syntax}\n", 1)[1].split("\n```", 1)[0]
+    yield "## Define your own graph\n"
+    yield "A [Graaf schema](https://github.com/bosun-ai/graaf-lang/blob/main/docs/schema-files.md) is a graph too."
+    yield "Save [codebase.schema.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/schema/codebase.schema.graaf)"
+    yield "and [example.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/schema/example.graaf) together."
+    yield "This program checks the file and prints `declares`. Change `42` to `-1` to see a type error.\n"
+    yield f"```{syntax}\n{program}\n```\n"
+    yield "A loaded schema returns a snapshot with nodes, edges and outgoing links."
+    if language != "go":
+        yield "A `SchemaDocument` is read-only. Its checked value is the same kind of snapshot."
+    yield "For analysis, edits and comparisons, use a built-in or registered graph type.\n"
+    if language == "typescript":
+        yield "If an integer exceeds JavaScript’s safe range, `parse` and `parseWithSpans` report its field and byte range."
+        yield "Use `format` to keep the value as text.\n"
     yield "## API reference\n"
-    yield "Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data."
-    yield "A document keeps its schema and path. Its checked graph creates an analysis view."
+    yield "For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data."
+    yield "A document for a registered graph keeps its schema and path. Its checked graph creates an analysis view."
     yield "Editing gives you a new revision. Ask that revision for fresh arrow handles.\n"
     yield {
         "python": "Use `import graaf_lang as graaf`. Pass `schema=` and `document=` when reading a buffer.",
@@ -65,6 +80,8 @@ def readme(api, language):
         "typescript": "Use `const checked = doc.checked()`, `const view = checked.analysis()` and `const edit = doc.edit()`.",
         "go": "Use `checked := doc.Checked()`, `view := checked.Analysis()` and `edit := doc.Edit()`.",
     }[language] + "\n"
+    yield "In the tables, `schema` is the loaded `Schema` from the example."
+    yield "`info` is the `SchemaInfo` for a registered graph type.\n"
     yield "Queries take node IDs. Node and edge positions start at zero and follow declaration order."
     yield "A selection narrows the current view. An empty list keeps no arrows."
     yield "Positions in paths still refer to the original graph."

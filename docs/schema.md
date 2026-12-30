@@ -1,5 +1,7 @@
 # Derives and schema interop
 
+For schemas shared as plain text between languages, see [A schema is a graph](schema-files.md). This guide covers Rust derives and JSON Schema export.
+
 Graaf uses the Rust type that already owns a document's data. Add the graph attributes there. The text codec translates declarations into that type's Serde representation. Application logic sees the same payload types it uses elsewhere.
 
 ## Workspace

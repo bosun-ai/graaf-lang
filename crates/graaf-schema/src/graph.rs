@@ -28,7 +28,7 @@ pub struct Rules {
 /// names follow the serialized form, so they also work in diagnostic paths.
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Serialize)]
-pub struct Schema {
+pub struct SchemaInfo {
     /// Name before the opening brace, such as `Metro` in `Metro { ... }`.
     pub name: &'static str,
     /// Serialized field that stores the starting node ID, if declared.
@@ -80,16 +80,16 @@ pub struct Schema {
     pub fields: FieldSet,
 }
 
-impl Schema {
+impl SchemaInfo {
     /// Named kinds compatible with the endpoint kinds known to an editor.
     /// An absent endpoint leaves that side unrestricted.
     ///
     /// # Examples
     ///
     /// ```
-    /// use graaf::Schema;
+    /// use graaf::SchemaInfo;
     ///
-    /// fn outgoing_kinds(schema: &Schema) -> Vec<&'static str> {
+    /// fn outgoing_kinds(schema: &SchemaInfo) -> Vec<&'static str> {
     ///     schema.suggest_edges(Some("File"), None).map(|k| k.name).collect()
     /// }
     /// ```
@@ -145,16 +145,27 @@ pub trait GraphSchema {
     /// Record returned by [`edges`](Self::edges).
     type Edge: Edge;
     /// Names, kinds and rules shared by all documents of this type.
-    const SCHEMA: Schema;
+    const SCHEMA: SchemaInfo;
     /// Borrow all nodes in declaration order. Node positions index this slice.
     fn nodes(&self) -> &[Self::Node];
     /// Borrow all edges in declaration order, including parallel edges.
     fn edges(&self) -> &[Self::Edge];
+    /// Select the rules to apply when this value is checked.
+    ///
+    /// Derived graphs share their type's rules. A graph loaded with its
+    /// own schema can supply the rules selected by that schema. Keep them
+    /// stable while the graph is borrowed. Choose at most one of
+    /// [`Rules::unique_edges`] and [`Rules::edge_key`].
+    fn rules(&self) -> Rules {
+        Self::SCHEMA.rules
+    }
+
     /// Return the part of an edge's identity beyond its ordered endpoints.
     ///
     /// A graph with `#[graaf(edge_key = key)]` rejects two edges with the
-    /// same endpoints and key. Without a key rule, the default kind helps
-    /// match edges during comparison and parallel edges remain legal.
+    /// same endpoints and key. Graaf calls this method only when
+    /// [`Rules::edge_key`] is set. Otherwise, comparison uses the ordered
+    /// endpoints alone for unique pairs, and includes the kind for parallel edges.
     /// Prefer a small value or a reference to immutable data.
     fn edge_key(edge: &Self::Edge) -> impl Eq + Hash {
         edge.port()
@@ -209,7 +220,7 @@ pub trait GraphSchema {
 impl<G: GraphSchema> GraphSchema for &G {
     type Node = G::Node;
     type Edge = G::Edge;
-    const SCHEMA: Schema = G::SCHEMA;
+    const SCHEMA: SchemaInfo = G::SCHEMA;
     fn edge_key(edge: &Self::Edge) -> impl Eq + Hash {
         G::edge_key(edge)
     }
@@ -218,6 +229,9 @@ impl<G: GraphSchema> GraphSchema for &G {
     }
     fn edges(&self) -> &[Self::Edge] {
         G::edges(self)
+    }
+    fn rules(&self) -> Rules {
+        G::rules(self)
     }
     fn entry(&self) -> Option<&str> {
         G::entry(self)
@@ -235,7 +249,7 @@ impl<G: GraphSchema> GraphSchema for &G {
     }
 }
 
-/// Read the static [`Schema`] for a graph type without creating an instance.
+/// Read the static [`SchemaInfo`] for a graph type without creating an instance.
 ///
 /// # Examples
 ///

@@ -6,6 +6,19 @@ Start with a working example in [Python](../bindings/python/README.md), [TypeScr
 
 The packages include these guides for offline reading. Look in `graaf_lang/guides/` in Python, `dist/guides/` in npm and `guides/` in the Go module or Ruby gem. Links to the repository's tests and examples need a checkout.
 
+## Load your own graph
+
+[Write a schema in Graaf](schema-files.md) to define node kinds, arrow names, their fields and the connections you allow. The same file works in every package. You can also exchange the checked schema as a typed definition or JSON.
+
+| Package | Load a file | Read a checked graph |
+| --- | --- | --- |
+| Python | `graaf.Schema.load(path)` | `schema.parse(file, text)` |
+| TypeScript | `await graaf.Schema.load(path)` | `schema.parse(file, text)` |
+| Go | `engine.Schema().Load(ctx, path)` | `schema.Parse(ctx, file, text)` |
+| Ruby | `Graaf::Schema.load(path)` | `schema.parse(file, text)` |
+
+Use `Schema` to load a file. Use `SchemaInfo` to inspect a registered graph. A project graph exposes checked rows, outgoing links, source locations, formatting and completion. Use a built-in or registered graph for the analysis, edit and comparison operations below.
+
 ## The shipped graphs
 
 ```graaf
@@ -260,7 +273,7 @@ Errors include the document name, a Serde field path such as `nodes[1].requires`
 
 ## Bring a Rust schema
 
-The [Rust library](schema.md) supports domain types such as `Release` and `Metro`. The prebuilt packages know only the three schemas above. A JSON Schema description cannot carry Rust deserializers, edge checks or outcome functions. To expose those rules in your application, register the actual Rust types with `graaf-bindings`.
+The [Rust library](schema.md) supports domain types such as `Release` and `Metro`. The prebuilt packages support project schemas alongside the three compiled types above. A JSON Schema description cannot carry Rust deserializers, edge checks or outcome functions. To expose those rules in your application, register the actual Rust types with `graaf-bindings`.
 
 ```rust,ignore
 use graaf_bindings::graphs;
@@ -269,7 +282,7 @@ let hosts = graphs![Release, Metro];
 let response = hosts.call(r#"{"op":"schema","schema":"Release"}"#);
 ```
 
-The graph needs `GraphSchema`. The graph, nodes and edges each need `Serialize` and `DeserializeOwned` so callers can edit individual records. The [host test](../bindings/tests/host.rs) registers the release, code index and calibration schemas. It tests result requirements, typed edge payloads, endpoint checks on edited data and filtered completion in the middle of a chain. The registry dispatches only to compiled types. Register each schema name once.
+The graph needs `GraphSchema`. The graph, nodes and edges each need `Serialize` and `DeserializeOwned` so callers can edit individual records. The [host test](../bindings/tests/host.rs) registers the release, code index and calibration schemas. It tests result requirements, typed edge payloads, endpoint checks on edited data and filtered completion in the middle of a chain. Named requests always use the compiled types. Register each schema name once. All packages and custom registries accept schema files by default. Files cannot change the policies for registered names. If a custom host should only accept its own graph types, call `registry.registered_only()`.
 
 A request has `op`, `schema` and an optional `document`. Text goes in `source`, a serialized graph in `graph`, and additional arguments in `args`. Only `schemas` omits the schema name. A reply is either `{"ok": …}` or `{"error": …}`. No operation executes a node.
 
@@ -286,7 +299,7 @@ A request has `op`, `schema` and an optional `document`. Text goes in `source`, 
 }
 ```
 
-For JSON Schema export, enable the `schema` feature on `graaf-bindings`, derive `schemars::JsonSchema` on the graph and its records, and register `graphs![described; Release, Metro]`. With `generate` enabled, `Registry::contract()` describes the typed operations for those registrations. For a custom distribution, start with [the packaged registry](../bindings/src/catalog.rs). Adapt the generators and any language-specific encodings to your records, then regenerate, rebuild and test. The included generators target the three shipped schemas.
+For JSON Schema export, enable the `schema` feature on `graaf-bindings`, derive `schemars::JsonSchema` on the graph and its records, and register `graphs![described; Release, Metro]`. With `generate` enabled, `Registry::contract()` describes the typed operations for those registrations. For a custom distribution, start with [the packaged registry](../bindings/src/catalog.rs). Adapt the generators and any language-specific encodings to your records, then regenerate, rebuild and test. The included generators target the three shipped schemas and the shared project schema API.
 
 ### What crosses the language boundary
 

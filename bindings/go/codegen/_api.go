@@ -146,6 +146,18 @@ type Error struct {
 	Conflict *Conflict `json:"conflict,omitempty"`
 }
 
+// EdgeInstance — One checked arrow in document order.
+type EdgeInstance struct {
+	// Source node ID.
+	From string `json:"from"`
+	// Target node ID.
+	To string `json:"to"`
+	// Relationship name written on the arrow.
+	Kind string `json:"kind"`
+	// Data supplied on this arrow only.
+	Payload json.RawMessage `json:"payload"`
+}
+
 // EdgeKind — The execution arrow kinds accepted by Graph and Dag.
 type EdgeKind string
 
@@ -236,6 +248,23 @@ type Graph struct {
 	Meta map[string]json.RawMessage `json:"meta,omitempty"`
 }
 
+// GraphInstance — A checked graph with outgoing links indexed by source position.
+type GraphInstance struct {
+	Name  string         `json:"name"`
+	Entry *string        `json:"entry"`
+	Nodes []NodeInstance `json:"nodes"`
+	Edges []EdgeInstance `json:"edges"`
+	// For each node position, the target and edge positions in document order.
+	Outgoing [][]IndexedLink `json:"outgoing"`
+}
+
+// GraphRead — A checked project graph and the locations of its fields in the original text.
+type GraphRead struct {
+	Graph GraphInstance `json:"graph"`
+	// Half-open UTF-8 byte ranges by field path.
+	Locations map[string]Span `json:"locations"`
+}
+
 // IndexedLink — A neighbor and arrow given as positions in their original collections.
 type IndexedLink struct {
 	// Position of the target in the node collection.
@@ -260,6 +289,14 @@ type Kind struct {
 	Description string `json:"description,omitempty"`
 	// Compatibility flag. A derived node kind always sets this to `false`.
 	RouteOnly bool `json:"route_only,omitempty"`
+}
+
+// KindDefinition — A node in the type graph. Its name is the kind used in each instance.
+type KindDefinition struct {
+	// Kind name, such as `Town`.
+	Name string `json:"name"`
+	// Data supplied after the kind name.
+	Definition NodeShape `json:"definition"`
 }
 
 // Link — One adjacent node and the arrow that reaches it.
@@ -298,6 +335,16 @@ type Node struct {
 	Meta map[string]json.RawMessage `json:"meta,omitempty"`
 	// Facts that must hold on every arrival at this node.
 	Requires Requirements `json:"requires,omitzero"`
+}
+
+// NodeInstance — A node's ID, declared kind and checked payload.
+type NodeInstance struct {
+	// Identifier used by arrows and the entry.
+	ID string `json:"id"`
+	// Name of the declared kind.
+	Kind string `json:"kind"`
+	// A checked scalar or record. Bare kinds have no payload.
+	Payload json.RawMessage `json:"payload"`
 }
 
 // Order — Either every node in topological order or a cycle that prevents such an order.
@@ -347,6 +394,25 @@ type Relation = EdgeKind
 
 const RelationLink Relation = "link"
 
+// RelationDefinition — One directed pair of allowed node kinds with an optional arrow payload.
+type RelationDefinition struct {
+	// Source kind name.
+	From string `json:"from"`
+	// Target kind name.
+	To string `json:"to"`
+	// Name of the arrow in an instance.
+	Definition RelationShape `json:"definition"`
+	// Required fields for a record on the arrow. Leave empty for a bare or scalar arrow.
+	Fields map[string]Scalar `json:"fields,omitempty"`
+	// Single value type, if the arrow takes a value in parentheses.
+	Value Scalar `json:"value,omitempty"`
+}
+
+// RelationShape — The arrow that names a relationship in a project schema.
+type RelationShape struct {
+	Edge string `json:"edge"`
+}
+
 // Rename — An explicit node ID change from one checked revision to the next.
 type Rename struct {
 	From string `json:"from"`
@@ -384,8 +450,35 @@ type Rules struct {
 	OutcomeRule string `json:"outcome_rule,omitempty"`
 }
 
-// Schema — The field names, allowed variants and rules of one graph type.
-type Schema struct {
+// Scalar — Supported scalar types. Integer types use the ranges of the corresponding Rust types.
+type Scalar string
+
+const ScalarString Scalar = "String"
+const ScalarBool Scalar = "bool"
+const ScalarU8 Scalar = "u8"
+const ScalarU16 Scalar = "u16"
+const ScalarU32 Scalar = "u32"
+const ScalarU64 Scalar = "u64"
+const ScalarI8 Scalar = "i8"
+const ScalarI16 Scalar = "i16"
+const ScalarI32 Scalar = "i32"
+const ScalarI64 Scalar = "i64"
+const ScalarF64 Scalar = "f64"
+
+// SchemaDefinition — Editable data describing node kinds, allowed connections and graph rules.
+type SchemaDefinition struct {
+	// Graph name before the opening brace in an instance.
+	Name string `json:"name"`
+	// Kinds in declaration order.
+	Kinds []KindDefinition `json:"kinds"`
+	// Allowed pairs in declaration order.
+	Relations []RelationDefinition `json:"relations"`
+	// Checks applied to each instance.
+	Rules *SchemaRules `json:"rules,omitempty"`
+}
+
+// SchemaInfo — The field names, allowed variants and rules of one graph type.
+type SchemaInfo struct {
 	origin schemaOrigin
 	// Name before the opening brace, such as `Metro` in `Metro { ... }`.
 	Name SchemaName `json:"name"`
@@ -425,6 +518,16 @@ type Schema struct {
 	DefaultPort string `json:"default_port,omitempty"`
 	// Node field that receives `requires` clauses, if supported.
 	Requires string `json:"requires,omitempty"`
+}
+
+// SchemaRules — Structural rules for graph instances. Each defaults to false.
+type SchemaRules struct {
+	// Reject every directed cycle, including self-loops.
+	Acyclic bool `json:"acyclic,omitempty"`
+	// Require an entry that reaches every node.
+	Reachable bool `json:"reachable,omitempty"`
+	// Allow at most one edge per ordered pair of node IDs.
+	UniqueEdges bool `json:"unique_edges,omitempty"`
 }
 
 // StatusKind identifies the status of a Status.
@@ -502,8 +605,8 @@ func (e *Engine) Schemas(ctx context.Context) ([]SchemaName, error) {
 	return call[[]SchemaName](ctx, e, request{Op: "schemas"})
 }
 
-func (e *Engine) schema(ctx context.Context, name SchemaName) (Schema, error) {
-	return call[Schema](ctx, e, request{Op: "schema", Options: Options{Schema: name}})
+func (e *Engine) schema(ctx context.Context, name SchemaName) (SchemaInfo, error) {
+	return call[SchemaInfo](ctx, e, request{Op: "schema", Options: Options{Schema: name}})
 }
 
 // SchemaFor returns the JSON Schema for the serialized graph, including its x-graaf rules.
@@ -706,6 +809,38 @@ func (v Analysis) StronglyConnectedComponents(ctx context.Context) ([][]string, 
 // Prove returns a policy decision with evidence or a counterexample. Arrival claims require the full graph.
 func (v Analysis) Prove(ctx context.Context, claim Claim) (Verdict, error) {
 	return query[Verdict](ctx, v, "prove", map[string]any{"claim": claim})
+}
+
+func (e *Engine) schemaFromStrAt(ctx context.Context, source string, document string) (SchemaDefinition, error) {
+	return call[SchemaDefinition](ctx, e, request{Op: "schema_from_str_at", Source: &source, Options: Options{Document: document}, schemaFile: true})
+}
+
+func (e *Engine) schemaFromJsonAt(ctx context.Context, source string, document string) (SchemaDefinition, error) {
+	return call[SchemaDefinition](ctx, e, request{Op: "schema_from_json_at", Source: &source, Options: Options{Document: document}, schemaFile: true})
+}
+
+func (e *Engine) schemaParse(ctx context.Context, definition SchemaDefinition, source string, document string) (GraphInstance, error) {
+	return call[GraphInstance](ctx, e, request{Op: "schema_parse", Source: &source, Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) schemaParseWithSpans(ctx context.Context, definition SchemaDefinition, source string, document string) (GraphRead, error) {
+	return call[GraphRead](ctx, e, request{Op: "schema_parse_with_spans", Source: &source, Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) schemaExpected(ctx context.Context, definition SchemaDefinition, source string, document string) (*Expected, error) {
+	return call[*Expected](ctx, e, request{Op: "schema_expected", Source: &source, Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) schemaFormat(ctx context.Context, definition SchemaDefinition, source string, document string) (string, error) {
+	return call[string](ctx, e, request{Op: "schema_format", Source: &source, Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) schemaSuggestEdges(ctx context.Context, definition SchemaDefinition, sourceKind *string, targetKind *string, document string) ([]string, error) {
+	return call[[]string](ctx, e, request{Op: "schema_suggest_edges", Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition, "source_kind": sourceKind, "target_kind": targetKind}})
+}
+
+func (e *Engine) schemaToString(ctx context.Context, definition SchemaDefinition, document string) (string, error) {
+	return call[string](ctx, e, request{Op: "schema_to_string", Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
 }
 
 // Rename updates the node ID and references to it.

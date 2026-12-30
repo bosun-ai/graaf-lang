@@ -1,0 +1,10 @@
+Schema {
+    name: "Codebase"
+    rules: { acyclic: true }
+
+    File: Node("String")
+    Symbol: Node("String")
+
+    File -edge("imports")-> File
+    File -edge("declares")-> Symbol { fields: { line: "u32" } }
+}

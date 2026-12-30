@@ -7,6 +7,18 @@ module Graaf
     attr_reader conflict: conflict?
   end
 
+  class SchemaDocument
+    attr_reader source: String
+    def checked: () -> graph_instance
+    def locations: () -> source_map
+  end
+
+  class Schema
+    def self.load: (String path) -> Schema
+    def name: () -> String
+    def definition: () -> schema_definition
+  end
+
   type source_map = Hash[String, span]
   type graph_value = graph | dag | multigraph
 
@@ -14,7 +26,7 @@ module Graaf
   def self.from_str_at: (String document, String source, ?schema: schema_name) -> Checked
   def self.from_file: (String path, ?schema: schema_name) -> Checked
   def self.from_str_with_spans: (String source, ?schema: schema_name, ?document: String) -> [Checked, source_map]
-  def self.schema_for: (?schema_name name) -> Schema
+  def self.schema_for: (?schema_name name) -> SchemaInfo
 
   class Checked
     def initialize: (graph_value graph, ?schema: schema_name, ?document: String) -> void
@@ -64,6 +76,7 @@ module Graaf
 
   class Document
     def self.parse: (String document, String source, ?schema: schema_name) -> Document
+                  | (String document, String source, schema: Schema) -> SchemaDocument
     attr_reader source: String
     attr_reader checked: Checked
     def locations: () -> source_map
@@ -119,7 +132,7 @@ module Graaf
     def self.compare_by: (Checked before, Checked after, String identity) -> Comparison
   end
 
-  class Schema
+  class SchemaInfo
     attr_reader fields: FieldSet
     attr_reader ports: Array[EdgeVariant]
     def suggest_edges: (?source_kind: String?, ?target_kind: String?) -> Array[EdgeVariant]

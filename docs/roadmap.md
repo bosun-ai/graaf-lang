@@ -6,6 +6,10 @@ Graaf describes finite, typed, directed multigraphs. The host chooses the schema
 
 These milestones describe the first [public release](https://github.com/bosun-ai/graaf-lang/releases/tag/v0.1.0). A milestone includes runnable examples, public API tests, failure diagnostics and documentation. Performance claims require reproducible before and after measurements. Mathematical claims include a Lean 4 model and Rust tests against independent cases. A model proof does not verify the Rust implementation.
 
+## Sharing a project schema
+
+[Write the schema in Graaf](schema-files.md), then read it in Rust, Python, TypeScript, Go or Ruby. The [reader tests](../tests/schema_files.rs) and [package fixture](../bindings/fixtures/library.schema.graaf) exercise field types, exact endpoint pairs, graph rules and diagnostics. The [benchmarks](benchmarks.md#reading-a-project-schema) measure schema loading separately from reading a graph.
+
 ## Editing a partial document
 
 The [Tree-sitter grammar](../grammars/tree-sitter-graaf) recognizes Graaf while you type.

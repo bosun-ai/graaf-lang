@@ -1,6 +1,6 @@
 use graaf_schema::Segment;
 use graaf_schema::Segment::{Field, Index};
-use graaf_schema::{Edge, GraphSchema, Node, NodeIssue, Violation};
+use graaf_schema::{Edge, GraphSchema, Node, NodeIssue, Rules, Violation};
 use std::collections::HashMap;
 
 use crate::{EdgeIndex, Link, NodeIndex};
@@ -16,7 +16,10 @@ pub(super) fn index(i: usize) -> Result<u32, Violation> {
 }
 
 impl Adjacency {
-    pub(super) fn resolve<G: GraphSchema>(graph: &G) -> Result<(Self, Option<u32>), Violation> {
+    pub(super) fn resolve<G: GraphSchema>(
+        graph: &G,
+        rules: Rules,
+    ) -> Result<(Self, Option<u32>), Violation> {
         let schema = G::SCHEMA;
         let nodes = graph.nodes();
         let edges = graph.edges();
@@ -26,12 +29,11 @@ impl Adjacency {
         let mut has_requirements = false;
         for (i, node) in nodes.iter().enumerate() {
             has_requirements |= !node.requirements().is_empty();
-            if ids.insert(node.id(), index(i)?).is_some() {
-                return Err(Violation::node(
-                    Segment::path(&[Field(schema.nodes), Index(i), Field(schema.id)]),
-                    NodeIssue::Duplicate,
-                    node.id(),
-                ));
+            if let Some(first) = ids.insert(node.id(), index(i)?) {
+                let path =
+                    |row| Segment::path(&[Field(schema.nodes), Index(row), Field(schema.id)]);
+                return Err(Violation::node(path(i), NodeIssue::Duplicate, node.id())
+                    .with_conflict(path(first as usize)));
             }
         }
         let entry = graph
@@ -61,10 +63,10 @@ impl Adjacency {
             };
             let from = resolve(edge.source_id(), schema.from, NodeIssue::MissingSource)?;
             let to = resolve(edge.target_id(), schema.to, NodeIssue::MissingTarget)?;
-            if schema.rules.unique_edges || schema.rules.edge_key.is_some() {
-                let key = schema.rules.edge_key.map(|_| G::edge_key(edge));
+            if rules.unique_edges || rules.edge_key.is_some() {
+                let key = rules.edge_key.map(|_| G::edge_key(edge));
                 if let Some(first) = seen.insert((from, to, key), i) {
-                    return Err(duplicate::<G>(edge, i, first));
+                    return Err(duplicate::<G>(edge, i, first, rules.unique_edges));
                 }
             }
             let source = &nodes[from as usize];
@@ -136,10 +138,10 @@ impl Adjacency {
     }
 }
 
-fn duplicate<G: GraphSchema>(edge: &G::Edge, i: usize, first: usize) -> Violation {
+fn duplicate<G: GraphSchema>(edge: &G::Edge, i: usize, first: usize, unique: bool) -> Violation {
     let schema = G::SCHEMA;
     let path = |index| {
-        if schema.rules.unique_edges {
+        if unique {
             Segment::path(&[Field(schema.edges), Index(index), Field(schema.to)])
         } else {
             Segment::path(&[Field(schema.edges), Index(index)])

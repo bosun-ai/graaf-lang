@@ -41,6 +41,9 @@ module Graaf
   # The serialized members represented by the three parts of a declaration.
   type declaration = { "type" => String, "required" => String, "default" => String }
 
+  # One checked arrow in document order.
+  type edge_instance = { "from" => String, "to" => String, "kind" => String, "payload" => json }
+
   # The execution arrow kinds accepted by Graph and Dag.
   type edge_kind = "pass"
     | "fail"
@@ -74,11 +77,20 @@ module Graaf
   # A graph with an entry point, ordered nodes and directed arrows.
   type graph = { "entry" => String, "nodes" => Array[node], "edges" => Array[edge], ?"meta" => Hash[String, json] }
 
+  # A checked graph with outgoing links indexed by source position.
+  type graph_instance = { "name" => String, "entry" => (String)?, "nodes" => Array[node_instance], "edges" => Array[edge_instance], "outgoing" => Array[Array[indexed_link]] }
+
+  # A checked project graph and the locations of its fields in the original text.
+  type graph_read = { "graph" => graph_instance, "locations" => Hash[String, span] }
+
   # A neighbor and arrow given as positions in their original collections.
   type indexed_link = { "node" => Integer, "edge" => Integer }
 
   # A variant in the language and its Serde field on the wire.
   type kind = { "name" => String, "field" => String, "unit" => bool, "payload" => payload, ?"aliases" => Array[String], ?"description" => String, ?"route_only" => bool }
+
+  # A node in the type graph. Its name is the kind used in each instance.
+  type kind_definition = { "name" => String, "definition" => node_shape }
 
   # One adjacent node and the arrow that reaches it.
   type link = { "node" => String, "edge" => Integer }
@@ -89,9 +101,17 @@ module Graaf
   # A node with optional metadata and required results.
   type node = { "id" => String, "kind" => node_kind, ?"label" => String, ?"meta" => Hash[String, json], ?"requires" => requirements }
 
+  # A node's ID, declared kind and checked payload.
+  type node_instance = { "id" => String, "kind" => String, "payload" => json }
+
   # A plain node or a node with a JSON-compatible value.
   type node_kind = "Node"
     | { "Data" => json }
+
+  # The data a node declaration must supply.
+  type node_shape = "Unit"
+    | { "Node" => scalar }
+    | { "Record" => Hash[String, scalar] }
 
   # Either every node in topological order or a cycle that prevents such an order.
   type order = { "order" => Array[String] }
@@ -114,6 +134,12 @@ module Graaf
   # The arrow kinds accepted by Multigraph.
   type relation = "link"
 
+  # One directed pair of allowed node kinds with an optional arrow payload.
+  type relation_definition = { "from" => String, "to" => String, "definition" => relation_shape, ?"fields" => Hash[String, scalar], ?"value" => scalar }
+
+  # The arrow that names a relationship in a project schema.
+  type relation_shape = { "edge" => String }
+
   # An explicit node ID change from one checked revision to the next.
   type rename = { "from" => String, "to" => String }
 
@@ -127,8 +153,27 @@ module Graaf
   # Structural requirements selected by the host type.
   type rules = { "reachable" => bool, "acyclic" => bool, "unique_edges" => bool, "edge_rule" => (String)?, ?"edge_key" => String, ?"outcome_rule" => String }
 
+  # Supported scalar types. Integer types use the ranges of the corresponding Rust types.
+  type scalar = "String"
+    | "bool"
+    | "u8"
+    | "u16"
+    | "u32"
+    | "u64"
+    | "i8"
+    | "i16"
+    | "i32"
+    | "i64"
+    | "f64"
+
+  # Editable data describing node kinds, allowed connections and graph rules.
+  type schema_definition = { "name" => String, "kinds" => Array[kind_definition], "relations" => Array[relation_definition], ?"rules" => schema_rules }
+
   # The field names, allowed variants and rules of one graph type.
-  type schema = { "name" => schema_name, "entry" => (String)?, "nodes" => String, "edges" => String, "id" => String, "action" => (String)?, "kinds" => Array[kind], "from" => String, "to" => String, "port" => (String)?, "ports" => Array[edge_variant], "kind_required" => bool, "rules" => rules, "header" => Array[String], "footer" => Array[String], "fields" => Hash[String, declaration], ?"allows_custom" => bool, ?"default_port" => String, ?"requires" => String }
+  type schema_info = { "name" => schema_name, "entry" => (String)?, "nodes" => String, "edges" => String, "id" => String, "action" => (String)?, "kinds" => Array[kind], "from" => String, "to" => String, "port" => (String)?, "ports" => Array[edge_variant], "kind_required" => bool, "rules" => rules, "header" => Array[String], "footer" => Array[String], "fields" => Hash[String, declaration], ?"allows_custom" => bool, ?"default_port" => String, ?"requires" => String }
+
+  # Structural rules for graph instances. Each defaults to false.
+  type schema_rules = { ?"acyclic" => bool, ?"reachable" => bool, ?"unique_edges" => bool }
 
   # A literal field or key, or a zero-based list index.
   type segment = String
@@ -274,6 +319,32 @@ module Graaf
   end
 
   class Schema
+    # Check a Schema document and keep the path on every error.
+    def self.from_str_at: (String document, String source) -> Schema
+
+    # Read the JSON representation of a Graaf schema, including its endpoint pairs.
+    def self.from_json_at: (String document, (String | schema_definition) source) -> Schema
+
+    # Read a graph and check its payloads, endpoints and graph rules.
+    def parse: (String document, String source) -> graph_instance
+
+    # Return the checked graph and UTF-8 byte ranges for its fields.
+    def parse_with_spans: (String document, String source) -> graph_read
+
+    # Suggest compatible arrows or target IDs at the cursor.
+    def expected: (String source) -> (expected)?
+
+    # Check a graph before formatting it as Graaf text.
+    def format: (String document, String source) -> String
+
+    # List compatible arrow names once, keeping the declared source and target pairs together.
+    def suggest_edges: (?source_kind: (String)?, ?target_kind: (String)?) -> Array[String]
+
+    # Write the schema itself as a Graaf document.
+    def to_s: () -> String
+
+  end
+  class SchemaInfo
     # Name before the opening brace, such as `Metro` in `Metro { ... }`.
     def name: () -> schema_name
     # Serialized field that stores the starting node ID, if declared.

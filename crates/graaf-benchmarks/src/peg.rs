@@ -3,7 +3,7 @@ use crate::{
     Error,
     de::{Document, Edge, Node},
 };
-use graaf_schema::{EdgeVariant, Payload, Schema, is_identifier};
+use graaf_schema::{EdgeVariant, Payload, SchemaInfo, is_identifier};
 use pest::{Parser as _, error::InputLocation, iterators::Pair};
 use std::ops::Range;
 
@@ -20,7 +20,10 @@ fn span(token: &Token<'_>) -> Range<usize> {
     pos.start()..pos.end()
 }
 
-pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Document<'s>, Error> {
+pub(super) fn parse<'s>(
+    source: &'s str,
+    schema: &'static SchemaInfo,
+) -> Result<Document<'s>, Error> {
     let mut tokens = Graaf::parse(Rule::document, source).map_err(|error| {
         let range = match error.location {
             InputLocation::Pos(pos) => pos..pos,
@@ -83,7 +86,10 @@ pub(super) fn parse<'s>(source: &'s str, schema: &'static Schema) -> Result<Docu
     Ok(doc)
 }
 
-fn edge_kind(schema: &'static Schema, token: &Token<'_>) -> Result<&'static EdgeVariant, Error> {
+fn edge_kind(
+    schema: &'static SchemaInfo,
+    token: &Token<'_>,
+) -> Result<&'static EdgeVariant, Error> {
     let vocabulary = match token.as_rule() {
         Rule::id => "outcome",
         Rule::dotted => "port",
@@ -101,7 +107,11 @@ fn edge_kind(schema: &'static Schema, token: &Token<'_>) -> Result<&'static Edge
         })
 }
 
-fn node<'s>(schema: &'static Schema, id: &'s str, action: Token<'s>) -> Result<Node<'s>, Error> {
+fn node<'s>(
+    schema: &'static SchemaInfo,
+    id: &'s str,
+    action: Token<'s>,
+) -> Result<Node<'s>, Error> {
     let mut parts = action.into_inner().peekable();
     let tag = parts.next().expect("node kind");
     let kind = schema
@@ -155,7 +165,7 @@ fn node<'s>(schema: &'static Schema, id: &'s str, action: Token<'s>) -> Result<N
 }
 
 fn connections<'s>(
-    schema: &'static Schema,
+    schema: &'static SchemaInfo,
     mut from: &'s str,
     chain: Token<'s>,
     edges: &mut Vec<Edge<'s>>,

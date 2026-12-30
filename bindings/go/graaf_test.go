@@ -18,6 +18,98 @@ import (
 // Compile the reader once, as a service using the package would.
 var reader *graaf.Engine
 
+func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
+	ctx := context.Background()
+	schema, err := reader.Schema().Load(ctx, "testdata/library.schema.graaf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	author, book, edition := "Author", "Book", "Edition"
+	for _, pair := range []struct {
+		from, to *string
+		want     []string
+	}{
+		{nil, nil, []string{"owns"}},
+		{&author, &book, []string{"owns"}},
+		{&author, &edition, nil},
+	} {
+		names, err := schema.SuggestEdges(ctx, pair.from, pair.to)
+		if err != nil || !slices.Equal(names, pair.want) {
+			t.Fatalf("suggestions: got %v, want %v, error %v", names, pair.want, err)
+		}
+	}
+	text := string(fixture(t, "library.graaf"))
+	graph, err := schema.Parse(ctx, "library.graaf", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if graph.Name != "Library" || !bytes.Contains(graph.Nodes[1].Payload, []byte("1968")) || string(graph.Edges[1].Payload) != `{"since":1971}` {
+		t.Fatalf("unexpected graph: %#v", graph)
+	}
+	if !slices.Equal(graph.Outgoing[0], []graaf.IndexedLink{{Node: 1, Edge: 0}}) {
+		t.Fatalf("outgoing: %v", graph.Outgoing)
+	}
+	doc, err := schema.ParseWithSpans(ctx, "library.graaf", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	span := doc.Locations["edges[0].relation.owns.since"]
+	if !reflect.DeepEqual(doc.Graph, graph) || text[span[0]:span[1]] != "1968" {
+		t.Fatalf("locations: %v", doc.Locations)
+	}
+	edited := schema.Definition()
+	edited.Kinds[1].Definition.Record["year"] = graaf.ScalarString
+	other, err := reader.Schema().FromDefinition(ctx, "new.json", edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Parse(ctx, "library.graaf", text); err == nil {
+		t.Fatal("mutated schema accepted a number")
+	}
+	if _, err := schema.Parse(ctx, "library.graaf", text); err != nil {
+		t.Fatal(err)
+	}
+	prefix, _, _ := strings.Cut(text, "-> book")
+	hint, err := schema.Expected(ctx, prefix+"-> ")
+	if err != nil || hint == nil || !slices.Equal(hint.Nodes, []string{"book"}) {
+		t.Fatalf("%v %v", hint, err)
+	}
+	encoded, err := json.Marshal(schema.Definition())
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy, err := reader.Schema().FromJSONAt(ctx, "copy.json", string(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	formatted, err := schema.Format(ctx, "library.graaf", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roundTrip, err := copy.Parse(ctx, "copy.graaf", formatted)
+	if err != nil || !reflect.DeepEqual(roundTrip, graph) {
+		t.Fatalf("round trip: %v %v", roundTrip, err)
+	}
+	source, err := copy.ToString(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = reader.Schema().FromStrAt(ctx, "bad.schema.graaf", strings.Replace(source, "-> Edition", "-> Typo", 1))
+	var failure *graaf.Error
+	if !errors.As(err, &failure) || failure.Path != "relations[1].to" {
+		t.Fatalf("wrong schema diagnostic: %v", err)
+	}
+	bad := strings.Replace(text, "-> book", "-> first", 1)
+	_, err = schema.Parse(ctx, "bad.graaf", bad)
+	if !errors.As(err, &failure) || failure.Document != "bad.graaf" || failure.Path != "edges[0].relation" || failure.Span == nil || bad[failure.Span[0]:failure.Span[1]] != "owns" {
+		t.Fatalf("wrong pair diagnostic: %v", err)
+	}
+	_, err = schema.Parse(ctx, "bad.graaf", strings.Replace(text, "since: 1968", `since: "1968"`, 1))
+	if !errors.As(err, &failure) || failure.Path != "edges[0].relation.owns.since" {
+		t.Fatalf("wrong payload diagnostic: %v", err)
+	}
+}
+
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 	var err error
@@ -670,12 +762,13 @@ func TestReferenceUsesPublicReceiversAndArgumentCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	owners := map[string]any{
+		"schema": (*graaf.Schema)(nil),
 		"engine": reader, "engine.Format()": reader.Format(), "engine.Diff()": reader.Diff(),
 		"engine.Segment()": reader.Segment(), "engine.Schemars()": reader.Schemars(), "engine.Schema()": reader.Schema(),
 		"checked": (*graaf.Checked)(nil), "view": graaf.Analysis{}, "path": graaf.Path{},
 		"doc": (*graaf.Document)(nil), "edit": (*graaf.Edit)(nil), "preview": graaf.Preview{},
 		"syntax": graaf.Syntax{}, "tree": graaf.Reachability{}, "segment": graaf.Segment{},
-		"fact": graaf.Requirement(""), "schema": graaf.Schema{}, "fields": graaf.FieldSet{},
+		"fact": graaf.Requirement(""), "info": graaf.SchemaInfo{}, "fields": graaf.FieldSet{},
 		"variant": graaf.EdgeVariant{}, "declaration": graaf.Declaration{},
 		"comparison": graaf.Comparison{}, "policy": graaf.Policy{},
 	}
@@ -714,7 +807,7 @@ func TestReferenceUsesPublicReceiversAndArgumentCounts(t *testing.T) {
 
 func TestDetachedValuesReturnDiagnostics(t *testing.T) {
 	ctx := context.Background()
-	_, err := (graaf.Schema{}).SuggestEdges(ctx, nil, nil)
+	_, err := (graaf.SchemaInfo{}).SuggestEdges(ctx, nil, nil)
 	var diagnostic *graaf.Error
 	if !errors.As(err, &diagnostic) || diagnostic.Document == "" || diagnostic.Path == "" {
 		t.Errorf("detached schema: %v", err)

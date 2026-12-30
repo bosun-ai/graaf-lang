@@ -103,3 +103,14 @@ graaf.Document.parse("graph.graaf", formatted, options).edit().set(checkedPath, 
 new graaf.Checked(graph, options);
 // @ts-expect-error The native request operation is private.
 checked.analysis().query("schemas");
+
+const library = await graaf.Schema.load("library.schema.graaf");
+const definition: graaf.SchemaDefinition = library.definition;
+definition.kinds.push({name: "Page", definition: {Node: "u32"}});
+// @ts-expect-error Schema definitions also have a typed scalar vocabulary.
+definition.kinds.push({name: "Page", definition: {Node: "typo"}});
+const book: graaf.GraphInstance = library.parse("book.graaf", "Library {}");
+const chapter: graaf.SchemaDocument = graaf.Document.parse("chapter.graaf", "Library {}", {schema: library});
+const location: graaf.Span = chapter.locations()["nodes[0].id"];
+// @ts-expect-error Project schemas do not grant editing through a registered host.
+chapter.edit();

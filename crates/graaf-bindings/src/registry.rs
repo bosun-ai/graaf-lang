@@ -103,16 +103,39 @@ impl GraphType {
 }
 
 /// A fixed catalog. Only the host can select types or install graph policy.
-pub struct Registry<const N: usize>([GraphType; N]);
+pub struct Registry<const N: usize> {
+    types: [GraphType; N],
+    schema_files: bool,
+}
 
 impl<const N: usize> Registry<N> {
     /// Create a registry from a fixed array of graph types.
     ///
     /// Choose unique schema names. [`Self::call`] rejects a request that
-    /// matches more than one type.
+    /// matches more than one type. Schema documents are enabled by default.
+    /// Call [`Self::registered_only`] to limit requests to the types in this catalog.
     #[must_use]
     pub const fn new(types: [GraphType; N]) -> Self {
-        Self(types)
+        Self {
+            types,
+            schema_files: true,
+        }
+    }
+
+    /// Accept graph operations only for types registered by the host.
+    /// Use this if the caller must never supply its own schema.
+    ///
+    /// ```
+    /// let registry = graaf_bindings::Registry::new([]);
+    /// let request = r#"{"op":"schema_from_str_at","source":"Schema { name: \"Map\" Town: Unit }"}"#;
+    /// assert!(registry.call(request).contains("Map"));
+    /// let restricted = registry.registered_only();
+    /// assert!(restricted.call(request).contains("expected a registered graph type"));
+    /// ```
+    #[must_use]
+    pub const fn registered_only(mut self) -> Self {
+        self.schema_files = false;
+        self
     }
 
     /// List the registered schema names in the order supplied to [`graphs!`](crate::graphs).
@@ -123,7 +146,7 @@ impl<const N: usize> Registry<N> {
     /// ```
     #[must_use]
     pub fn schemas(&self) -> [&'static str; N] {
-        self.0.each_ref().map(|graph| graph.name)
+        self.types.each_ref().map(|graph| graph.name)
     }
 
     /// Describe the functions, arguments, results and diagnostics of this registry.
@@ -138,19 +161,22 @@ impl<const N: usize> Registry<N> {
             .for_serialize()
             .into_generator();
         let graphs: Vec<_> = self
-            .0
+            .types
             .iter()
             .filter_map(|graph| {
                 let describe = graph.describe?;
                 Some(json!({"name": graph.name, "operations": describe(&mut types)}))
             })
             .collect();
-        let diagnostic = types.subschema_for::<Diagnostic>();
-        json!({
+        let mut contract = json!({
             "graphs": graphs,
-            "diagnostic": diagnostic,
-            "$defs": types.take_definitions(true),
-        })
+            "diagnostic": types.subschema_for::<Diagnostic>(),
+        });
+        if self.schema_files {
+            contract["schema_methods"] = crate::schema::describe(&mut types);
+        }
+        contract["$defs"] = types.take_definitions(true).into();
+        contract
     }
 
     /// Handle one JSON request and return `{"ok": ...}` or `{"error": ...}`.
@@ -189,8 +215,11 @@ impl<const N: usize> Registry<N> {
             request.finish()?;
             return Request::reply(request.document(), &self.schemas().as_slice());
         }
+        if self.schema_files && request.schema.is_none() && request.op.starts_with("schema_") {
+            return crate::schema::call(request);
+        }
         let mut matches = self
-            .0
+            .types
             .iter()
             .filter(|g| Some(g.name) == request.schema.as_deref());
         let Some(graph) = matches.next() else {
