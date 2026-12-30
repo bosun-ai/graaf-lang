@@ -6,6 +6,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
+from ._graph import _Project
 from ._runtime import GraafError, _read
 from .codegen import api
 
@@ -51,6 +52,11 @@ class Schema:
     def parse(self, document: str, source: str) -> api.GraphInstance:
         """Return checked data, including outgoing links for each node position."""
         return api.schema_parse(self._definition, source, document=document)
+
+    def analysis(self, document: str, source: str) -> api.Analysis[api.EdgeInstance]:
+        """Check a project file and query its connections by their original positions."""
+        edges = self.parse(document, source)["edges"]
+        return api.Analysis(_Project(document, self._definition, source, edges))
 
     def parse_with_spans(self, document: str, source: str) -> api.GraphRead:
         """Return checked data and the byte ranges of the original fields."""

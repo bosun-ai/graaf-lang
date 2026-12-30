@@ -54,7 +54,9 @@ def readme(api, language):
     yield "A loaded schema returns a snapshot with nodes, edges and outgoing links."
     if language != "go":
         yield "A `SchemaDocument` is read-only. Its checked value is the same kind of snapshot."
-    yield "For analysis, edits and comparisons, use a built-in or registered graph type.\n"
+    view = "schema.Analysis(ctx, document, source)" if language == "go" else "schema.analysis(document, source)"
+    yield f"Use `{view}` to find paths, filter arrows and check for cycles."
+    yield "Rust checks the original file on every query. Arrival policies, edits and comparisons need a registered type.\n"
     if language == "typescript":
         yield "If an integer exceeds JavaScript’s safe range, `parse` and `parseWithSpans` report its field and byte range."
         yield "Use `format` to keep the value as text.\n"

@@ -15,6 +15,11 @@ test("a schema file supplies typed nodes, exact endpoint pairs and editor hints"
     const graph = schema.parse("library.graaf", text);
     assert.equal(graph.name, "Library");
     assert.deepEqual(graph.outgoing[0], [{node:1, edge:0}]);
+    const view = schema.analysis("library.graaf", text);
+    const owned = view.select(edge => edge.kind === "owns" && edge.from === "press");
+    assert.deepEqual(owned.shortestPath("press", "first").edges, [1]);
+    assert.equal(owned.select([]).shortestPath("press", "first"), null);
+    assert.deepEqual(view.reachableFrom("writer"), ["writer", "book"]);
     const doc = graaf.Document.parse("library.graaf", text, {schema});
     assert.deepEqual(doc.checked(), graph);
     const where = doc.locations()["edges[0].relation.owns.since"];

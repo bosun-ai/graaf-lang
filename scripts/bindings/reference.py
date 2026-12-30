@@ -6,7 +6,7 @@ from contract import camel, edit_name, pascal, summary
 # callable methods come from Rust's operation list and Edit enum.
 LOCAL = set("""
 graaf::from_str_at graaf::from_file graaf::to_writer Schema::load Schema::definition Schema::name
-Analyze::analysis Analysis::select Checked::graph Checked::node_indices
+Analyze::analysis GraphInstance::checked Analysis::select Checked::graph Checked::node_indices
 Checked::edge_indices Checked::outgoing Document::parse Document::checked
 Document::source Document::locations Document::has_comments Document::into_parts
 Document::edge Document::syntax Preview::is_rewrite Preview::source
@@ -77,6 +77,7 @@ ARGS = {
 DOCS = {
     "Schema::definition": "Get an editable copy of the kinds, relations and rules.",
     "Schema::name": "Get the graph name expected before the opening brace.",
+    "GraphInstance::checked": "Check a project file and query its connections by their original positions.",
     "Analysis::node": "Look up a node ID and return its zero-based position.",
     "Checked::links_from": "Given a node position, return target positions and arrow positions.",
     "Analysis::successors": "Given a node ID, return target IDs and arrow positions in declaration order.",
@@ -157,6 +158,8 @@ def receiver(language, owner, method):
     return modules.get(owner, RECEIVERS.get(owner)), camel(method) if language == "typescript" else method
 
 def call(api, language, rust, op):
+    if rust == "GraphInstance::checked":
+        return "schema.Analysis(ctx, document, source)" if language == "go" else "schema.analysis(document, source)"
     owner, method = rust.rsplit("::", 1)
     target, member = receiver(language, owner, method)
     if rust in ("Schema::definition", "Schema::name") and language != "go":

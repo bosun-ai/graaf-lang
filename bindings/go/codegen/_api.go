@@ -762,62 +762,62 @@ func (e *Engine) compareBy(ctx context.Context, graph Graph, after Graph, identi
 }
 
 // Node looks up the zero-based declaration position of a node ID.
-func (v Analysis) Node(ctx context.Context, id string) (int, error) {
+func (v View[E]) Node(ctx context.Context, id string) (int, error) {
 	return query[int](ctx, v, "node", map[string]any{"id": id})
 }
 
 // Successors lists outgoing arrows in source order. Parallel arrows keep separate indices.
-func (v Analysis) Successors(ctx context.Context, sourceID string) ([]Link, error) {
+func (v View[E]) Successors(ctx context.Context, sourceID string) ([]Link, error) {
 	return query[[]Link](ctx, v, "successors", map[string]any{"source_id": sourceID})
 }
 
 // Predecessors lists incoming arrows in source order, including their original indices.
-func (v Analysis) Predecessors(ctx context.Context, target string) ([]Link, error) {
+func (v View[E]) Predecessors(ctx context.Context, target string) ([]Link, error) {
 	return query[[]Link](ctx, v, "predecessors", map[string]any{"target": target})
 }
 
 // ReachableFrom lists all nodes reachable from the starting ID, including the start.
-func (v Analysis) ReachableFrom(ctx context.Context, start string) ([]string, error) {
+func (v View[E]) ReachableFrom(ctx context.Context, start string) ([]string, error) {
 	return query[[]string](ctx, v, "reachable_from", map[string]any{"start": start})
 }
 
 // ShortestPath finds a shortest path between two node IDs. The result is absent if no path exists.
-func (v Analysis) ShortestPath(ctx context.Context, start string, target string) (*Path, error) {
+func (v View[E]) ShortestPath(ctx context.Context, start string, target string) (*Path, error) {
 	return query[*Path](ctx, v, "shortest_path", map[string]any{"start": start, "target": target})
 }
 
 // Dominates checks whether the target is reachable and every path from the start visits the checkpoint.
-func (v Analysis) Dominates(ctx context.Context, start string, checkpoint string, target string) (bool, error) {
+func (v View[E]) Dominates(ctx context.Context, start string, checkpoint string, target string) (bool, error) {
 	return query[bool](ctx, v, "dominates", map[string]any{"start": start, "checkpoint": checkpoint, "target": target})
 }
 
 // SimplePaths lists simple paths up to the requested length and count. Each path visits a node at most once.
-func (v Analysis) SimplePaths(ctx context.Context, start string, target string, maxEdges int, limit int) ([]Path, error) {
+func (v View[E]) SimplePaths(ctx context.Context, start string, target string, maxEdges int, limit int) ([]Path, error) {
 	return query[[]Path](ctx, v, "simple_paths", map[string]any{"start": start, "target": target, "max_edges": maxEdges, "limit": limit})
 }
 
 // BackEdges lists depth-first back edges by index. Visit the root first, then the remaining components.
-func (v Analysis) BackEdges(ctx context.Context, root string) ([]int, error) {
+func (v View[E]) BackEdges(ctx context.Context, root string) ([]int, error) {
 	return query[[]int](ctx, v, "back_edges", map[string]any{"root": root})
 }
 
 // Cycle returns one directed cycle, or no path when the graph is acyclic.
-func (v Analysis) Cycle(ctx context.Context) (*Path, error) {
+func (v View[E]) Cycle(ctx context.Context) (*Path, error) {
 	return query[*Path](ctx, v, "cycle", map[string]any{})
 }
 
 // TopologicalOrder returns every node in topological order or a cycle and the field where it closes.
-func (v Analysis) TopologicalOrder(ctx context.Context) (Order, error) {
+func (v View[E]) TopologicalOrder(ctx context.Context) (Order, error) {
 	return query[Order](ctx, v, "topological_order", map[string]any{})
 }
 
 // StronglyConnectedComponents groups nodes that can reach one another. Isolated nodes form their own groups.
-func (v Analysis) StronglyConnectedComponents(ctx context.Context) ([][]string, error) {
+func (v View[E]) StronglyConnectedComponents(ctx context.Context) ([][]string, error) {
 	return query[[][]string](ctx, v, "strongly_connected_components", map[string]any{})
 }
 
 // Prove returns a policy decision with evidence or a counterexample. Arrival claims require the full graph.
-func (v Analysis) Prove(ctx context.Context, claim Claim) (Verdict, error) {
+func (v View[E]) Prove(ctx context.Context, claim Claim) (Verdict, error) {
 	return query[Verdict](ctx, v, "prove", map[string]any{"claim": claim})
 }
 

@@ -126,24 +126,34 @@ function asPath(value: unknown, fields: string[]): unknown {
     return record;
 }
 
-export class View<S extends SchemaName> {
-    readonly #checked: Checked<S>;
+type Project = {
+    readonly [read]: true;
+    graph: Pick<api.GraphInstance, "edges">;
+    options: {schema: null; document: string};
+    definition: api.SchemaDefinition;
+    source: string;
+};
+type ViewEdge<S> = S extends SchemaName ? EdgeFor<S> : api.EdgeInstance;
+
+export class View<S extends SchemaName | null> {
+    readonly #checked: Checked<NonNullable<S>> | Project;
     readonly #selection: number[] | undefined;
 
-    constructor(checked: Checked<S>, selection?: number[]) {
+    constructor(checked: Checked<NonNullable<S>> | Project, selection?: number[]) {
+        if (!(checked instanceof Checked) && !checked[read]) throw new TypeError("Use a checked graph");
         this.#checked = checked;
         this.#selection = selection;
     }
 
     /** Narrow this view by predicate or original edge positions. An empty list keeps none. */
-    select(keep: readonly number[] | ((edge: EdgeFor<S>) => boolean)): api.Analysis<S> {
-        const {graph, options} = this.#checked[snapshot]();
+    select(keep: readonly number[] | ((edge: ViewEdge<S>) => boolean)): api.Analysis<S> {
+        const {graph, options} = this.#checked instanceof Checked ? this.#checked[snapshot]() : this.#checked;
         const previous = this.#selection;
         let selected: number[];
         if (typeof keep === "function") {
             selected = [];
             for (const i of previous ?? graph.edges.keys()) {
-                if (keep(structuredClone(graph.edges[i]!) as EdgeFor<S>)) selected.push(i);
+                if (keep(structuredClone(graph.edges[i]!) as ViewEdge<S>)) selected.push(i);
             }
         } else {
             for (const [offset, index] of keep.entries()) {
@@ -153,12 +163,15 @@ export class View<S extends SchemaName> {
             const wanted = new Set(keep);
             selected = previous ? previous.filter(i => wanted.has(i)) : [...wanted].sort((a, b) => a - b);
         }
-        return new api.Analysis(this.#checked, selected);
+        return new api.Analysis<S>(this.#checked, selected);
     }
 
     protected [query]<T>(op: string, args: Record<string, unknown> = {}, paths: string[][] = []): T {
-        const {graph, options} = this.#checked[snapshot]();
-        let value = call<unknown>(op, options, {graph, args: {...args, selection: this.#selection}});
+        const input = this.#checked instanceof Checked ? this.#checked[snapshot]() : this.#checked;
+        const params = {...args, selection: this.#selection};
+        let value = "definition" in input
+            ? call("schema_analysis", input.options, {source: input.source, args: {...params, query: op, definition: input.definition}})
+            : call(op, input.options, {graph: input.graph, args: params});
         for (const fields of paths) value = asPath(value, fields);
         return value as T;
     }

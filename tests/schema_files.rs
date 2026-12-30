@@ -645,3 +645,126 @@ fn json_definitions_require_named_fields_at_each_level() {
         assert!(serde_json::from_str::<Schema>(text).is_err());
     }
 }
+
+#[test]
+#[cfg(feature = "analysis")]
+fn the_same_code_graph_answers_the_same_queries_with_either_schema() {
+    use graaf::{Analyze, GraphSchema};
+
+    let source = include_str!("../examples/codebase/codebase.graaf");
+    let schema = Schema::load("examples/codebase/codebase.schema.graaf").unwrap();
+    let (graph, spans) = schema.parse_with_spans("code.graaf", source).unwrap();
+    let native = graaf::from_str_at::<code::Codebase>("code.graaf", source).unwrap();
+    let checked = graph.checked();
+    assert_eq!(graph.name(), "Codebase");
+    assert!(std::ptr::eq(graph.nodes(), checked.graph().nodes()));
+    assert!(std::ptr::eq(graph.edges(), checked.graph().edges()));
+    let file = checked.analysis();
+    let rust = native.analysis();
+    assert_eq!(
+        file.topological_order().unwrap(),
+        rust.topological_order().unwrap()
+    );
+    assert_eq!(
+        file.strongly_connected_components(),
+        rust.strongly_connected_components()
+    );
+    for x in graph.nodes() {
+        let start = file.node(x.id).unwrap();
+        assert_eq!(start, rust.node(x.id).unwrap());
+        assert!(std::ptr::eq(
+            graph.outgoing(start.index()),
+            checked.links_from(start)
+        ));
+        assert_eq!(file.reachable_from(start), rust.reachable_from(start));
+        for y in graph.nodes() {
+            let end = file.node(y.id).unwrap();
+            assert_eq!(
+                file.shortest_path(start, end),
+                rust.shortest_path(start, end)
+            );
+        }
+    }
+
+    let start = file.node("parse").unwrap();
+    let end = file.node("verify").unwrap();
+    let uses = file.select(|edge| edge.kind == "uses");
+    let path = uses.shortest_path(start, end).unwrap();
+    let native_uses = rust.select(|edge| matches!(edge.relation, code::Relation::Uses { .. }));
+    assert_eq!(path, native_uses.shortest_path(start, end).unwrap());
+    let index = path.edges()[0].index();
+    assert_eq!(index, 2);
+    let key = format!("edges[{index}].relation.uses.kind");
+    assert_eq!(&source[spans[&key].clone()], r#""call""#);
+}
+
+#[test]
+#[cfg(feature = "analysis")]
+fn a_cycle_and_a_selection_keep_the_original_parallel_arrow_positions() {
+    use graaf::Analyze;
+
+    let schema = Schema::from_str_at(
+        "map.schema.graaf",
+        r#"Schema { name: "Map" Town: Unit Town -edge("road")-> Town Town -edge("rail")-> Town }"#,
+    )
+    .unwrap();
+    let source = "Map { a: Town b: Town a -road-> b a -rail-> b -rail-> a }";
+    let (graph, spans) = schema.parse_with_spans("map.graaf", source).unwrap();
+    let all = graph.checked().analysis();
+    let a = all.node("a").unwrap();
+    let b = all.node("b").unwrap();
+    assert_eq!(all.successors(a).count(), 2);
+    assert_eq!(all.shortest_path(a, b).unwrap().edges()[0].index(), 0);
+    let rail = all.select(|edge| edge.kind == "rail");
+    let cycle = rail.topological_order().unwrap_err();
+    assert_eq!(cycle.witness().nodes(), &[a, b, a]);
+    assert_eq!(
+        cycle
+            .witness()
+            .edges()
+            .iter()
+            .map(|edge| edge.index())
+            .collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(cycle.path, "edges[2].to");
+    assert_eq!(&source[spans[&cycle.path].clone()], "a");
+    assert_eq!(
+        all.select(|edge| edge.kind == "road")
+            .topological_order()
+            .unwrap(),
+        [a, b]
+    );
+}
+
+#[cfg(feature = "proofs")]
+#[test]
+fn a_relationship_named_pass_is_not_an_outcome() {
+    use graaf::{Analyze, Claim, Requirement, Verdict};
+
+    let schema = Schema::from_str_at(
+        "release.schema.graaf",
+        r#"Schema { name: "Release" Step: Unit Step -edge("pass")-> Step }"#,
+    )
+    .unwrap();
+    let graph = schema
+        .parse(
+            "release.graaf",
+            "Release { entry: a a: Step b: Step a -pass-> b }",
+        )
+        .unwrap();
+    let view = graph.checked().analysis();
+    assert!(matches!(
+        view.prove(Claim::Reachable { from: "a", to: "b" }).unwrap(),
+        Verdict::Proven(_)
+    ));
+    let requires = Requirement::new("a", "pass").unwrap();
+    let error = view
+        .prove(Claim::Arrival {
+            at: "b",
+            requires: &requires,
+        })
+        .unwrap_err();
+    assert_eq!(error.path, "requires");
+    assert_eq!(error.message, "unknown outcome 'pass'");
+}

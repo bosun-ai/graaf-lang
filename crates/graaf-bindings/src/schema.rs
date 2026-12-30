@@ -48,6 +48,14 @@ macro_rules! methods {
     (|$file:ident| $(#[doc = $doc:literal] $method:ident($($key:ident: $arg:ty),*) -> $output:ty $run:block)*) => {
         pub(super) fn call(mut request: Request<'_>) -> Result<String, Diagnostic> {
             match request.op.as_str() {
+                "schema_analysis" => {
+                    let schema: Schema = request.argument("definition")?;
+                    let source: String = request.argument("source")?;
+                    request.op = request.argument("query")?;
+                    let graph = schema.parse(request.document(), &source)
+                        .map_err(|error| Diagnostic::syntax(request.document(), error))?;
+                    request.query(graph.checked())
+                }
                 $(concat!("schema_", stringify!($method)) => {
                     $(let $key: $arg = request.argument(stringify!($key))?;)*
                     request.finish()?;

@@ -38,3 +38,4 @@ if TYPE_CHECKING:
     novel: graaf.GraphInstance = library.parse("novel.graaf", "Library {}")
     chapter: graaf.SchemaDocument = graaf.Document.parse("chapter.graaf", "Library {}", schema=library)
     location: graaf.Span = chapter.locations()["nodes[0].id"]
+    library.analysis("novel.graaf", "Library {}").select(lambda edge: edge["kind"] == "owns")

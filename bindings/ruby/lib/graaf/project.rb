@@ -38,5 +38,12 @@ module Graaf
 
     # Return a copy suitable for editing or exchanging as JSON.
     def definition = Host.copy(@definition)
+
+    # Check a project file and query its connections by their original positions.
+    def analysis(document, source)
+      text = Host.utf8(source, document).dup.freeze
+      graph = parse(document, text).slice("edges")
+      Analysis.new(graph, nil, document.dup.freeze, project: {source: text, definition: @definition})
+    end
   end
 end

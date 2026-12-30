@@ -95,7 +95,12 @@ func (e Edge) clone() Edge {
 }
 
 // Analysis creates a view over every arrow of the graph.
-func (c *Checked) Analysis() Analysis { return Analysis{checked: c} }
+func (c *Checked) Analysis() Analysis {
+	if c == nil {
+		return Analysis{}
+	}
+	return Analysis{engine: c.engine, input: request{Options: c.options, Graph: &c.graph}, edges: c.graph.Edges}
+}
 
 func (c *Checked) checkRead(ctx context.Context) error {
 	if c == nil || c.engine == nil {

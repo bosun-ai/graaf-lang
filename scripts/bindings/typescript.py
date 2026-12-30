@@ -122,7 +122,7 @@ def generate(api):
 def methods(api):
     types = TypeScript()
     yield "/** Ask questions about a checked graph or a selection of its arrows. */"
-    yield "export class Analysis<S extends SchemaName = SchemaName> extends View<S> {"
+    yield "export class Analysis<S extends SchemaName | null = SchemaName> extends View<S> {"
     for op in api.methods("Analysis"):
         params = [(k, types.render(v)) for k, v in op.required if k != "graph"]
         args = ", ".join(f"{camel(k)}: {v}" for k, v in params)

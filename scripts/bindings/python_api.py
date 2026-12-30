@@ -106,7 +106,7 @@ def reader(api, name, args, result, body, doc, *, static=False):
 
 def methods(api):
     types = Python()
-    yield "class Analysis(_View):"
+    yield "class Analysis(_View[_E]):"
     yield '    """Ask questions about one checked graph and its selected edges."""'
     for op in api.methods("Analysis"):
         args = [(k, types.render(v)) for k, v in op.required if k != "graph"]
@@ -187,7 +187,7 @@ def generate(api):
     yield "if TYPE_CHECKING:"
     yield "    from .. import _project"
     yield "from .._runtime import _call, _read"
-    yield "from .._graph import Checked, Segment as _Segment, _G, _View"
+    yield "from .._graph import Checked, Segment as _Segment, _E, _G, _View"
     yield "from .._document import Occurrence, Syntax, _Batch, _Revision\n"
     yield "from .models import *"
     yield "from .._values import Json as Json, Path as Path, Span as Span\n"

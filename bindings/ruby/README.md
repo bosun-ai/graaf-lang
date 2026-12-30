@@ -78,7 +78,8 @@ puts graph["edges"][1]["kind"]
 
 A loaded schema returns a snapshot with nodes, edges and outgoing links.
 A `SchemaDocument` is read-only. Its checked value is the same kind of snapshot.
-For analysis, edits and comparisons, use a built-in or registered graph type.
+Use `schema.analysis(document, source)` to find paths, filter arrows and check for cycles.
+Rust checks the original file on every query. Arrival policies, edits and comparisons need a registered type.
 
 ## API reference
 
@@ -131,6 +132,7 @@ Positions in paths still refer to the original graph.
 | `Schema::parse_with_spans` | `schema.parse_with_spans(document, source)` | Return the checked graph and UTF-8 byte ranges for its fields. |
 | `Schema::suggest_edges` | `schema.suggest_edges(source_kind: nil, target_kind: nil)` | List compatible arrow names once, keeping the declared source and target pairs together. |
 | `Schema::to_string` | `schema.to_s` | Write the schema itself as a Graaf document. |
+| `GraphInstance::checked` | `schema.analysis(document, source)` | Check a project file and query its connections by their original positions. |
 
 ### Inspect a registered graph type
 

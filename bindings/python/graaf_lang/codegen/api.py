@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal, TypeAlias, cast, overload
 if TYPE_CHECKING:
     from .. import _project
 from .._runtime import _call, _read
-from .._graph import Checked, Segment as _Segment, _G, _View
+from .._graph import Checked, Segment as _Segment, _E, _G, _View
 from .._document import Occurrence, Syntax, _Batch, _Revision
 
 from .models import *
@@ -381,7 +381,7 @@ def schema_to_string(definition: SchemaDefinition, *, document: str = "<memory>"
     return cast(str, _call("schema_to_string", schema=None, document=document, definition=definition))
 
 
-class Analysis(_View):
+class Analysis(_View[_E]):
     """Ask questions about one checked graph and its selected edges."""
 
     def node(self, id: str) -> int:

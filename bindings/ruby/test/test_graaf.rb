@@ -13,6 +13,11 @@ class GraafTest < Minitest::Test
     schema = Graaf::Schema.load("#{FIXTURES}/library.schema.graaf")
     text = File.read("#{FIXTURES}/library.graaf", encoding: "UTF-8")
     graph = schema.parse("library.graaf", text)
+    view = schema.analysis("library.graaf", text)
+    owned = view.select { |edge| edge["kind"] == "owns" && edge["from"] == "press" }
+    assert_equal [1], owned.shortest_path("press", "first").edges
+    assert_nil owned.select([]).shortest_path("press", "first")
+    assert_equal %w[writer book], view.reachable_from("writer")
     assert_equal "Library", graph["name"]
     assert_equal [{"node" => 1, "edge" => 0}], graph["outgoing"].first
     doc = Graaf::Document.parse("library.graaf", text, schema: schema)

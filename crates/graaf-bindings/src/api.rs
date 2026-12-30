@@ -53,18 +53,30 @@ macro_rules! operations {
                         let result: $output = $run;
                         Self::reply($file, &result)
                     })*
-                    $(stringify!($query) => {
+                    $(stringify!($query))|* => {
                         let graph: $g = self.argument("graph")?;
+                        let checked = Checked::new(graph)
+                            .map_err(|error| Diagnostic::rule(self.document(), error))?;
+                        self.query(&checked)
+                    }
+                    _ => Err(self.invalid("op", "unknown graph operation")),
+                }
+            }
+
+            pub(crate) fn query<$g: GraphSchema>(
+                mut self, checked: &Checked<$g>,
+            ) -> Result<String, Diagnostic> {
+                match self.op.as_str() {
+                    $(stringify!($query) => {
                         $(let $param: $ty = self.argument(stringify!($param))?;)*
                         let selection = self.argument("selection")?;
                         self.finish()?;
                         let rule = |e| Diagnostic::rule(self.document(), e);
-                        let checked = Checked::new(graph).map_err(rule)?;
-                        let $view = View::new(&checked, selection).map_err(rule)?;
+                        let $view = View::new(checked, selection).map_err(rule)?;
                         let run = || -> Result<$result, Violation> { Ok($body) };
                         Self::reply(self.document(), &run().map_err(rule)?)
                     })*
-                    _ => Err(self.invalid("op", "unknown graph operation")),
+                    _ => Err(self.invalid("query", "unknown graph query")),
                 }
             }
         }

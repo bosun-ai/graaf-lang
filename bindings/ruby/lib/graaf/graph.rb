@@ -79,8 +79,9 @@ module Graaf
 
   # Queries keep the original arrow positions even on a selection.
   class Analysis
-    def initialize(graph, schema, document, selection = nil)
+    def initialize(graph, schema, document, selection = nil, project: nil)
       @graph, @schema, @document, @selection = graph, schema, document, selection
+      @project = project
     end
 
     # Narrow the current view by positions or by an arrow predicate.
@@ -96,13 +97,15 @@ module Graaf
         end
         indices = @selection ? @selection & indices : indices.uniq.sort
       end
-      Analysis.new(@graph, @schema, @document, indices || @selection)
+      Analysis.new(@graph, @schema, @document, indices || @selection, project: @project)
     end
 
     private
 
     def query(op, paths: [], **args)
-      value = Host.request(op, graph: @graph, schema: @schema, document: @document, selection: @selection, **args)
+      input = @project ? @project.merge(query: op) : {graph: @graph}
+      value = Host.request(@project ? "schema_analysis" : op, schema: @schema, document: @document,
+                           selection: @selection, **input, **args)
       paths.each { |fields| value = as_path(value, fields) }
       value
     end

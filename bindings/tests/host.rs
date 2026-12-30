@@ -207,3 +207,30 @@ fn each_arrow_can_explain_which_endpoint_kinds_it_accepts() {
         assert_eq!(check(op, key, no)["ok"], false);
     }
 }
+
+#[test]
+fn project_queries_use_the_source_and_respect_the_host_registry() {
+    let source = include_str!("../fixtures/library.graaf");
+    let schema = call(&json!({
+        "op":"schema_from_str_at", "source":include_str!("../fixtures/library.schema.graaf")
+    }));
+    let mut request = json!({
+        "op":"schema_analysis", "document":"library.graaf","source":source,
+        "args":{"definition":schema["ok"],"query":"shortest_path","start":"press","target":"first","selection":[1]}
+    });
+    let path = call(&request);
+    assert_eq!(path, json!({"ok":{"nodes":["press","first"],"edges":[1]}}));
+    request["args"]["selection"] = json!([]);
+    assert_eq!(call(&request), json!({"ok":null}));
+    request["args"]["selection"] = json!([9]);
+    assert_eq!(call(&request)["error"]["path"], "selection[0]");
+    request["source"] = json!(source.replace("-> first", "-> missing"));
+    let invalid = call(&request);
+    assert_eq!(invalid["error"]["document"], "library.graaf");
+    assert_eq!(invalid["error"]["path"], "edges[1].to");
+    let locked = graphs![release::Release].registered_only();
+    let failure: Value = serde_json::from_str(&locked.call(&request.to_string())).unwrap();
+    assert_eq!(failure["error"]["path"], "schema");
+    request["schema"] = json!("Release");
+    assert_eq!(call(&request)["error"]["path"], "op");
+}
