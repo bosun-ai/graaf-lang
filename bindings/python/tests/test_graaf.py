@@ -14,6 +14,19 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 
 class PackageTests(unittest.TestCase):
 
+    def test_source_inspection_uses_immutable_byte_ranges_for_every_token(self):
+        schema = graaf.Schema.from_str_at(
+            "map.schema.graaf", 'Schema { name: "Map" Town: Unit Town -edge("road")-> Town }',
+        )
+        for facts in (
+            graaf.inspect_source("Graph { a: Node // 🚉\n a -> missing }"),
+            schema.inspect_source("map.graaf", "Map { a: Town // 🚉\n a -road-> missing }"),
+        ):
+            self.assertEqual(len(facts["comments"]), 1)
+            self.assertEqual(len(facts["arrows"]), 1)
+            for span in (*facts["locations"].values(), *facts["comments"], *facts["arrows"]):
+                self.assertIsInstance(span, tuple)
+
     def test_schema_locations_are_independent_snapshots_of_immutable_byte_ranges(self):
         schema = graaf.Schema.from_str_at("map.schema.graaf", 'Schema { name: "Map" Town: Unit }')
         source = "// 🚉\nMap { a: Town }"
@@ -37,6 +50,14 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(doc.checked(), graph)
         where = doc.locations()["edges[0].relation.owns.since"]
         self.assertEqual(doc.source().encode()[slice(*where)], b"1968")
+        broken = text.replace("-> book", "-> missing")
+        written = schema.inspect_source("library.graaf", broken)
+        start, end = written["locations"]["edges[0].to"]
+        self.assertEqual(broken.encode()[start:end], b"missing")
+        fixed = broken.encode()[:start] + b"book" + broken.encode()[end:]
+        self.assertEqual(schema.parse("library.graaf", fixed.decode()), graph)
+        facts = graaf.inspect_source("Graph { a: Node a -> missing }")
+        self.assertEqual(facts["edges"][0]["to"], "missing")
         edited = schema.definition
         edited["name"] = "Changed"
         self.assertEqual(graaf.Schema.from_json_at("new.json", edited).name, "Changed")

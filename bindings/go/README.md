@@ -166,6 +166,7 @@ Positions in paths still refer to the original graph.
 | `graaf::from_str` | `engine.FromStr(ctx, source, opts)` | Read a graph with reference and policy checks. The selected schema must match the header. |
 | `graaf::from_str_at` | `engine.FromStrAt(ctx, path, source, opts)` | Read a named string and keep its path in diagnostics. |
 | `graaf::from_str_with_spans` | `engine.FromStrWithSpans(ctx, source, opts)` | Read a graph with a source map. All ranges count UTF-8 bytes and exclude the end. |
+| `graaf::inspect_source` | `engine.InspectSource(ctx, source, opts)` | Locate written IDs, arrows and comments before checking data or graph rules. |
 | `graaf::schema_for!` | `engine.SchemaFor(ctx, name)` | Return the registered vocabulary, field names and rules without reading a graph. |
 | `graaf::to_string` | `engine.ToString(ctx, graph, opts)` | Write formatted Graaf text after checking the graph. Use an edit to keep comments. |
 | `graaf::to_writer` | `engine.ToWriter(ctx, writer, graph, opts)` | Check and format the whole graph before writing any text. |
@@ -187,6 +188,7 @@ Positions in paths still refer to the original graph.
 | `Schema::from_json_at` | `engine.Schema().FromJSONAt(ctx, document, source)` | Read the JSON representation of a Graaf schema, including its endpoint pairs. |
 | `Schema::try_from` | `engine.Schema().FromDefinition(ctx, document, definition)` | Check an edited definition and return a new schema. |
 | `Schema::from_str_at` | `engine.Schema().FromStrAt(ctx, document, source)` | Check a Schema document and keep the path on every error. |
+| `Schema::inspect_source` | `schema.InspectSource(ctx, document, source)` | Locate written IDs, arrows and comments before checking data or graph rules. |
 | `Schema::load` | `engine.Schema().Load(ctx, path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
 | `Schema::name` | `schema.Name()` | Get the graph name expected before the opening brace. |
 | `Schema::parse` | `schema.Parse(ctx, document, source)` | Read a graph and check its payloads, endpoints and graph rules. |

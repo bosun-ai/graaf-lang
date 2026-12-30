@@ -99,12 +99,13 @@ pub(super) fn expected_with<'s, V: Decode>(prefix: &'s str, schema: &'s V) -> Op
 }
 
 /// Read the graph syntax before typed decoding. `MAP` records field locations
-/// and `SYNTAX` retains the token boundaries needed by the editor.
-pub(super) fn parse<'s, const MAP: bool, const SYNTAX: bool, V: Decode>(
+/// and `SYNTAX` retains editor tokens. As in completion, `NAMES_ONLY`
+/// discards payloads before decoding each row.
+pub(super) fn parse<'s, const MAP: bool, const SYNTAX: bool, const NAMES_ONLY: bool, V: Decode>(
     source: &'s str,
     schema: &'s V,
 ) -> Result<(Document<'s, V>, SourceMap, crate::syntax::Syntax), Error> {
-    let mut parser = Parser::<V, MAP, SYNTAX>::new(source, schema);
+    let mut parser = Parser::<V, MAP, SYNTAX, NAMES_ONLY>::new(source, schema);
     let value = parser.document()?;
     Ok((value, parser.spans, parser.syntax))
 }

@@ -116,6 +116,10 @@ operations! {
         };
         object.into_iter().collect()
     }
+    /// Locate written IDs, arrows and comments before checking data or graph rules.
+    graaf::inspect_source(source: String) -> document::Inspection<'_> {
+        graaf::inspect_source::<G>(file, &source).map_err(|error| Diagnostic::syntax(file, error))?.into()
+    }
     /// Check whether a name can be written as one Graaf identifier.
     graaf_schema::is_identifier(name: String) -> bool { graaf_schema::is_identifier(&name) }
     /// Resolve a field name or alias to its compact declaration, if it has one.

@@ -19,6 +19,15 @@ test("a schema file supplies typed nodes, exact endpoint pairs and editor hints"
     assert.deepEqual(doc.checked(), graph);
     const where = doc.locations()["edges[0].relation.owns.since"];
     assert.equal(Buffer.from(doc.source()).subarray(...where).toString(), "1968");
+    const broken = text.replace("-> book", "-> missing");
+    const written = schema.inspectSource("library.graaf", broken);
+    const [start, end] = written.locations["edges[0].to"];
+    const bytes = Buffer.from(broken);
+    assert.equal(bytes.subarray(start, end).toString(), "missing");
+    const fixed = Buffer.concat([bytes.subarray(0, start), Buffer.from("book"), bytes.subarray(end)]);
+    assert.deepEqual(schema.parse("library.graaf", fixed.toString()), graph);
+    const facts = graaf.inspectSource("Graph { a: Node a -> missing }");
+    assert.equal(facts.edges[0].to, "missing");
     const edited = schema.definition;
     edited.name = "Changed";
     assert.equal(graaf.Schema.fromJsonAt("new.json", edited).name, "Changed");

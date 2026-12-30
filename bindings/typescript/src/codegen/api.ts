@@ -797,6 +797,36 @@ export interface ArrivalStates {
     present: boolean;
 }
 /**
+ * One authored connection. Both endpoints may be unresolved.
+ */
+export interface AuthoredEdge {
+    /**
+     * ID before the arrow.
+     */
+    from: string;
+    /**
+     * ID after the arrow.
+     */
+    to: string;
+    /**
+     * Explicit name on this arrow. A plain arrow leaves this empty even if the schema has a default.
+     */
+    kind: string | null;
+}
+/**
+ * An ID and its declared node kind. Both names borrow existing text.
+ */
+export interface AuthoredNode {
+    /**
+     * ID on the left of the colon.
+     */
+    id: string;
+    /**
+     * Kind in the Graaf vocabulary.
+     */
+    kind: string;
+}
+/**
  * Changes, policy decisions and a readable summary from the same comparison.
  */
 export interface Comparison {
@@ -1042,6 +1072,19 @@ export interface GraphRead {
     locations: {
         [k: string]: Span;
     };
+}
+/**
+ * Written names and UTF-8 byte ranges for repair. References can be unresolved.
+ */
+export interface Inspection {
+    entry: string | null;
+    nodes: AuthoredNode[];
+    edges: AuthoredEdge[];
+    locations: {
+        [k: string]: Span;
+    };
+    arrows: Span[];
+    comments: Span[];
 }
 /**
  * A node in the type graph. Its name is the kind used in each instance.
@@ -1350,6 +1393,11 @@ export function jsonSchema(name: SchemaName = "Graph"): Record<string, Json> {
     return call("json_schema", {schema: name});
 }
 
+/** Locate written IDs, arrows and comments before checking data or graph rules. */
+export function inspectSource(source: string, options: Options<SchemaName> = {}): Inspection {
+    return call("inspect_source", options, { source });
+}
+
 /** Check whether a name can be written as one Graaf identifier. */
 export function isIdentifier(name: string, options: Options<SchemaName> = {}): boolean {
     return call("is_identifier", options, { args: { name: name } });
@@ -1555,6 +1603,11 @@ export function schemaFromStrAt(source: string, document: string = "<memory>"): 
 /** Read the JSON representation of a Graaf schema, including its endpoint pairs. */
 export function schemaFromJsonAt(source: string, document: string = "<memory>"): SchemaDefinition {
     return call("schema_from_json_at", {schema: null, document}, { source });
+}
+
+/** Locate written IDs, arrows and comments before checking data or graph rules. */
+export function schemaInspectSource(definition: SchemaDefinition, source: string, document: string = "<memory>"): Inspection {
+    return call("schema_inspect_source", {schema: null, document}, { source, args: { definition: definition } });
 }
 
 /** Read a graph and check its payloads, endpoints and graph rules. */

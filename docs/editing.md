@@ -31,3 +31,30 @@ Use `document.has_comments()` to decide whether to ask the author to review a re
 When a host renames a node, update any host-owned references in the graph passed to `preview`. The editor can replace one record key while retaining its value, original quoting and surrounding comments. It can also change an edge payload or a custom route in place. Two adjacent edges that still agree on their shared endpoint keep one token. If they disagree, the editor splits the chain.
 
 Use the source in `Preview::Patch` for a local change. Present `Preview::Rewrite` for review before accepting a complete rewrite. Reordering declarations, ambiguous key substitutions and edits that would discard a comment may require a rewrite. A graph that fails to round-trip returns an error. Recheck any application-specific policies before saving either result.
+
+## Repair a document that fails graph checks
+
+An arrow can point to a missing declaration while you rename a node. Use
+`graaf::inspect_source::<G>(path, text)` or `schema.inspect_source(path, text)`
+to find the written IDs, arrows and comments. Each occurrence keeps its own
+UTF-8 byte range, even if an ID appears more than once.
+
+```rust
+let text = r#"Schema { name: "Map" Town: Unit Town -edge("road")-> City }"#;
+let written = graaf::inspect_source::<graaf::SchemaDefinition>("map.schema.graaf", text)?;
+let target = written.locations["relations[0].to"].clone();
+assert_eq!(&text[target.clone()], "City");
+let mut fixed = text.to_owned();
+fixed.replace_range(target, "Town");
+let schema = graaf::Schema::from_str_at("map.schema.graaf", &fixed)?;
+```
+
+Inspection requires complete syntax and known node and arrow kinds.
+It skips payload decoding and graph checks. A plain arrow keeps an absent
+kind even when a checked read would supply a default. Only use the ranges on
+the exact revision you inspected. Read the repaired document normally before
+running queries or accepting an edit.
+
+The [repair tests](../tests/inspection.rs) cover an empty graph, repeated IDs,
+missing targets and the token shared by both arrows in a chain. For a cursor
+in unfinished text, use [completion](format.md#completing-a-document).

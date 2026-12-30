@@ -79,6 +79,11 @@ func (s *Schema) Definition() SchemaDefinition {
 	return value
 }
 
+// InspectSource locates written IDs, arrows and comments before checking the graph.
+func (s *Schema) InspectSource(ctx context.Context, document, source string) (Inspection, error) {
+	return s.engine.schemaInspectSource(ctx, s.definition, source, document)
+}
+
 // Parse reads a checked graph with outgoing links indexed by node position.
 func (s *Schema) Parse(ctx context.Context, document, source string) (GraphInstance, error) {
 	return s.engine.schemaParse(ctx, s.definition, source, document)

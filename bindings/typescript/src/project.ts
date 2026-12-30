@@ -37,6 +37,11 @@ export class Schema {
     /** Return a copy suitable for editing or exchanging as JSON. */
     get definition(): api.SchemaDefinition { return structuredClone(this.#definition); }
 
+    /** Locate written IDs, arrows and comments before checking the graph. */
+    inspectSource(document: string, source: string): api.Inspection {
+        return api.schemaInspectSource(this.#definition, source, document);
+    }
+
     /** Return checked data, including outgoing links for each node position. */
     parse(document: string, source: string): api.GraphInstance {
         return api.schemaParse(this.#definition, source, document);

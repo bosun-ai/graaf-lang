@@ -83,6 +83,10 @@ methods! {
     from_json_at(source: String) -> Schema {
         Schema::from_json_at(file, &source).map_err(|e| Diagnostic::syntax(file, e))?
     }
+    /// Locate written IDs, arrows and comments before checking data or graph rules.
+    inspect_source(definition: Schema, source: String) -> crate::document::Inspection<'_> {
+        definition.inspect_source(file, &source).map_err(|e| Diagnostic::syntax(file, e))?.into()
+    }
     /// Read a graph and check its payloads, endpoints and graph rules.
     parse(definition: Schema, source: String) -> Snapshot<'_> {
         definition.parse(file, &source).map_err(|e| Diagnostic::syntax(file, e))?.into()

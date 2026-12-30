@@ -6,6 +6,12 @@ module Graaf
   # Which fact states can reach a node in declaration order.
   type arrival_states = { "absent" => bool, "present" => bool }
 
+  # One authored connection. Both endpoints may be unresolved.
+  type authored_edge = { "from" => String, "to" => String, "kind" => (String)? }
+
+  # An ID and its declared node kind. Both names borrow existing text.
+  type authored_node = { "id" => String, "kind" => String }
+
   # One difference between two revisions.
   type change = { "change" => "rename", "from" => String, "to" => String }
     | { "change" => "field", "field" => String, ?"after" => json, ?"before" => json }
@@ -85,6 +91,9 @@ module Graaf
 
   # A neighbor and arrow given as positions in their original collections.
   type indexed_link = { "node" => Integer, "edge" => Integer }
+
+  # Written names and UTF-8 byte ranges for repair. References can be unresolved.
+  type inspection = { "entry" => (String)?, "nodes" => Array[authored_node], "edges" => Array[authored_edge], "locations" => Hash[String, span], "arrows" => Array[span], "comments" => Array[span] }
 
   # A variant in the language and its Serde field on the wire.
   type kind = { "name" => String, "field" => String, "unit" => bool, "payload" => payload, ?"aliases" => Array[String], ?"description" => String, ?"positional" => positional, ?"route_only" => bool }
@@ -207,6 +216,9 @@ module Graaf
   # A pair of UTF-8 byte offsets with an exclusive end.
   type span = [Integer, Integer]
 
+  # Locate written IDs, arrows and comments before checking data or graph rules.
+  def self.inspect_source: (String source, ?schema: schema_name, ?document: String) -> inspection
+
   # Suggest what can follow the text up to the cursor. An absent result means no suggestion.
   def self.expected: (String source, ?schema: schema_name, ?document: String) -> (expected)?
 
@@ -327,6 +339,9 @@ module Graaf
 
     # Read the JSON representation of a Graaf schema, including its endpoint pairs.
     def self.from_json_at: (String document, (String | schema_definition) source) -> Schema
+
+    # Locate written IDs, arrows and comments before checking data or graph rules.
+    def inspect_source: (String document, String source) -> inspection
 
     # Read a graph and check its payloads, endpoints and graph rules.
     def parse: (String document, String source) -> graph_instance

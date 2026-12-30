@@ -240,12 +240,12 @@ pub(super) fn read<
     decode: impl FnOnce(crate::de::Document<'s, V>) -> Result<G, Error>,
     check: impl FnOnce(G) -> Result<T, graaf_schema::Violation>,
 ) -> Result<(T, SourceMap, crate::syntax::Syntax), Error> {
-    let (value, mut spans, mut syntax) =
-        parser::parse::<MAP, SYNTAX, _>(source, schema).map_err(|error| {
+    let (value, mut spans, mut syntax) = parser::parse::<MAP, SYNTAX, false, _>(source, schema)
+        .map_err(|error| {
             if MAP {
                 error
             } else {
-                parser::parse::<true, true, _>(source, schema)
+                parser::parse::<true, true, false, _>(source, schema)
                     .err()
                     .unwrap_or(error)
             }
@@ -254,11 +254,11 @@ pub(super) fn read<
         // Recover locations only on error. Never invoke the host's deserializer
         // or graph rules twice.
         if !MAP {
-            let (_, fields, tokens) = parser::parse::<true, true, _>(source, schema)?;
+            let (_, fields, tokens) = parser::parse::<true, true, false, _>(source, schema)?;
             spans = fields;
             syntax = tokens;
         } else if keys && !SYNTAX {
-            syntax = parser::parse::<false, true, _>(source, schema)?.2;
+            syntax = parser::parse::<false, true, false, _>(source, schema)?.2;
         }
         Ok::<_, Error>(())
     };
