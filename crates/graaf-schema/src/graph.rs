@@ -153,7 +153,9 @@ pub trait GraphSchema {
     /// Select the rules to apply when this value is checked.
     ///
     /// Derived graphs share their type's rules. A graph loaded with its
-    /// own schema can supply the rules selected by that schema.
+    /// own schema can supply the rules selected by that schema. Keep them
+    /// stable while the graph is borrowed. Choose at most one of
+    /// [`Rules::unique_edges`] and [`Rules::edge_key`].
     fn rules(&self) -> Rules {
         Self::SCHEMA.rules
     }
@@ -161,8 +163,9 @@ pub trait GraphSchema {
     /// Return the part of an edge's identity beyond its ordered endpoints.
     ///
     /// A graph with `#[graaf(edge_key = key)]` rejects two edges with the
-    /// same endpoints and key. Without a key rule, the default kind helps
-    /// match edges during comparison and parallel edges remain legal.
+    /// same endpoints and key. Graaf calls this method only when
+    /// [`Rules::edge_key`] is set. Otherwise, comparison uses the ordered
+    /// endpoints alone for unique pairs, and includes the kind for parallel edges.
     /// Prefer a small value or a reference to immutable data.
     fn edge_key(edge: &Self::Edge) -> impl Eq + Hash {
         edge.port()

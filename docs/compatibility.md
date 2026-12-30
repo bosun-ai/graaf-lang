@@ -20,6 +20,8 @@ A Graaf document depends on the host's schema. Share that schema or its version 
 
 The [binding registry](bindings.md#bring-a-rust-schema) accepts separate schema operations by default. They cannot change the checks on named graphs. Hosts that only accept registered types can use `registry.registered_only()`.
 
+If you implement `GraphSchema` by hand, choose at most one of `unique_edges` and `edge_key`. Set `rules().edge_key` to the name of your callback to use it for checking and [comparison](differences.md#choosing-identities). The derive already sets this for you.
+
 The [schema reader](schema-files.md) borrows names from the loaded schema. Rust code using the `Node` trait should treat `kind_name()` as `&str` tied to the node. Names in `Expected::EdgeKind` have the lifetime of the completion result. If your application previously required `&'static str` in either place, borrow for the shorter lifetime or copy names you need to keep.
 
 ## Moving from the early language packages

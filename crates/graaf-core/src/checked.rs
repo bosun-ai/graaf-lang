@@ -71,6 +71,12 @@ impl<G: GraphSchema> Checked<G> {
     /// or position that does not fit the index.
     pub fn new(graph: G) -> Result<Self, Violation> {
         let rules = graph.rules();
+        if rules.unique_edges && rules.edge_key.is_some() {
+            return Err(Violation::at(
+                "rules.edge_key",
+                "choose unique_edges or edge_key",
+            ));
+        }
         let (adjacency, entry) = Adjacency::resolve(&graph, rules)?;
         let checked = Self { graph, adjacency };
         if rules.reachable {
