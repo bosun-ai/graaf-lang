@@ -12,6 +12,7 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"], optional = true }
 graaf = { package = "graaf-lang", version = "0.1.1", path = "../..", features = ["edit", "diff"] }
 graaf-diff = { version = "0.1.1", path = "../graaf-diff", features = ["schemars"], optional = true }
 graaf-format = { version = "0.1.1", path = "../graaf-format", features = ["syntax"] }
@@ -29,6 +30,7 @@ workspace = true
 [features]
 schema = ["dep:graaf-schemars", "dep:schemars", "graaf-format/schemars"]
 generate = ["schema", "dep:graaf-diff"]
+cli = ["schema", "dep:clap"]
 
 [package.metadata.docs.rs]
 all-features = true

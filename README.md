@@ -311,7 +311,7 @@ The [Lean 4 proofs](proofs/README.md) cover the mathematical models. [Rust tests
 
 </details>
 
-- [Write a document](docs/format.md) · [Define types with Serde](docs/schema.md) · [Describe ordinary fields](docs/schema.md#ordinary-rust-fields)
+- [Check files from the command line](docs/cli.md) · [Write a document](docs/format.md) · [Define types with Serde](docs/schema.md) · [Describe ordinary fields](docs/schema.md#ordinary-rust-fields)
 - [Edit source](docs/editing.md) · [Traverse graphs](docs/analysis.md) · [Compare revisions](docs/differences.md) · [Check policies](docs/queries.md)
 - [Outcomes and retries](docs/contracts.md) · [Borrowing IDs](tests/borrowing.rs) · [Parser benchmarks](docs/benchmarks.md) · [Bindings](docs/bindings.md)
 - [Roadmap](docs/roadmap.md) · [Compatibility](docs/compatibility.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Releases](docs/releases.md)

@@ -1,0 +1,71 @@
+# Check a Graaf file from the command line
+
+Run `graaf check` before you use a graph. The command reads the file once,
+selects a graph type and runs the same Rust checks as the application.
+It never runs the graph or loads code named by a file.
+
+## Try it
+
+From a checkout with stable Rust, install the optional CLI and check the
+[release example](../bindings/fixtures/publish.graaf).
+
+```sh
+cargo install --path bindings --locked --features cli --bin graaf
+graaf schemas
+graaf check bindings/fixtures/publish.graaf
+graaf schema Dag > dag.schema.json
+```
+
+`schemas` lists the [registered types](bindings.md#the-shipped-graphs).
+The example starts with `Dag {`, so `check` looks for cycles, unreachable
+nodes, duplicate edges and unsatisfied requirements. `schema Dag` prints
+JSON Schema for the serialized data with graph rules under `x-graaf`.
+A JSON Schema validator alone cannot check reachability or custom Rust rules.
+
+## Use it in CI
+
+When policy matters, require the type. This prevents a file from switching
+to a more permissive type by changing its first line.
+
+```sh
+graaf check --schema Dag --json bindings/fixtures/publish.graaf
+```
+
+Success prints `{"ok":true}` and exits with status 0. A graph or schema
+error exits with status 1. File and command usage errors exit with status 2.
+
+Without `--json`, graph errors go to standard error with the filename, line,
+column and field path. Lines and columns start at one. Columns count Unicode
+characters. To see the counterexample, add `-> publish` after `explain` on
+the last arrow in a copy of the example. The error points to `review.pass`.
+
+With `--json`, a graph or file error writes an `error` object to standard
+output. Its `document`, `path` and `message` identify the problem. A `span`
+is a pair of UTF-8 byte offsets from zero, excluding the end, or `null` when
+unavailable. `route` lists the steps that bypassed a requirement. `conflict`
+points to an earlier declaration when the reader reports a duplicate.
+Usage errors and help follow the usual command-line conventions.
+
+## Bring your own graph type
+
+Enable the `cli` feature on `graaf-bindings`. A Rust host registers the
+[types it already reads](bindings.md#bring-a-rust-schema). This example
+reuses the [code index](../examples/codebase/schema.rs).
+
+```rust
+mod schema;
+
+fn main() -> std::process::ExitCode {
+    graaf_bindings::graphs![described; schema::Codebase].run_cli()
+}
+```
+
+Use `graphs![schema::Codebase]` without `described;` if your type does
+not derive `JsonSchema`. You can still check files and list types.
+
+Run the [example host](../bindings/examples/codebase-cli.rs) from the repository root.
+
+```sh
+cargo run --locked -p graaf-packages --features cli --example codebase-cli -- check examples/codebase/codebase.graaf
+cargo run --locked -p graaf-packages --features cli --example codebase-cli -- schema Codebase
+```

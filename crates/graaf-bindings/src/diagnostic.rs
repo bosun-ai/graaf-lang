@@ -112,3 +112,34 @@ impl Diagnostic {
         diagnostic
     }
 }
+
+#[cfg(feature = "cli")]
+impl Diagnostic {
+    pub(super) fn at(mut self, span: Range<usize>) -> Self {
+        self.span = Some([span.start, span.end]);
+        self
+    }
+
+    pub(super) fn report(&self, source: &str, json: bool, code: u8) -> std::process::ExitCode {
+        if json {
+            println!("{}", serde_json::json!({"error": self}));
+        } else if let Some([start, _]) = self.span {
+            let prefix = &source[..start];
+            let line = prefix.bytes().filter(|&b| b == b'\n').count() + 1;
+            let column = prefix
+                .rsplit('\n')
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .count()
+                + 1;
+            eprintln!(
+                "{}:{line}:{column}: {}: {}",
+                self.document, self.path, self.message
+            );
+        } else {
+            eprintln!("{self}");
+        }
+        code.into()
+    }
+}

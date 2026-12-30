@@ -18,8 +18,8 @@ pub use graaf_core::{Checked, EdgeIndex, Link, NodeIndex, Reachability};
 pub use graaf_derive::{Edge, EdgeKind, Field, Fields, GraphSchema, Node, NodeKind, Ports, Record};
 pub use graaf_format::{
     EdgeInstance, Error, Expected, GraphInstance, NodeInstance, PayloadValue, Schema, Segment,
-    SourceMap, expected, from_file, from_str, from_str_at, from_str_with_spans, to_string,
-    to_writer,
+    SourceMap, expected, from_file, from_str, from_str_at, from_str_with_spans, graph_name_span,
+    to_string, to_writer,
 };
 #[doc(hidden)]
 pub use graaf_schema::discovery as __private;

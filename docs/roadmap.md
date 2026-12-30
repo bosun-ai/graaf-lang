@@ -40,6 +40,8 @@ Enable `proofs` for independent reachability, checkpoint, acyclicity and arrival
 
 Schemas select edge identity and expose both conflicting locations. The public metadata covers descriptions, endpoint rules, payloads, defaults and examples. The packaged runtimes support an entry-free structural multigraph, including parallel links.
 
+The [command line](cli.md) checks a file with the same Rust types and exports the same JSON Schema as the packages. The [CLI tests](../bindings/tests/cli.rs) cover type selection, duplicate edges and a route that bypasses a requirement. A [custom host](../bindings/examples/codebase-cli.rs) registers the code index from the examples.
+
 ## Task 5 — Semantic differences
 
 **Implemented.** [Guide](differences.md) · [Acceptance tests](../tests/diff.rs). The suite passes across explicit renames, stable host keys, changed policies, and 961 comparisons with the Lean multigraph model.
