@@ -1,7 +1,7 @@
 //! Keep graph names in the input and feed records to Serde on demand.
 //! Ordinary data keeps the JSON-compatible Serde representation.
-use crate::Error;
-use graaf_schema::{EdgeVariant, Kind, Schema};
+use crate::{Error, decode::Decode};
+use graaf_schema::{EdgeVariant, Kind, SchemaInfo};
 use serde::de::{
     DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
     value::{BorrowedStrDeserializer, MapAccessDeserializer, MapDeserializer, SeqDeserializer},
@@ -11,27 +11,37 @@ use std::borrow::Cow;
 
 pub(super) type Object = Map<String, Value>;
 
-#[derive(Default)]
-pub(super) struct Document<'s> {
+pub(super) struct Document<'s, V: Decode + 's = SchemaInfo> {
     pub fields: Object,
     pub entry: Option<&'s str>,
-    pub nodes: Vec<Node<'s>>,
-    pub edges: Vec<Edge<'s>>,
+    pub nodes: Vec<V::Node<'s>>,
+    pub edges: Vec<V::Edge<'s>>,
 }
 
-pub(super) struct Node<'s> {
+impl<V: Decode> Default for Document<'_, V> {
+    fn default() -> Self {
+        Self {
+            fields: Object::new(),
+            entry: None,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        }
+    }
+}
+
+pub(super) struct Node<'s, K = Kind> {
     pub id: &'s str,
-    pub kind: &'static Kind,
+    pub kind: &'s K,
     pub payload: Option<Value>,
     // Scalars and lists share one optional pointer, independent of metadata.
     pub requirement: Option<Box<Value>>,
     pub metadata: Option<Box<Object>>,
 }
 
-pub(super) struct Edge<'s> {
+pub(super) struct Edge<'s, A = EdgeVariant> {
     pub from: &'s str,
     pub to: &'s str,
-    pub port: Option<&'static EdgeVariant>,
+    pub port: Option<&'s A>,
     // Plain arrows pay for one pointer instead of an inline JSON value.
     pub payload: Option<Box<Value>>,
     pub metadata: Option<Box<Object>>,
@@ -41,8 +51,8 @@ enum Field<'s> {
     Text(&'s str),
     Data(Value),
     Tagged(Tagged),
-    Nodes(&'static Schema, Vec<Node<'s>>),
-    Edges(&'static Schema, Vec<Edge<'s>>),
+    Nodes(&'static SchemaInfo, Vec<Node<'s>>),
+    Edges(&'static SchemaInfo, Vec<Edge<'s>>),
 }
 
 type Entry<'s> = (Cow<'static, str>, Field<'s>);
@@ -54,7 +64,7 @@ fn data<'s>(map: Object) -> impl Iterator<Item = Entry<'s>> {
 
 impl<'s> Document<'s> {
     /// Expose the parsed records to Serde under the names supplied by the graph schema.
-    pub fn deserializer(self, schema: &'static Schema) -> impl Deserializer<'s, Error = Error> {
+    pub fn deserializer(self, schema: &'static SchemaInfo) -> impl Deserializer<'s, Error = Error> {
         let start = schema
             .entry
             .zip(self.entry)
@@ -68,7 +78,7 @@ impl<'s> Document<'s> {
 }
 
 impl<'s> Node<'s> {
-    fn fields(self, schema: &'static Schema) -> impl Iterator<Item = Entry<'s>> {
+    fn fields(self, schema: &'static SchemaInfo) -> impl Iterator<Item = Entry<'s>> {
         let tag = self.kind.field;
         let action = match (schema.action, self.payload) {
             (Some(_), Some(value)) => Field::Tagged(Tagged(tag, value)),
@@ -89,7 +99,7 @@ impl<'s> Node<'s> {
 }
 
 impl<'s> Edge<'s> {
-    fn fields(self, schema: &'static Schema) -> impl Iterator<Item = Entry<'s>> {
+    fn fields(self, schema: &'static SchemaInfo) -> impl Iterator<Item = Entry<'s>> {
         let keys = [
             (schema.from.into(), Field::Text(self.from)),
             (schema.to.into(), Field::Text(self.to)),

@@ -8,6 +8,44 @@ const source = readFileSync(new URL("../fixtures/publish.graaf", import.meta.url
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/publish.json", import.meta.url), "utf8"));
 const options = { schema: "Dag", document: "paths/ship.graaf" };
 
+test("a schema file supplies typed nodes, exact endpoint pairs and editor hints", async () => {
+    const file = new URL("../fixtures/library.schema.graaf", import.meta.url);
+    const schema = await graaf.Schema.load(file);
+    const text = readFileSync(new URL("../fixtures/library.graaf", import.meta.url), "utf8");
+    const graph = schema.parse("library.graaf", text);
+    assert.equal(graph.name, "Library");
+    assert.deepEqual(graph.outgoing[0], [{node:1, edge:0}]);
+    const doc = graaf.Document.parse("library.graaf", text, {schema});
+    assert.deepEqual(doc.checked(), graph);
+    const where = doc.locations()["edges[0].relation.owns.since"];
+    assert.equal(Buffer.from(doc.source()).subarray(...where).toString(), "1968");
+    const edited = schema.definition;
+    edited.name = "Changed";
+    assert.equal(graaf.Schema.fromJsonAt("new.json", edited).name, "Changed");
+    assert.equal(schema.name, "Library");
+    assert.deepEqual(schema.suggestEdges(), ["owns"]);
+    assert.deepEqual(schema.suggestEdges({ sourceKind: "Author", targetKind: "Book" }), ["owns"]);
+    assert.deepEqual(schema.suggestEdges({ sourceKind: "Author", targetKind: "Edition" }), []);
+    assert.equal(graph.nodes[1].payload.year, 1968);
+    assert.equal(graph.edges[1].payload.since, 1971);
+    assert.deepEqual(schema.expected(text.split("-> book")[0] + "-> "), {kind:"edgeTarget", nodes:["book"]});
+    const copy = graaf.Schema.fromJsonAt("copy.json", JSON.stringify(schema.definition));
+    assert.deepEqual(copy.parse("copy.graaf", schema.format("library.graaf", text)), graph);
+    assert.equal(graaf.Schema.fromStrAt("copy.schema.graaf", copy.toString()).name, "Library");
+    const crossed = text.replace("-> book", "-> first");
+    assert.throws(() => schema.parse("bad.graaf", crossed), error => {
+        assert.ok(error instanceof GraafError);
+        assert.equal(error.document, "bad.graaf");
+        assert.equal(error.path, "edges[0].relation");
+        assert.equal(Buffer.from(crossed).subarray(...error.span).toString(), "owns");
+        return true;
+    });
+    assert.throws(() => schema.parse("bad.graaf", text.replace("since: 1968", 'since: "1968"')),
+        {path: "edges[0].relation.owns.since"});
+    assert.throws(() => graaf.Schema.fromStrAt("bad.schema.graaf",
+        copy.toString().replace("-> Edition", "-> Typo")), {document:"bad.schema.graaf", path:"relations[1].to"});
+});
+
 test("an edited revision keeps its own IDs, positions and syntax for parallel arrows", () => {
     const input = "// café 🚀\r\n" + readFileSync(new URL("../fixtures/network.graaf", import.meta.url), "utf8");
     const parse = text => graaf.Document.parse("net.graaf", text, {schema:"Multigraph"});
@@ -232,7 +270,8 @@ test("file reads and checked writes preserve the document and literal keys", asy
 test("reference calls resolve on the documented owners in the package", () => {
     const schema = graaf.schemaFor();
     const owners = {
-        graaf, schema, fields: schema.fields, variant: schema.ports[0],
+        graaf, info: schema, fields: schema.fields, variant: schema.ports[0],
+        schema: graaf.Schema.fromStrAt("map.schema.graaf", 'Schema { name: "Map" Town: Unit }'),
         checked: graaf.Checked.prototype, view: graaf.Analysis.prototype, path: graaf.Path.prototype,
         doc: graaf.Document.prototype, edit: graaf.Edit.prototype, preview: graaf.Preview.prototype,
         syntax: graaf.format.Syntax.prototype, tree: graaf.Reachability.prototype,
@@ -242,11 +281,17 @@ test("reference calls resolve on the documented owners in the package", () => {
     const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
     const calls = [...readme.matchAll(/^\| `[^`]+` \| `([^`]+)`/gm)].map(match => match[1]);
     assert.ok(calls.includes("view.prove(claim)"));
+    assert.ok(calls.includes("schema.definition"));
     for (const call of calls) {
-        const [path, args] = call.replace(/^await /, "").slice(0, -1).split("(");
+        const [path, args] = call.replace(/^await /, "").replace(/\)$/, "").split("(");
         // Only a custom host has compact declarations. consumer.mts checks this interface.
         if (path === "declaration.isReserved") continue;
         const member = path.split(".").reduce((o, name) => o?.[name], owners);
+        if (args === undefined) {
+            assert.notEqual(member, undefined, call);
+            assert.notEqual(typeof member, "function", call);
+            continue;
+        }
         assert.equal(typeof member, "function", call);
         assert.ok(member.length <= (args ? args.split(", ").length : 0), call);
         assert.doesNotMatch(call, /[*=]/);
@@ -277,4 +322,49 @@ test("checked inputs and literal path parts work together without exposing reque
     assert.equal("options" in doc.syntax(), false);
     assert.throws(() => new graaf.Checked(graph, options), TypeError);
     assert.throws(() => new graaf.Document(source, options, {graph}), TypeError);
+});
+
+test("unsafe integers keep their field and UTF-8 location when reading project data", () => {
+    const schema = graaf.Schema.fromStrAt("counter.schema.graaf", `Schema {
+        name: "Counter"
+        Reading: Record { "peak.N": "u64" }
+        Count: Node("i64")
+        Reading -edge("next")-> Count { value: "i64" }
+        Count -edge("back")-> Reading { fields: { n: "u64" } }
+    }`);
+    const source = `Counter {
+        // 📊
+        a: Reading { "peak.N": 12 }
+        b: Count(-34)
+        a -next(-56)-> b -back { n: 78 }-> a
+    }`;
+    const file = "counter.graaf";
+    for (const [value, unsafe, path] of [
+        ["12", "9007199254740993", 'nodes[0].kind.Reading["peak.N"]'],
+        ["-34", "-9007199254740992", "nodes[1].kind.Count"],
+        ["-56", "-9223372036854775808", "edges[0].relation.next"],
+        ["78", "18446744073709551615", "edges[1].relation.back.n"],
+    ]) {
+        const input = source.replace(value, unsafe);
+        for (const read of [
+            () => schema.parse(file, input),
+            () => schema.parseWithSpans(file, input),
+            () => graaf.Document.parse(file, input, {schema}),
+        ]) {
+            assert.throws(read, error => {
+                assert.ok(error instanceof GraafError);
+                assert.equal(error.document, file);
+                assert.equal(error.path, path);
+                assert.equal(Buffer.from(input).subarray(...error.span).toString(), unsafe);
+                assert.match(error.message, /safe integer/);
+                return true;
+            });
+        }
+        assert.ok(schema.format(file, input).includes(unsafe));
+    }
+    const graph = schema.parse(file, source.replace("12", "9007199254740991").replace("-34", "-9007199254740991"));
+    assert.equal(graph.nodes[0].payload["peak.N"], Number.MAX_SAFE_INTEGER);
+    assert.equal(graph.nodes[1].payload, Number.MIN_SAFE_INTEGER);
+    const both = source.replace("12", "9007199254740993").replace("-34", "-9007199254740992");
+    assert.throws(() => schema.parse(file, both), {path: 'nodes[0].kind.Reading["peak.N"]'});
 });

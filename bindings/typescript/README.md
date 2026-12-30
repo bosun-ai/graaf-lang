@@ -81,14 +81,41 @@ The example prints `start -> ship`. After the edit removes that shortcut,
 the same claim returns `proven`. The original document still has all three arrows.
 Compare the [Rust example](https://github.com/bosun-ai/graaf-lang/blob/main/bindings/src/catalog/checkpoint.rs).
 
+## Define your own graph
+
+A [Graaf schema](https://github.com/bosun-ai/graaf-lang/blob/main/docs/schema-files.md) is a graph too.
+Save [codebase.schema.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/schema/codebase.schema.graaf)
+and [example.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/schema/example.graaf) together.
+This program checks the file and prints `declares`. Change `42` to `-1` to see a type error.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { Schema } from "@bosun-ai/graaf-lang";
+
+const schema = await Schema.load("codebase.schema.graaf");
+const source = await readFile("example.graaf", "utf8");
+const graph = schema.parse("example.graaf", source);
+console.log(graph.edges[1].kind);
+```
+
+A loaded schema returns a snapshot with nodes, edges and outgoing links.
+A `SchemaDocument` is read-only. Its checked value is the same kind of snapshot.
+For analysis, edits and comparisons, use a built-in or registered graph type.
+
+If an integer exceeds JavaScript’s safe range, `parse` and `parseWithSpans` report its field and byte range.
+Use `format` to keep the value as text.
+
 ## API reference
 
-Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
-A document keeps its schema and path. Its checked graph creates an analysis view.
+For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
+A document for a registered graph keeps its schema and path. Its checked graph creates an analysis view.
 Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
 Use `import * as graaf from "@bosun-ai/graaf-lang"`. Set `schema` and `document` in `options`. For `suggestEdges`, use `sourceKind` and `targetKind`. For `compare`, use `renames` and `claims`.
 Use `const checked = doc.checked()`, `const view = checked.analysis()` and `const edit = doc.edit()`.
+
+In the tables, `schema` is the loaded `Schema` from the example.
+`info` is the `SchemaInfo` for a registered graph type.
 
 Queries take node IDs. Node and edge positions start at zero and follow declaration order.
 A selection narrows the current view. An empty list keeps no arrows.
@@ -114,11 +141,27 @@ Positions in paths still refer to the original graph.
 | `graaf_format::node_text` | `graaf.format.nodeText(node, options?)` | Format one node declaration without surrounding indentation. |
 | `graaf_format::with_syntax` | `graaf.format.withSyntax(source, options?)` | Read the checked graph, field ranges and syntax together. |
 
-### Inspect a schema
+### Load a project schema
 
 | Rust | Package | What it does |
 | --- | --- | --- |
-| `Schema::suggest_edges` | `schema.suggestEdges(options?)` | List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open. |
+| `Schema::definition` | `schema.definition` | Get an editable copy of the kinds, relations and rules. |
+| `Schema::expected` | `schema.expected(prefix)` | Suggest compatible arrows or target IDs at the cursor. |
+| `Schema::format` | `schema.format(document, source)` | Check a graph before formatting it as Graaf text. |
+| `Schema::from_json_at` | `graaf.Schema.fromJsonAt(document, source)` | Check a JSON string or an edited definition and return a new schema. |
+| `Schema::from_str_at` | `graaf.Schema.fromStrAt(document, source)` | Check a Schema document and keep the path on every error. |
+| `Schema::load` | `await graaf.Schema.load(path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
+| `Schema::name` | `schema.name` | Get the graph name expected before the opening brace. |
+| `Schema::parse` | `schema.parse(document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
+| `Schema::parse_with_spans` | `schema.parseWithSpans(document, source)` | Return the checked graph and UTF-8 byte ranges for its fields. |
+| `Schema::suggest_edges` | `schema.suggestEdges(options?)` | List compatible arrow names once, keeping the declared source and target pairs together. |
+| `Schema::to_string` | `schema.toString()` | Write the schema itself as a Graaf document. |
+
+### Inspect a registered graph type
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `SchemaInfo::suggest_edges` | `info.suggestEdges(options?)` | List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open. |
 | `FieldSet::resolve` | `fields.resolve(field)` | Resolve a field name or alias to its compact declaration, if it has one. |
 | `Declaration::is_reserved` | `declaration.isReserved(key)` | Check whether metadata would overwrite a required part of a field declaration. |
 | `EdgeVariant::accepts_source` | `variant.acceptsSource(sourceKind)` | Check whether an arrow may leave a node of this kind. |

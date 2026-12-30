@@ -167,7 +167,7 @@ pub(super) fn graph(c: &Container) -> Result<Tokens> {
         &quote! {
             type Node = #node;
             type Edge = <#edge_ty as IntoIterator>::Item;
-            const SCHEMA: ::graaf::Schema = ::graaf::Schema {
+            const SCHEMA: ::graaf::SchemaInfo = ::graaf::SchemaInfo {
                 header: &[#(#header),*], footer: &[#(#footer),*],
                 fields: #declarations,
                 name: #name, entry: #entry_key, nodes: #node_key, edges: #edge_key,

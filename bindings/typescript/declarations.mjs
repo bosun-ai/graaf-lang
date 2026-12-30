@@ -10,7 +10,7 @@ types.Span.tsType = "readonly [number, number]";
 types.Requirement.tsType = "string | Fact";
 types.Path.tsType = 'import("../graph.js").Path';
 
-process.stdout.write(await compile(schema, "Schema", {
+process.stdout.write(await compile(schema, "SchemaInfo", {
     additionalProperties: false,
     unreachableDefinitions: true,
     bannerComment: "",

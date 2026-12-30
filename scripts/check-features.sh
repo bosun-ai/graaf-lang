@@ -15,6 +15,7 @@ test "$(tree --features generate)" = "$(printf '%s\n' "$common" syn thiserror | 
 test "$(tree --features python)" = "$(printf '%s\n' "$common" pyo3 | LC_ALL=C sort)"
 test "$(tree --features typescript)" = "$(printf '%s\n' "$common" wasm-bindgen | LC_ALL=C sort)"
 
+cargo run --quiet --locked -p graaf-lang --example schema >/dev/null
 cargo check --locked -p graaf-lang --features edit
 cargo check --locked -p graaf-lang --features analysis
 cargo check --locked -p graaf-lang --features proofs

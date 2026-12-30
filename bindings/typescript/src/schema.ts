@@ -14,7 +14,7 @@ export interface DeclaredMap extends Omit<api.DeclaredMap, "declaration"> {
 
 export class FieldSet extends Map<string, Declaration> {
     readonly #schema: SchemaName;
-    constructor(schema: SchemaName, fields: api.Schema["fields"]) {
+    constructor(schema: SchemaName, fields: api.SchemaInfo["fields"]) {
         super();
         this.#schema = schema;
         for (const [field, record] of Object.entries(fields)) this.set(field, this.#declaration(field, record));
@@ -55,14 +55,14 @@ export class EdgeVariant {
     }
 }
 
-export interface Schema extends Omit<api.Schema, "fields" | "ports"> {
+export interface SchemaInfo extends Omit<api.SchemaInfo, "fields" | "ports"> {
     fields: FieldSet;
     ports: EdgeVariant[];
     suggestEdges(options?: {sourceKind?: string; targetKind?: string}): EdgeVariant[];
 }
 
 /** Inspect the selected vocabulary. Use schemars.schemaFor for JSON Schema. */
-export function schemaFor(schema: SchemaName = "Graph"): Schema {
+export function schemaFor(schema: SchemaName = "Graph"): SchemaInfo {
     const value = api.schema(schema);
     const ports = value.ports.map(port => new EdgeVariant(schema, port));
     return {

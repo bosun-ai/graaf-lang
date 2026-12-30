@@ -26,6 +26,13 @@ fn span(range: &std::ops::Range<usize>) -> [usize; 2] {
     [range.start, range.end]
 }
 
+pub(super) fn locations(fields: graaf::SourceMap) -> HashMap<String, [usize; 2]> {
+    fields
+        .into_iter()
+        .map(|(key, value)| (key, span(&value)))
+        .collect()
+}
+
 /// Edited text and all positions from the very same checked revision.
 #[derive(Serialize)]
 #[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
@@ -43,10 +50,7 @@ impl<G: GraphSchema> From<Document<G>> for Revision<G> {
         let comments = syntax.comments.iter().map(span).collect();
         let has_comments = doc.has_comments();
         let (source, checked, fields) = doc.into_parts();
-        let locations = fields
-            .into_iter()
-            .map(|(key, value)| (key, span(&value)))
-            .collect();
+        let locations = locations(fields);
         Self {
             source,
             located: Located {

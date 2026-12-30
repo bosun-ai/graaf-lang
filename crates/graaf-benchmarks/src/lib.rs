@@ -24,7 +24,8 @@ mod comparison;
 use graaf::Segment;
 #[path = "../../graaf-format/src/de.rs"]
 mod de;
-#[expect(dead_code, reason = "Successful reads skip the diagnostic replay pass")]
+#[path = "../../graaf-format/src/decode.rs"]
+mod decode;
 #[path = "../../graaf-format/src/diagnostic.rs"]
 mod diagnostic;
 #[expect(
@@ -34,10 +35,6 @@ mod diagnostic;
 #[path = "../../graaf-format/src/parser.rs"]
 mod parser;
 mod peg;
-#[expect(
-    dead_code,
-    reason = "The editor's key lookup is outside the comparison"
-)]
 #[path = "../../graaf-format/src/syntax.rs"]
 mod syntax;
 #[cfg(test)]

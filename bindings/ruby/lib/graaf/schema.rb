@@ -2,9 +2,9 @@
 
 module Graaf
   # Inspect field names, edge roles and rules for a registered graph.
-  def self.schema_for(name = "Graph") = Schema.new(name)
+  def self.schema_for(name = "Graph") = SchemaInfo.new(name)
 
-  class Schema
+  class SchemaInfo
     attr_reader :fields, :ports
 
     def initialize(schema)

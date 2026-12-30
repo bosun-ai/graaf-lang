@@ -2,6 +2,18 @@
 
 Graaf uses the handwritten reader. In this run it read all eight inputs faster than the experimental Pest reader. Checking the 100,000-edge code index took 84.47 ms with the handwritten reader and 254.21 ms with Pest. Both produced the same typed graph.
 
+## Reading a project schema
+
+Use the [schema benchmark](../crates/graaf-benchmarks/benches/schemas.rs) to measure a schema read separately from each graph read. Both readers use the same parser. One builds the derived [code index](../examples/codebase/schema.rs) and the other reads its [project schema](../examples/codebase/codebase.schema.graaf). The benchmark checks identical formatted output for all three inputs before timing. The payload types differ. For example, a use has a Rust enum in the derived graph and a string in the project graph.
+
+```sh
+cargo test -p graaf-benchmarks --benches --locked
+cargo bench -p graaf-benchmarks --bench schemas --locked
+cargo run --release -p graaf-benchmarks --example heap --locked -- schemas
+```
+
+The heap report separates loading the schema from the memory used by a checked graph. The latter excludes the source string and already loaded schema. Node IDs borrow the document. Kind names and record keys borrow the schema. Each row releases its temporary object as soon as the reader has checked its values. These native measurements exclude the cost of transferring data to another language.
+
 ## Reproduce the comparison
 
 Run from the Graaf workspace root on a quiet machine. The first command checks both suites without timing them.

@@ -30,3 +30,11 @@ if TYPE_CHECKING:
     path_parts: list[graaf.Segment | str | int] = [graaf.Segment("nodes"), 0, "label"]
     graaf.Segment.path(path_parts)
     document.edit().set(path_parts, "Start")
+
+    library = graaf.Schema.load("library.schema.graaf")
+    definition: graaf.SchemaDefinition = library.definition
+    definition["kinds"].append({"name": "Page", "definition": {"Node": "u32"}})
+    definition["kinds"].append({"name": "Bad", "definition": {"Node": "typo"}})  # type: ignore[typeddict-item]
+    novel: graaf.GraphInstance = library.parse("novel.graaf", "Library {}")
+    chapter: graaf.SchemaDocument = graaf.Document.parse("chapter.graaf", "Library {}", schema=library)
+    location: graaf.Span = chapter.locations()["nodes[0].id"]

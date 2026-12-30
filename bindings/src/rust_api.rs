@@ -152,6 +152,20 @@ impl Module<'_> {
                     .trait_
                     .as_ref()
                     .is_some_and(|(_, path, _)| path.is_ident("FromStr"));
+                if self.name == "format"
+                    && owner == "Schema"
+                    && block.trait_.as_ref().is_some_and(|(_, path, _)| {
+                        path.segments.last().is_some_and(|s| s.ident == "Display")
+                    })
+                {
+                    methods.insert(
+                        "Schema::to_string".into(),
+                        Method {
+                            doc: summary(&block.attrs),
+                            params: vec![],
+                        },
+                    );
+                }
                 if block.trait_.is_some() && !from_str {
                     return;
                 }

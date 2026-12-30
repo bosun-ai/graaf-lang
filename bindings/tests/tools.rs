@@ -347,6 +347,15 @@ fn the_rust_public_api_places_methods_on_the_same_owners_in_every_package() {
     assert!(definitions["Connection_Relation"]["properties"]["from"].is_object());
     assert!(definitions["Expected"]["oneOf"].is_array());
     assert!(definitions["Comparison"]["properties"]["changes"].is_object());
+    let file_methods = contract["schema_methods"].as_array().unwrap();
+    for method in file_methods {
+        let name = method["name"]
+            .as_str()
+            .unwrap()
+            .strip_prefix("schema_")
+            .unwrap();
+        assert_eq!(method["rust"], format!("Schema::{name}"));
+    }
     for schema in contract["graphs"].as_array().unwrap() {
         let ops = schema["operations"].as_array().unwrap();
         let rust = |name| {
@@ -356,7 +365,7 @@ fn the_rust_public_api_places_methods_on_the_same_owners_in_every_package() {
         };
         assert_eq!(rust("parse"), "graaf::from_str");
         assert_eq!(rust("format"), "graaf::to_string");
-        assert_eq!(rust("suggest_edges"), "Schema::suggest_edges");
+        assert_eq!(rust("suggest_edges"), "SchemaInfo::suggest_edges");
         assert_eq!(rust("accepts_source"), "EdgeVariant::accepts_source");
         assert_eq!(rust("accepts_target"), "EdgeVariant::accepts_target");
         assert_eq!(rust("edge_spans"), "Path::edge_spans");

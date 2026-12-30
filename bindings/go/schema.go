@@ -11,7 +11,7 @@ type Schemars struct{ engine *Engine }
 // Schemars returns the schema export operations.
 func (e *Engine) Schemars() Schemars { return Schemars{e} }
 
-// Vocabulary inspects Graaf identifiers.
+// Vocabulary reads schema files and inspects Graaf identifiers.
 type Vocabulary struct{ engine *Engine }
 
 // Schema returns the schema helpers for this engine.
@@ -24,10 +24,10 @@ type schemaOrigin struct {
 }
 
 // SchemaFor looks up a registered graph type, including field names and rules.
-func (e *Engine) SchemaFor(ctx context.Context, name SchemaName) (Schema, error) {
+func (e *Engine) SchemaFor(ctx context.Context, name SchemaName) (SchemaInfo, error) {
 	schema, err := e.schema(ctx, name)
 	if err != nil {
-		return Schema{}, err
+		return SchemaInfo{}, err
 	}
 	origin := schemaOrigin{engine: e, options: Options{Schema: schema.Name}}
 	schema.origin = origin
@@ -44,7 +44,7 @@ func (e *Engine) SchemaFor(ctx context.Context, name SchemaName) (Schema, error)
 }
 
 // SuggestEdges lists arrows allowed for the endpoint kinds known so far.
-func (s Schema) SuggestEdges(ctx context.Context, sourceKind, targetKind *string) ([]EdgeVariant, error) {
+func (s SchemaInfo) SuggestEdges(ctx context.Context, sourceKind, targetKind *string) ([]EdgeVariant, error) {
 	ports, err := s.origin.engine.suggestEdges(ctx, sourceKind, targetKind, s.origin.options)
 	for i := range ports {
 		ports[i].origin = s.origin

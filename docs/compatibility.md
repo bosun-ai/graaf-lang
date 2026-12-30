@@ -14,13 +14,23 @@ A Graaf document depends on the host's schema. Share that schema or its version 
 | Integration | Rust uses `graaf-lang` as its package and `graaf` in code | Keep consumers pinned during experiments and test the enabled features |
 | Foreign runtimes | The [shipped schemas](bindings.md) share Rust's reader and diagnostics | Install and run each artifact against the shared fixtures |
 
+## Reading schema files and upgrading from 0.1.1
+
+`Schema` now reads a project schema. `schema_for!` still returns the static description of a derived graph. Where you named its type explicitly, change `graaf::Schema` to `graaf::SchemaInfo`. Make the same change to the result type of `schemaFor` in TypeScript, `schema_for` in Python and Ruby, and `SchemaFor` in Go. Inferred calls need no changes.
+
+The [binding registry](bindings.md#bring-a-rust-schema) accepts separate schema operations by default. They cannot change the checks on named graphs. Hosts that only accept registered types can use `registry.registered_only()`.
+
+If you implement `GraphSchema` by hand, choose at most one of `unique_edges` and `edge_key`. Set `rules().edge_key` to the name of your callback to use it for checking and [comparison](differences.md#choosing-identities). The derive already sets this for you.
+
+The [schema reader](schema-files.md) borrows names from the loaded schema. Rust code using the `Node` trait should treat `kind_name()` as `&str` tied to the node. Names in `Expected::EdgeKind` have the lifetime of the completion result. If your application previously required `&'static str` in either place, borrow for the shorter lifetime or copy names you need to keep.
+
 ## Moving from the early language packages
 
 The language packages follow Rust’s public API. Replace the old top-level parser with `from_str` (`fromStr` in TypeScript or `engine.FromStr` in Go). Use `checked.graph()` to get an editable copy and `to_string` to write one. Use `checked.analysis()` for queries and `Document.parse` to keep source positions. Go exposes a single `Node.Requires` slice for both one fact and a conjunction. See [the package guide](bindings.md#start-from-the-rust-api) for each language’s spelling.
 
 ## Feature choices
 
-The default Rust package reads, checks and formats typed graphs. Only the analysis features build optional query indexes. The `edit` feature retains source, syntax and spans in a document. `analysis` enables graph queries, `proofs` adds independent policy queries, and `diff` includes those queries to compare guarantees. `petgraph` enables the graph adapter. `graaf-schemars` is separate. Go, Python, TypeScript and Ruby build from independent package features. The [binding registry](bindings.md#bring-a-rust-schema) requires Serde support on individual nodes and edges as well as the graph for source edits. No feature runs Lean in a host application.
+The default Rust package reads, checks and formats graphs with either Rust derives or schema files. Only the analysis features build optional query indexes. The `edit` feature retains source, syntax and spans in a document. `analysis` enables graph queries, `proofs` adds independent policy queries, and `diff` includes those queries to compare guarantees. `petgraph` enables the graph adapter. `graaf-schemars` is separate. Go, Python, TypeScript and Ruby build from independent package features. The [binding registry](bindings.md#bring-a-rust-schema) requires Serde support on individual nodes and edges as well as the graph for source edits. No feature runs Lean in a host application.
 
 ## Upgrading an application
 

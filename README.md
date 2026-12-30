@@ -11,7 +11,7 @@ the workflow.
 
 <!-- End of the introduction from src/intro.md -->
 
-[Install](#install) · [Try it in five languages](#find-the-shortcut) · [Language guide](docs/format.md) · [Rust schemas](docs/schema.md) · [Proofs](proofs/README.md) · [Benchmarks](docs/benchmarks.md)
+[Install](#install) · [Try it in five languages](#find-the-shortcut) · [Language guide](docs/format.md) · [Project schemas](docs/schema-files.md) · [Rust derives](docs/schema.md) · [Proofs](proofs/README.md) · [Benchmarks](docs/benchmarks.md)
 
 ## Why Graaf?
 
@@ -86,7 +86,7 @@ Dag {
 
 Each program below prints `start -> ship`, the counterexample. Delete the last arrow and run it again. The result is `proven`. This checks that the path visits review. Requiring a **passing result** is a [different policy](docs/queries.md).
 
-Rust lets you define your own graph types. The other packages ship with [three schemas](docs/bindings.md#the-shipped-graphs). Selecting `Dag` requires a valid entry, reachable nodes, no cycles and no repeated directed pairs. The caller chooses the schema. Changing the first line of the document cannot turn those checks off.
+All five languages can read a [project schema](docs/schema-files.md). This example uses a Rust derive and one of the [three built-in schemas](docs/bindings.md#the-shipped-graphs) in the other packages. Selecting `Dag` requires a valid entry, reachable nodes, no cycles and no repeated directed pairs. The caller chooses the schema. Changing the first line of the document cannot turn those checks off.
 
 ### Rust
 
@@ -253,6 +253,23 @@ Codebase {
 
 Each arrow creates one edge. The chain adds no direct link from `src` to `parse`. Reverse the declaration and the [schema](examples/codebase/schema.rs) rejects the endpoints. Try `line: -1` and the reader points to the number.
 
+You can describe the allowed connections in Graaf too. In a schema, a node names a kind and an arrow says which kinds it can connect.
+
+```graaf
+Schema {
+    name: "Codebase"
+    Directory: Node("String")
+    File: Node("String")
+    Symbol: Node("String")
+
+    Directory -edge("contains")-> File
+    File -edge("declares")-> Symbol { fields: { line: "u32" } }
+    File -edge("references")-> Symbol { value: "u32" }
+}
+```
+
+[Load a schema in Rust, TypeScript, Python, Ruby or Go](docs/schema-files.md) and change it without rebuilding your program. Try `cargo run --example schema` from a checkout. The [fuller schema](examples/codebase/codebase.schema.graaf) adds nested directories and links between symbols.
+
 | Try another graph | What it checks | Run from a checkout |
 | --- | --- | --- |
 | [Code index](examples/codebase/codebase.graaf) | Which kinds of nodes an arrow can connect | `cargo run --example codebase` |
@@ -274,6 +291,7 @@ The [Lean 4 proofs](proofs/README.md) cover the mathematical models. [Rust tests
 
 | Need | API |
 | --- | --- |
+| Load a [project schema](docs/schema-files.md) | `graaf::Schema::load(path)` |
 | Read a file and retain its path in errors | `graaf::from_file::<G>(path)` |
 | Write to a string or buffered destination | [`graaf::to_string(graph)` or `graaf::to_writer(writer, graph)`](docs/format.md#streaming-output) |
 | Read a named buffer, including borrowed IDs | `graaf::from_str_at::<G>(path, text)` |

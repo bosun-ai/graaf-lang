@@ -11,14 +11,16 @@ export interface SourceFile {
 
 /** Read a UTF-8 file without replacing invalid bytes or dropping its byte order mark. */
 export async function fromFile<S extends SchemaName = "Graph">(file: SourceFile, ...args: ReadArgs<S>): Promise<Checked<S>> {
-    let source: string;
+    return fromStrAt<S>(file.name, await readText(file), ...args);
+}
+
+export async function readText(file: SourceFile): Promise<string> {
     try {
         const bytes = await file.arrayBuffer();
-        source = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes);
+        return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes);
     } catch (error) {
         throw failure(file.name, "$", String(error));
     }
-    return fromStrAt<S>(file.name, source, ...args);
 }
 
 /** A text sink. Its write method may return a promise. */

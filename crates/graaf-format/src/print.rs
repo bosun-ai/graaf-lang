@@ -2,7 +2,7 @@ use super::Error;
 use graaf_schema::Segment;
 use graaf_schema::Segment::Field;
 use graaf_schema::{
-    Declaration, GraphSchema, Kind, Payload, Requirements, Schema, is_identifier as identifier,
+    Declaration, GraphSchema, Kind, Payload, Requirements, SchemaInfo, is_identifier as identifier,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -150,7 +150,12 @@ fn sorted(map: Object) -> Vec<(String, Value)> {
     pairs
 }
 
-fn graph_field(text: &mut String, field: &str, value: Value, schema: &Schema) -> Result<(), Error> {
+fn graph_field(
+    text: &mut String,
+    field: &str,
+    value: Value,
+    schema: &SchemaInfo,
+) -> Result<(), Error> {
     if !identifier(field) || (field == "entry" && schema.entry.is_some()) {
         return Err(Error::new(0..0, format!("invalid graph field '{field}'")));
     }
@@ -313,9 +318,22 @@ fn action(map: &mut Object, kinds: &'static [Kind]) -> Result<(&'static Kind, Va
     Ok((kind, map.remove(kind.field).unwrap_or_default()))
 }
 
-fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<(), Error> {
+pub(super) fn node_head(text: &mut String, id: &str, entry: bool, kind: &str) {
+    let prefix = if id == "entry" && entry { "node " } else { "" };
+    let _ = write!(text, "\n    {prefix}{id}: {kind}");
+}
+
+pub(super) fn payload(text: &mut String, value: &Value, record: bool) {
+    text.push(if record { ' ' } else { '(' });
+    data(text, value, 1);
+    if !record {
+        text.push(')');
+    }
+}
+
+fn write_node(text: &mut String, mut node: Object, schema: &SchemaInfo) -> Result<(), Error> {
     let id = take_id(&mut node, schema.id)?;
-    let (kind, payload) = if let Some(key) = schema.action {
+    let (kind, mut value) = if let Some(key) = schema.action {
         match node.remove(key) {
             Some(Value::String(tag)) => {
                 let unit = schema
@@ -333,31 +351,17 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
     } else {
         action(&mut node, schema.kinds)?
     };
-    let prefix = if id == "entry" && schema.entry.is_some() {
-        "node "
-    } else {
-        ""
-    };
-    let _ = write!(text, "\n    {prefix}{id}: {}", kind.name);
-    let mut payload = payload;
+    node_head(text, &id, schema.entry.is_some(), kind.name);
     if let Some(arg) = kind.positional
-        && let Some(map) = payload.as_object_mut()
-        && let Some(value) = map.remove(arg.field)
+        && let Some(map) = value.as_object_mut()
+        && let Some(argument) = map.remove(arg.field)
     {
-        text.push('(');
-        data(text, &value, 1);
-        text.push(')');
+        payload(text, &argument, false);
         if !map.is_empty() {
-            text.push(' ');
-            data(text, &payload, 1);
+            payload(text, &value, true);
         }
-    } else if payload.is_object() {
-        text.push(' ');
-        data(text, &payload, 1);
     } else if !kind.unit {
-        text.push('(');
-        data(text, &payload, 1);
-        text.push(')');
+        payload(text, &value, value.is_object());
     }
     if let Some(key) = schema.requires
         && let Some(value) = node.remove(key)
@@ -391,9 +395,27 @@ fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<()
 
 /// Only the last target and final line width survive across arrows.
 #[derive(Default)]
-struct Chain {
-    previous: Option<String>,
+pub(super) struct Chain<T = String> {
+    previous: Option<T>,
     width: usize,
+}
+
+impl<T: AsRef<str>> Chain<T> {
+    pub(super) fn start(&self, text: &mut String, from: &str) -> usize {
+        let start = text.len();
+        if self.previous.as_ref().map(AsRef::as_ref) != Some(from) || self.width > 90 {
+            let _ = write!(text, "\n    {from}");
+        }
+        start
+    }
+
+    pub(super) fn finish(&mut self, text: &str, start: usize, to: T) {
+        let added = &text[start..];
+        self.width = added
+            .rsplit_once('\n')
+            .map_or(self.width + added.len(), |(_, line)| line.len());
+        self.previous = Some(to);
+    }
 }
 
 impl Chain {
@@ -401,30 +423,23 @@ impl Chain {
         &mut self,
         text: &mut String,
         mut edge: Object,
-        schema: &Schema,
+        schema: &SchemaInfo,
     ) -> Result<(), Error> {
-        let start = text.len();
         let from = take_id(&mut edge, schema.from)?;
         let to = take_id(&mut edge, schema.to)?;
-        if self.previous.as_ref() != Some(&from) || self.width > 90 {
-            let _ = write!(text, "\n    {from}");
-        }
+        let start = self.start(text, &from);
         write_arrow(text, &mut edge, schema)?;
         text.push_str(&to);
         if !edge.is_empty() {
             text.push(' ');
             data(text, &Value::Object(edge), 1);
         }
-        let added = &text[start..];
-        self.width = added
-            .rsplit_once('\n')
-            .map_or(self.width + added.len(), |(_, line)| line.len());
-        self.previous = Some(to);
+        self.finish(text, start, to);
         Ok(())
     }
 }
 
-fn write_arrow(text: &mut String, edge: &mut Object, schema: &Schema) -> Result<(), Error> {
+fn write_arrow(text: &mut String, edge: &mut Object, schema: &SchemaInfo) -> Result<(), Error> {
     let Some(key) = schema.port else {
         text.push_str(" -> ");
         return Ok(());
@@ -448,20 +463,20 @@ fn write_arrow(text: &mut String, edge: &mut Object, schema: &Schema) -> Result<
         text.push_str(" -> ");
         return Ok(());
     };
-    let _ = write!(text, " -{}", kind.name);
-    if let Some(Value::Object(mut object)) = edge.remove(key) {
-        let payload = object.remove(kind.field).expect("matched edge variant");
-        if kind.payload == Payload::Record {
-            text.push(' ');
-            data(text, &payload, 1);
-        } else {
-            text.push('(');
-            data(text, &payload, 1);
-            text.push(')');
+    let value = edge.remove(key);
+    let value = value.as_ref().and_then(|v| v.get(kind.field));
+    named_arrow(text, kind.name, |text| {
+        if let Some(value) = value {
+            payload(text, value, kind.payload == Payload::Record);
         }
-    }
-    text.push_str("-> ");
+    });
     Ok(())
+}
+
+pub(super) fn named_arrow(text: &mut String, name: &str, write_payload: impl FnOnce(&mut String)) {
+    let _ = write!(text, " -{name}");
+    write_payload(text);
+    text.push_str("-> ");
 }
 
 fn ordered(map: &Object) -> Vec<(&String, &Value)> {
@@ -470,39 +485,57 @@ fn ordered(map: &Object) -> Vec<(&String, &Value)> {
     pairs
 }
 
+pub(super) fn fields<'a>(
+    text: &mut String,
+    entries: impl ExactSizeIterator<Item = (&'a str, &'a Value)> + Clone,
+    depth: usize,
+) {
+    if entries.len() == 0 {
+        text.push_str("{}");
+        return;
+    }
+    let compact = entries.len() <= 2
+        && entries.clone().all(|(_, v)| {
+            !v.is_object()
+                && !v.is_array()
+                && v.as_str()
+                    .is_none_or(|s| s.len() <= 40 && !s.contains('\n'))
+        });
+    let pad = if compact {
+        String::new()
+    } else {
+        "    ".repeat(depth)
+    };
+    text.push('{');
+    for (i, (field, v)) in entries.enumerate() {
+        if compact {
+            if i != 0 {
+                text.push(',');
+            }
+            text.push(' ');
+        } else {
+            let _ = write!(text, "\n{pad}    ");
+        }
+        key(text, field);
+        text.push_str(": ");
+        data(text, v, depth + 1);
+    }
+    if compact {
+        text.push(' ');
+    } else {
+        let _ = write!(text, "\n{pad}");
+    }
+    text.push('}');
+}
+
 fn data(text: &mut String, value: &Value, depth: usize) {
     match value {
         Value::String(s) if crate::block::write(text, s, depth) => {}
-        Value::Object(map) if !map.is_empty() => {
-            let compact = map.len() <= 2
-                && map.values().all(|v| {
-                    !v.is_object()
-                        && !v.is_array()
-                        && v.as_str()
-                            .is_none_or(|s| s.len() <= 40 && !s.contains('\n'))
-                });
-            let pad = "    ".repeat(depth);
-            text.push('{');
-            for (i, (field, v)) in ordered(map).into_iter().enumerate() {
-                if compact {
-                    if i != 0 {
-                        text.push(',');
-                    }
-                    text.push(' ');
-                } else {
-                    let _ = write!(text, "\n{pad}    ");
-                }
-                key(text, field);
-                text.push_str(": ");
-                data(text, v, depth + 1);
-            }
-            if compact {
-                text.push(' ');
-            } else {
-                let _ = write!(text, "\n{pad}");
-            }
-            text.push('}');
-        }
+        Value::Object(map) => fields(
+            text,
+            ordered(map).into_iter().map(|(k, v)| (k.as_str(), v)),
+            depth,
+        ),
         Value::Array(values) => {
             let wrap = values.len() > 5
                 || values.iter().any(|v| {

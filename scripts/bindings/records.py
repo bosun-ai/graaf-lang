@@ -30,7 +30,7 @@ def record(node):
 
 
 def schema(api, *, name_variants=False):
-    """Use Schema as the root. The other operations refer to definitions by name."""
+    """Use SchemaInfo as the root. The other operations refer to definitions by name."""
     definitions = {"Json": {}, "Span": {
         "type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2,
         "description": summary(api.types["Span"]),
@@ -53,4 +53,4 @@ def schema(api, *, name_variants=False):
             definitions[name] = {"oneOf": variants, "description": summary(value)}
         else:
             definitions[name] = record(value)
-    return {"title": "Schema", **definitions.pop("Schema"), "$defs": definitions}
+    return {"title": "SchemaInfo", **definitions.pop("SchemaInfo"), "$defs": definitions}

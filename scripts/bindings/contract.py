@@ -139,11 +139,11 @@ class Operation:
 
     @property
     def owner(self):
-        return self.rust.split("::")[0]
+        return self.rust.rsplit("::", 1)[0]
 
     @property
     def method(self):
-        return self.rust.split("::")[1]
+        return self.rust.rsplit("::", 1)[1]
 
     @property
     def needs_request(self):
@@ -177,7 +177,7 @@ class Contract:
         self.schemas = [graph["name"] for graph in raw["graphs"]]
         self.default = self.schemas[0]
         self.types["SchemaName"] = {"enum": self.schemas, "description": "A schema registered in this package."}
-        self.types["Schema"]["properties"]["name"].update(ref("SchemaName"))
+        self.types["SchemaInfo"]["properties"]["name"].update(ref("SchemaName"))
         self.types["Span"] = {"type": "span", "description": "A pair of UTF-8 byte offsets with an exclusive end."}
         self.operations = []
         self.families = {}
@@ -195,6 +195,7 @@ class Contract:
             assert all(entry["name"] == op["name"] for entry in group)
             assert all(entry["rust"] == op["rust"] for entry in group)
             self.operations.append(Operation(op["name"], op["doc"], args, result, op["rust"]))
+        self.operations.extend(Operation(**op) for op in raw["schema_methods"])
         self.edits = []
         for record in alternatives(self.types["EditOperation"]):
             method = record["properties"]["op"]["const"]
@@ -228,7 +229,7 @@ class Contract:
     @property
     def exported(self):
         """Models exported directly by Python and TypeScript, excluding wrappers and request types."""
-        private = {"Requirements", "Diagnostic", "DeclaredMap", "Schema", "EdgeVariant", "Declaration", "Segment",
+        private = {"Requirements", "Diagnostic", "DeclaredMap", "SchemaInfo", "EdgeVariant", "Declaration", "Segment",
                    "Preview", "Requirement", "RequirementParts", "Reachability", "Token",
                    "Comparison", "Change", "Rename", "Policy", "Status"}
         return {name: node for name, node in self.types.items()

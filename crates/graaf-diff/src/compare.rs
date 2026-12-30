@@ -4,7 +4,7 @@ use crate::{
 };
 use graaf_analysis::{Analyze, Claim};
 use graaf_core::Checked;
-use graaf_schema::{Edge, GraphSchema, Node};
+use graaf_schema::{Edge, GraphSchema, Node, Rules};
 use serde::Serialize;
 
 /// Data changes and policy results for two checked graphs.
@@ -93,8 +93,8 @@ impl<'a> Comparison<'a> {
 /// # Errors
 ///
 /// Return an error for an ambiguous or missing rename, a serialization
-/// failure or data inconsistent with the checked graph. A claim that
-/// cannot run appears in the report as [`Status::Invalid`] or
+/// failure, different edge identity rules or data inconsistent with the
+/// checked graph. A claim that cannot run appears as [`Status::Invalid`] or
 /// [`Status::Unsupported`].
 pub fn compare<'a, G: GraphSchema + Serialize>(
     before: &Checked<G>,
@@ -148,7 +148,8 @@ pub fn compare<'a, G: GraphSchema + Serialize>(
 /// # Errors
 ///
 /// Return an error for an empty key, a duplicate key on either side,
-/// a serialization failure or data inconsistent with the checked graph.
+/// a serialization failure, different edge identity rules or data
+/// inconsistent with the checked graph.
 pub fn compare_by<G: GraphSchema + Serialize>(
     before: &Checked<G>,
     after: &Checked<G>,
@@ -172,6 +173,20 @@ fn compare_items<G: GraphSchema + Serialize>(
     current: &Names<'_>,
     changes: &mut Vec<Change>,
 ) -> Result<(), Error> {
+    let before = old.rules();
+    let after = new.rules();
+    if before.unique_edges != after.unique_edges {
+        return Err(Error::at(
+            "after.rules.unique_edges",
+            "both revisions must use the same unique_edges setting",
+        ));
+    }
+    if before.edge_key != after.edge_key {
+        return Err(Error::at(
+            "after.rules.edge_key",
+            "both revisions must use the same edge key",
+        ));
+    }
     let mut a = Payload::read("before", old, names)?;
     let mut b = Payload::read("after", new, current)?;
     a.compare_fields(&mut b, changes);
@@ -201,7 +216,12 @@ fn compare_items<G: GraphSchema + Serialize>(
         changes,
     );
 
-    let edges = Matching::new(&keys(old, names), &keys(new, current), &a.edges, &b.edges);
+    let edges = Matching::new(
+        &keys(old, names, before),
+        &keys(new, current, after),
+        &a.edges,
+        &b.edges,
+    );
     edges.report(
         G::SCHEMA.edges,
         a.edges,
@@ -245,15 +265,30 @@ impl Edit {
 fn keys<'a, G: GraphSchema>(
     graph: &'a G,
     names: &'a Names<'_>,
+    rules: Rules,
 ) -> Vec<impl Eq + std::hash::Hash + 'a> {
+    #[derive(PartialEq, Eq, Hash)]
+    enum Key<K> {
+        Endpoints,
+        Kind(Option<&'static str>),
+        Host(K),
+    }
+
     graph
         .edges()
         .iter()
         .map(|edge| {
+            let key = if rules.unique_edges {
+                Key::Endpoints
+            } else if rules.edge_key.is_some() {
+                Key::Host(G::edge_key(edge))
+            } else {
+                Key::Kind(edge.port())
+            };
             (
                 names.resolve(edge.source_id()),
                 names.resolve(edge.target_id()),
-                (!G::SCHEMA.rules.unique_edges).then(|| G::edge_key(edge)),
+                key,
             )
         })
         .collect()

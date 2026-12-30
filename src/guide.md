@@ -2,6 +2,10 @@ In Rust, your types define which nodes and edges are allowed. Graaf resolves
 references and checks your rules before returning a [`Checked`] graph.
 Reading a graph never runs its nodes.
 
+You can also [describe your graph in Graaf](https://github.com/bosun-ai/graaf-lang/blob/main/docs/schema-files.md).
+Use [`Schema::load`] and [`Schema::parse`] with the default features
+to check documents against the same schema in all five languages.
+
 # Read a graph
 
 Import the `graaf-lang` package as `graaf`. The
@@ -65,7 +69,7 @@ Change `minutes` to `-1` and the error points to the incompatible value.
 | Verify that a node reaches every other node | [`Checked::reachability_from`], [`Reachability::verify`] |
 | Write to a string or a stream | [`to_string`], [`to_writer`] |
 | Highlight an error or look up a field | [`Error::span`], [`from_str_with_spans`], [`Segment`] |
-| Offer editor completions | [`expected`], [`Schema::suggest_edges`] |
+| Offer editor completions | [`expected`], [`SchemaInfo::suggest_edges`], [`Schema::suggest_edges`] |
 | Inspect the contract without a graph | [`schema_for!`] |
 
 # Define a schema

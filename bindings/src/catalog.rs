@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod checkpoint;
+#[cfg(test)]
+mod schema_files;
 
 use graaf::{Edge, GraphSchema, Requirements};
 use graaf_bindings::{Registry, graphs};

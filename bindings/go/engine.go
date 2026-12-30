@@ -62,16 +62,17 @@ func (e *Engine) Close(ctx context.Context) error {
 // Options selects a host type and the source path for diagnostics.
 // The zero value selects Graph and <memory>. No path is opened by the reader.
 type Options struct {
-	Schema   SchemaName `json:"schema"`
+	Schema   SchemaName `json:"schema,omitempty"`
 	Document string     `json:"document"`
 }
 
 type request struct {
 	Options
-	Op     string         `json:"op"`
-	Source *string        `json:"source,omitempty"`
-	Graph  *Graph         `json:"graph,omitempty"`
-	Args   map[string]any `json:"args,omitempty"`
+	schemaFile bool
+	Op         string         `json:"op"`
+	Source     *string        `json:"source,omitempty"`
+	Graph      *Graph         `json:"graph,omitempty"`
+	Args       map[string]any `json:"args,omitempty"`
 }
 
 // A nil Go slice represents an empty collection in Graaf. JSON would encode it as null.
@@ -106,6 +107,9 @@ func validPosition(index int) bool {
 func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
 	var zero T
 	req.Options = req.Options.defaults()
+	if req.schemaFile {
+		req.Schema = ""
+	}
 	if err := ctx.Err(); err != nil {
 		return zero, fmt.Errorf("%s: $: %w", req.Document, err)
 	}

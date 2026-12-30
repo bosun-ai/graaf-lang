@@ -95,14 +95,63 @@ The example prints `start -> ship`. After the edit removes that shortcut,
 the same claim returns `proven`. The original document still has all three arrows.
 Compare the [Rust example](https://github.com/bosun-ai/graaf-lang/blob/main/bindings/src/catalog/checkpoint.rs).
 
+## Define your own graph
+
+A [Graaf schema](https://github.com/bosun-ai/graaf-lang/blob/main/docs/schema-files.md) is a graph too.
+Save [codebase.schema.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/schema/codebase.schema.graaf)
+and [example.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/schema/example.graaf) together.
+This program checks the file and prints `declares`. Change `42` to `-1` to see a type error.
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+    "os"
+
+    "github.com/bosun-ai/graaf-lang/bindings/go"
+)
+
+func main() {
+    ctx := context.Background()
+    engine, err := graaf.New(ctx)
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer engine.Close(ctx)
+
+    schema, err := engine.Schema().Load(ctx, "codebase.schema.graaf")
+    if err != nil {
+        log.Fatal(err)
+    }
+    source, err := os.ReadFile("example.graaf")
+    if err != nil {
+        log.Fatal(err)
+    }
+    graph, err := schema.Parse(ctx, "example.graaf", string(source))
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println(graph.Edges[1].Kind)
+}
+```
+
+A loaded schema returns a snapshot with nodes, edges and outgoing links.
+For analysis, edits and comparisons, use a built-in or registered graph type.
+
 ## API reference
 
-Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
-A document keeps its schema and path. Its checked graph creates an analysis view.
+For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
+A document for a registered graph keeps its schema and path. Its checked graph creates an analysis view.
 Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
 Use `graaf.New(ctx)` once, then defer `engine.Close(ctx)`. Set `Schema` and `Document` in `graaf.Options`. Calls that enter Rust return an error as their last result.
 Use `checked := doc.Checked()`, `view := checked.Analysis()` and `edit := doc.Edit()`.
+
+In the tables, `schema` is the loaded `Schema` from the example.
+`info` is the `SchemaInfo` for a registered graph type.
 
 Queries take node IDs. Node and edge positions start at zero and follow declaration order.
 A selection narrows the current view. An empty list keeps no arrows.
@@ -128,11 +177,28 @@ Positions in paths still refer to the original graph.
 | `graaf_format::node_text` | `engine.Format().NodeText(ctx, node, opts)` | Format one node declaration without surrounding indentation. |
 | `graaf_format::with_syntax` | `engine.Format().WithSyntax(ctx, source, opts)` | Read the checked graph, field ranges and syntax together. |
 
-### Inspect a schema
+### Load a project schema
 
 | Rust | Package | What it does |
 | --- | --- | --- |
-| `Schema::suggest_edges` | `schema.SuggestEdges(ctx, sourceKind, targetKind)` | List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open. |
+| `Schema::definition` | `schema.Definition()` | Get an editable copy of the kinds, relations and rules. |
+| `Schema::expected` | `schema.Expected(ctx, prefix)` | Suggest compatible arrows or target IDs at the cursor. |
+| `Schema::format` | `schema.Format(ctx, document, source)` | Check a graph before formatting it as Graaf text. |
+| `Schema::from_json_at` | `engine.Schema().FromJSONAt(ctx, document, source)` | Read the JSON representation of a Graaf schema, including its endpoint pairs. |
+| `Schema::try_from` | `engine.Schema().FromDefinition(ctx, document, definition)` | Check an edited definition and return a new schema. |
+| `Schema::from_str_at` | `engine.Schema().FromStrAt(ctx, document, source)` | Check a Schema document and keep the path on every error. |
+| `Schema::load` | `engine.Schema().Load(ctx, path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
+| `Schema::name` | `schema.Name()` | Get the graph name expected before the opening brace. |
+| `Schema::parse` | `schema.Parse(ctx, document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
+| `Schema::parse_with_spans` | `schema.ParseWithSpans(ctx, document, source)` | Return the checked graph and UTF-8 byte ranges for its fields. |
+| `Schema::suggest_edges` | `schema.SuggestEdges(ctx, sourceKind, targetKind)` | List compatible arrow names once, keeping the declared source and target pairs together. |
+| `Schema::to_string` | `schema.ToString(ctx)` | Write the schema itself as a Graaf document. |
+
+### Inspect a registered graph type
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `SchemaInfo::suggest_edges` | `info.SuggestEdges(ctx, sourceKind, targetKind)` | List arrows compatible with the endpoint kinds known so far. Omit a kind to leave it open. |
 | `FieldSet::resolve` | `fields.Resolve(ctx, field)` | Resolve a field name or alias to its compact declaration, if it has one. |
 | `Declaration::is_reserved` | `declaration.IsReserved(ctx, key)` | Check whether metadata would overwrite a required part of a field declaration. |
 | `EdgeVariant::accepts_source` | `variant.AcceptsSource(ctx, sourceKind)` | Check whether an arrow may leave a node of this kind. |

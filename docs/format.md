@@ -1,6 +1,6 @@
 # Writing a Graaf document
 
-A document contains one graph. The name before the opening brace identifies the graph type. The consuming program chooses the Rust type and its rules. The name must match that type's schema.
+A document contains one graph. The name before the opening brace identifies the graph type. The consuming program chooses a [project schema written in Graaf](schema-files.md) or a [Rust type](schema.md). The name must match the chosen schema.
 
 ```text
 Pipeline {

@@ -302,3 +302,134 @@ fn a_host_can_explicitly_match_stable_keys_even_when_aliases_are_reused() {
     let error = compare_by(&a, &b, |_| "same".to_string()).unwrap_err();
     assert_eq!(error.path(), "before.nodes[1].id");
 }
+
+#[derive(Debug, serde::Serialize)]
+#[serde(transparent)]
+struct Project {
+    graph: Codebase,
+    #[serde(skip)]
+    rules: graaf::Rules,
+}
+
+impl graaf::GraphSchema for Project {
+    type Node = code::Entity;
+    type Edge = code::Link;
+    const SCHEMA: graaf::SchemaInfo = Codebase::SCHEMA;
+
+    fn nodes(&self) -> &[Self::Node] {
+        &self.graph.nodes
+    }
+    fn edges(&self) -> &[Self::Edge] {
+        &self.graph.edges
+    }
+    fn rules(&self) -> graaf::Rules {
+        self.rules
+    }
+
+    fn edge_key(edge: &Self::Edge) -> impl Eq + std::hash::Hash {
+        match edge.relation {
+            code::Relation::Declares { line } | code::Relation::References(line) => Some(line),
+            _ => None,
+        }
+    }
+}
+
+fn project(edges: &str, rules: graaf::Rules) -> Result<graaf::Checked<Project>, graaf::Violation> {
+    let source = format!(r#"Codebase {{ f: File("lib.rs") s: Symbol("read") {edges} }}"#);
+    let graph = from_str::<Codebase>(&source).unwrap().into_inner();
+    graaf::Checked::new(Project { graph, rules })
+}
+
+#[test]
+fn checking_and_comparing_agree_when_an_instance_requires_unique_pairs() {
+    let rules = graaf::Rules {
+        unique_edges: true,
+        ..Default::default()
+    };
+    let both = "f -references(1)-> s f -declares { line: 2 }-> s";
+    assert_eq!(project(both, rules).unwrap_err().path, "edges[1].to");
+    let before = project("f -references(1)-> s", rules).unwrap();
+    let after = project("f -declares { line: 2 }-> s", rules).unwrap();
+    let report = compare(&before, &after, &[], &[]).unwrap();
+    assert!(
+        matches!(
+            report.changes(),
+            [Change::Edge {
+                edit: Edit::Updated { .. },
+                ..
+            }]
+        ),
+        "{report}"
+    );
+}
+
+#[test]
+fn a_host_key_only_affects_comparisons_when_the_graph_selects_it() {
+    let change = |rules| {
+        let before = project("f -references(1)-> s", rules).unwrap();
+        let after = project("f -references(2)-> s", rules).unwrap();
+        graaf::diff::compare_by(&before, &after, |node| node.id.clone()).unwrap()
+    };
+    let by_kind = change(graaf::Rules::default());
+    assert!(matches!(
+        by_kind.changes(),
+        [Change::Edge {
+            edit: Edit::Updated { .. },
+            ..
+        }]
+    ));
+    let by_line = change(graaf::Rules {
+        edge_key: Some("line"),
+        ..Default::default()
+    });
+    assert!(matches!(
+        by_line.changes(),
+        [
+            Change::Edge {
+                edit: Edit::Removed { .. },
+                ..
+            },
+            Change::Edge {
+                edit: Edit::Added { .. },
+                ..
+            },
+        ]
+    ));
+}
+
+#[test]
+fn comparison_rejects_revisions_that_disagree_about_edge_identity() {
+    let before = project("", graaf::Rules::default()).unwrap();
+    for (rules, field) in [
+        (
+            graaf::Rules {
+                unique_edges: true,
+                ..Default::default()
+            },
+            "after.rules.unique_edges",
+        ),
+        (
+            graaf::Rules {
+                edge_key: Some("line"),
+                ..Default::default()
+            },
+            "after.rules.edge_key",
+        ),
+    ] {
+        let after = project("", rules).unwrap();
+        assert_eq!(
+            compare(&before, &after, &[], &[]).unwrap_err().path(),
+            field
+        );
+    }
+}
+
+#[test]
+fn an_instance_cannot_require_unique_pairs_and_also_distinguish_parallel_edges() {
+    let rules = graaf::Rules {
+        unique_edges: true,
+        edge_key: Some("line"),
+        ..Default::default()
+    };
+    assert_eq!(project("", rules).unwrap_err().path, "rules.edge_key");
+}

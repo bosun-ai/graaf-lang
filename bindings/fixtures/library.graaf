@@ -1,0 +1,9 @@
+Library {
+    writer: Author("Ursula K. Le Guin")
+    book: Book { title: "A Wizard of Earthsea", year: 1968 }
+    press: Publisher
+    first: Edition("Montréal")
+
+    writer -owns { since: 1968 }-> book
+    press -owns { since: 1971 }-> first
+}

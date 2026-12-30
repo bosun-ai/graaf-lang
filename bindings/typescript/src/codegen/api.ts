@@ -457,6 +457,76 @@ export type Expected =
           path: string;
       };
 /**
+ * The data a node declaration must supply.
+ */
+export type NodeShape =
+    /**
+     * A bare kind, such as a leaf with no data.
+     */
+    | "Unit"
+    /**
+     * A single value in parentheses.
+     */
+    | {
+          Node: Scalar;
+      }
+    /**
+     * A set of required, named fields in braces.
+     */
+    | {
+          Record: {
+              [k: string]: Scalar;
+          };
+      };
+/**
+ * Supported scalar types. Integer types use the ranges of the corresponding Rust types.
+ */
+export type Scalar =
+    /**
+     * UTF-8 text.
+     */
+    | "String"
+    /**
+     * A value decoded as `bool`.
+     */
+    | "bool"
+    /**
+     * A value decoded as `u8`.
+     */
+    | "u8"
+    /**
+     * A value decoded as `u16`.
+     */
+    | "u16"
+    /**
+     * A value decoded as `u32`.
+     */
+    | "u32"
+    /**
+     * A value decoded as `u64`.
+     */
+    | "u64"
+    /**
+     * A value decoded as `i8`.
+     */
+    | "i8"
+    /**
+     * A value decoded as `i16`.
+     */
+    | "i16"
+    /**
+     * A value decoded as `i32`.
+     */
+    | "i32"
+    /**
+     * A value decoded as `i64`.
+     */
+    | "i64"
+    /**
+     * A value decoded as `f64`.
+     */
+    | "f64";
+/**
  * Either every node in topological order or a cycle that prevents such an order.
  */
 export type Order =
@@ -467,6 +537,16 @@ export type Order =
           cycle: Path;
           path: string;
       };
+/**
+ * The arrow that names a relationship in a project schema.
+ */
+export type RelationShape =
+    /**
+     * Allow a named structural edge between the two kinds.
+     */
+    {
+        edge: string;
+    };
 /**
  * A literal field or key, or a zero-based list index.
  */
@@ -495,7 +575,7 @@ export type Verdict =
 /**
  * The field names, allowed variants and rules of one graph type.
  */
-export interface Schema {
+export interface SchemaInfo {
     /**
      * Name before the opening brace, such as `Metro` in `Metro { ... }`.
      */
@@ -864,6 +944,24 @@ export interface Diagnostic {
     conflict?: Conflict;
 }
 /**
+ * One checked arrow in document order.
+ */
+export interface EdgeInstance {
+    /**
+     * Source node ID.
+     */
+    from: string;
+    /**
+     * Target node ID.
+     */
+    to: string;
+    /**
+     * Relationship name written on the arrow.
+     */
+    kind: string;
+    payload: Json;
+}
+/**
  * A walk and the result of each transition. Structural paths have no outcomes.
  */
 export interface Trace {
@@ -894,6 +992,33 @@ export interface Graph {
     };
 }
 /**
+ * A checked graph with outgoing links indexed by source position.
+ */
+export interface GraphInstance {
+    name: string;
+    entry: string | null;
+    nodes: NodeInstance[];
+    edges: EdgeInstance[];
+    /**
+     * For each node position, the target and edge positions in document order.
+     */
+    outgoing: IndexedLink[][];
+}
+/**
+ * A node's ID, declared kind and checked payload.
+ */
+export interface NodeInstance {
+    /**
+     * Identifier used by arrows and the entry.
+     */
+    id: string;
+    /**
+     * Name of the declared kind.
+     */
+    kind: string;
+    payload: Json;
+}
+/**
  * A neighbor and arrow given as positions in their original collections.
  */
 export interface IndexedLink {
@@ -905,6 +1030,31 @@ export interface IndexedLink {
      * Position of the arrow in the edge collection.
      */
     edge: number;
+}
+/**
+ * A checked project graph and the locations of its fields in the original text.
+ */
+export interface GraphRead {
+    graph: GraphInstance;
+    /**
+     * Half-open UTF-8 byte ranges by field path.
+     */
+    locations: {
+        [k: string]: Span;
+    };
+}
+/**
+ * A node in the type graph. Its name is the kind used in each instance.
+ */
+export interface KindDefinition {
+    /**
+     * Kind name, such as `Town`.
+     */
+    name: string;
+    /**
+     * Data supplied after the kind name.
+     */
+    definition: NodeShape;
 }
 /**
  * One adjacent node and the arrow that reaches it.
@@ -1056,6 +1206,30 @@ export interface Reachability {
     tree_edges: number[];
 }
 /**
+ * One directed pair of allowed node kinds with an optional arrow payload.
+ */
+export interface RelationDefinition {
+    /**
+     * Source kind name.
+     */
+    from: string;
+    /**
+     * Target kind name.
+     */
+    to: string;
+    /**
+     * Name of the arrow in an instance.
+     */
+    definition: RelationShape;
+    /**
+     * Required fields for a record on the arrow. Leave empty for a bare or scalar arrow.
+     */
+    fields?: {
+        [k: string]: Scalar;
+    };
+    value?: Scalar;
+}
+/**
  * An explicit node ID change from one checked revision to the next.
  */
 export interface Rename {
@@ -1089,6 +1263,44 @@ export interface RevisionGraph {
 export interface RevisionMultigraph {
     source: string;
     located: LocatedMultigraph;
+}
+/**
+ * Editable data describing node kinds, allowed connections and graph rules.
+ */
+export interface SchemaDefinition {
+    /**
+     * Graph name before the opening brace in an instance.
+     */
+    name: string;
+    /**
+     * Kinds in declaration order.
+     */
+    kinds: KindDefinition[];
+    /**
+     * Allowed pairs in declaration order.
+     */
+    relations: RelationDefinition[];
+    /**
+     * Checks applied to each instance.
+     */
+    rules?: SchemaRules;
+}
+/**
+ * Structural rules for graph instances. Each defaults to false.
+ */
+export interface SchemaRules {
+    /**
+     * Reject every directed cycle, including self-loops.
+     */
+    acyclic?: boolean;
+    /**
+     * Require an entry that reaches every node.
+     */
+    reachable?: boolean;
+    /**
+     * Allow at most one edge per ordered pair of node IDs.
+     */
+    unique_edges?: boolean;
 }
 /**
  * Source keys and compact declaration fields for a token at a specific byte offset.
@@ -1129,7 +1341,7 @@ export function schemas(): SchemaName[] {
 }
 
 /** Return the registered vocabulary, field names and rules without reading a graph. */
-export function schema(name: SchemaName = "Graph"): Schema {
+export function schema(name: SchemaName = "Graph"): SchemaInfo {
     return call("schema", {schema: name});
 }
 
@@ -1333,6 +1545,46 @@ export function compareBy<S extends SchemaName>(graph: NoInfer<GraphFor<S>>, aft
 export function compareBy(graph: Graph, after: Graph, identity: string, options?: Options): Comparison;
 export function compareBy(graph: GraphFor<SchemaName>, after: GraphFor<SchemaName>, identity: string, options: Options<SchemaName> = {}): Comparison {
     return call("compare_by", options, { graph, args: { after: after, identity: identity } });
+}
+
+/** Check a Schema document and keep the path on every error. */
+export function schemaFromStrAt(source: string, document: string = "<memory>"): SchemaDefinition {
+    return call("schema_from_str_at", {schema: null, document}, { source });
+}
+
+/** Read the JSON representation of a Graaf schema, including its endpoint pairs. */
+export function schemaFromJsonAt(source: string, document: string = "<memory>"): SchemaDefinition {
+    return call("schema_from_json_at", {schema: null, document}, { source });
+}
+
+/** Read a graph and check its payloads, endpoints and graph rules. */
+export function schemaParse(definition: SchemaDefinition, source: string, document: string = "<memory>"): GraphInstance {
+    return call("schema_parse", {schema: null, document}, { source, args: { definition: definition } });
+}
+
+/** Return the checked graph and UTF-8 byte ranges for its fields. */
+export function schemaParseWithSpans(definition: SchemaDefinition, source: string, document: string = "<memory>"): GraphRead {
+    return call("schema_parse_with_spans", {schema: null, document}, { source, args: { definition: definition } });
+}
+
+/** Suggest compatible arrows or target IDs at the cursor. */
+export function schemaExpected(definition: SchemaDefinition, source: string, document: string = "<memory>"): Expected | null {
+    return call("schema_expected", {schema: null, document}, { source, args: { definition: definition } });
+}
+
+/** Check a graph before formatting it as Graaf text. */
+export function schemaFormat(definition: SchemaDefinition, source: string, document: string = "<memory>"): string {
+    return call("schema_format", {schema: null, document}, { source, args: { definition: definition } });
+}
+
+/** List compatible arrow names once, keeping the declared source and target pairs together. */
+export function schemaSuggestEdges(definition: SchemaDefinition, options: { sourceKind?: string; targetKind?: string } = {}, document: string = "<memory>"): string[] {
+    return call("schema_suggest_edges", {schema: null, document}, { args: { definition: definition, source_kind: options.sourceKind, target_kind: options.targetKind } });
+}
+
+/** Write the schema itself as a Graaf document. */
+export function schemaToString(definition: SchemaDefinition, document: string = "<memory>"): string {
+    return call("schema_to_string", {schema: null, document}, { args: { definition: definition } });
 }
 
 /** Read a scalar requirement for use in a requires field. */
