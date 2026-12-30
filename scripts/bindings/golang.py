@@ -60,7 +60,7 @@ class Go(Types):
                     keys[key] = [kind, int(not opt), summary(record["properties"][key])]
         for key, (kind, required, doc) in keys.items():
             optional = required != len(variants)
-            if name == "Schema" and key == "fields":
+            if name == "SchemaInfo" and key == "fields":
                 kind = "FieldSet"
             if optional and kind != "Requirements" and (key == "label" or kind == "int" or
                              kind not in self.scalars.values() and kind not in self.string_names
@@ -117,7 +117,7 @@ class Go(Types):
                         yield f'const {name}{pascal(value)} {name} = "{value}"'
             elif "properties" in variants[0]:
                 yield f"type {self.named(name)} struct {{"
-                if name in ("Schema", "Declaration", "EdgeVariant"):
+                if name in ("SchemaInfo", "Declaration", "EdgeVariant"):
                     yield "origin schemaOrigin"
                 yield from self.record_fields(name, variants, tags)
                 yield "}"
@@ -164,10 +164,10 @@ class Go(Types):
                     if not nullable(node) and self.render(node).startswith("[]"):
                         variable = f"list({variable})"
                     args.append(f'"{key}": {variable}')
-            if op.owner == "runtime::Schema":
+            if op.owner == "Schema":
                 params.append("document string")
                 request.append("Options: Options{Document: document}")
-                request.append("runtime: true")
+                request.append("schemaFile: true")
             elif not checked and op.owner != "Analysis":
                 params.append("options Options")
                 request.append("Options: options")

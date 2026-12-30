@@ -23,16 +23,9 @@ function localFile(file: string | URL | SourceFile): SourceFile {
     }};
 }
 
-export namespace runtime {
-    export import Document = project.Document;
-    export type Graph = project.Graph;
-    export type Node = project.Node;
-    export type Edge = project.Edge;
-
-    /** Read a checked project schema from a Node path, file URL or File. */
-    export class Schema extends project.Schema {
-        static override async load(file: string | URL | SourceFile) {
-            return super.load(localFile(file));
-        }
+/** Read a checked project schema from a Node path, file URL or File. */
+export class Schema extends project.Schema {
+    static override async load(file: string | URL | SourceFile) {
+        return super.load(localFile(file));
     }
 }

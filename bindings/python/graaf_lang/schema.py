@@ -68,7 +68,7 @@ class EdgeVariant(api._EdgeVariantRecord):
         api.check_endpoints(self.name, source_kind, target_kind, schema=self._schema)
 
 
-class Schema(api._SchemaRecord):
+class SchemaInfo(api._SchemaInfoRecord):
     """Field names, vocabulary and graph rules registered by the host."""
 
     def __init__(self, name: api.SchemaName):
@@ -82,6 +82,6 @@ class Schema(api._SchemaRecord):
         return [EdgeVariant(self.name, port) for port in ports]
 
 
-def schema_for(name: api.SchemaName = "Graph") -> Schema:
+def schema_for(name: api.SchemaName = "Graph") -> SchemaInfo:
     """Look up a Graaf schema. Use schemars.schema_for for JSON Schema."""
-    return Schema(name)
+    return SchemaInfo(name)

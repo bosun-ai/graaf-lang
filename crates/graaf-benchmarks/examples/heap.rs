@@ -29,10 +29,9 @@ fn profile<T>(name: &str, reader: &str, stage: &str, read: impl Fn() -> T) {
 
 fn main() {
     println!("case,reader,stage,blocks,total_bytes,peak_bytes,retained_bytes");
-    #[cfg(feature = "runtime")]
-    if std::env::args().nth(1).as_deref() == Some("runtime") {
+    if std::env::args().nth(1).as_deref() == Some("schemas") {
         let load = || {
-            graaf::runtime::Schema::from_str_at(
+            graaf::Schema::from_str_at(
                 "codebase.schema.graaf",
                 include_str!("../../../examples/codebase/codebase.schema.graaf"),
             )

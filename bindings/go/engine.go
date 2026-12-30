@@ -68,11 +68,11 @@ type Options struct {
 
 type request struct {
 	Options
-	runtime bool
-	Op      string         `json:"op"`
-	Source  *string        `json:"source,omitempty"`
-	Graph   *Graph         `json:"graph,omitempty"`
-	Args    map[string]any `json:"args,omitempty"`
+	schemaFile bool
+	Op         string         `json:"op"`
+	Source     *string        `json:"source,omitempty"`
+	Graph      *Graph         `json:"graph,omitempty"`
+	Args       map[string]any `json:"args,omitempty"`
 }
 
 // A nil Go slice represents an empty collection in Graaf. JSON would encode it as null.
@@ -107,7 +107,7 @@ func validPosition(index int) bool {
 func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
 	var zero T
 	req.Options = req.Options.defaults()
-	if req.runtime {
+	if req.schemaFile {
 		req.Schema = ""
 	}
 	if err := ctx.Err(); err != nil {

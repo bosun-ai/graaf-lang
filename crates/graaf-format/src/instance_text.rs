@@ -1,8 +1,8 @@
-use super::{Graph, Payload};
+use super::{GraphInstance, PayloadValue};
 use crate::print::{self, Chain};
 use std::fmt::{self, Write};
 
-impl Payload<'_> {
+impl PayloadValue<'_> {
     fn write(&self, text: &mut String) {
         match self {
             Self::Unit => {}
@@ -15,7 +15,7 @@ impl Payload<'_> {
     }
 }
 
-impl fmt::Display for Graph<'_> {
+impl fmt::Display for GraphInstance<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "{} {{", self.name())?;
         if let Some(entry) = self.entry() {

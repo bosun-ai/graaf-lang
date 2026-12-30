@@ -103,13 +103,12 @@ def owners(api, signatures):
         if scope:
             yield "  end\n"
 
-    yield "  module Runtime"
-    yield "    class Schema"
-    for op in api.methods("runtime::Schema"):
+    yield "  class Schema"
+    for op in api.methods("Schema"):
         constructor = op.method.startswith("from_")
         name = "self." + op.method if constructor else {"to_string": "to_s"}.get(op.method, op.method)
         args, data = [], []
-        if op.method not in ("expected", "to_string"):
+        if op.method not in ("expected", "suggest_edges", "to_string"):
             args.append(("document", "String document", ""))
             data.append("document: document")
         for key, ty, param in params(api, op):
@@ -121,17 +120,19 @@ def owners(api, signatures):
             else:
                 args.append((key, ty, param))
                 data.append(param)
+        for key, ty in op.optional:
+            args.append((f"{key}: nil", f"?{key}: {types.optional(types.render(ty))}", ""))
+            data.append(f"{key}: {key}")
         body = f'Host.request("{op.name}", schema: nil, {", ".join(data)})'
         if constructor:
             body = f"new({body})"
         result = "Schema" if constructor else types.render(op.result)
-        yield from method("      ", name, args, op.doc, result, body, signatures)
-    yield "    end"
+        yield from method("    ", name, args, op.doc, result, body, signatures)
     yield "  end"
-    for record in ("Schema", "EdgeVariant", "Declaration"):
+    for record in ("SchemaInfo", "EdgeVariant", "Declaration"):
         yield f"  class {record}"
         for key, node, opt in fields(api.types[record]):
-            if record == "Schema" and key in ("fields", "ports"):
+            if record == "SchemaInfo" and key in ("fields", "ports"):
                 continue
             if doc := summary(api.types[record]["properties"][key]):
                 yield f"    # {doc}"

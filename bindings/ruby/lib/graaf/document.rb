@@ -26,7 +26,7 @@ module Graaf
     attr_reader :source, :checked
 
     def self.parse(document, source, schema: "Graph")
-      return Runtime::Document.new(document, source, schema) if schema.is_a?(Runtime::Schema)
+      return SchemaDocument.new(document, source, schema) if schema.is_a?(Schema)
 
       origin = {document: document.dup.freeze, schema: schema.dup.freeze}.freeze
       text = Host.utf8(source, document).dup.freeze

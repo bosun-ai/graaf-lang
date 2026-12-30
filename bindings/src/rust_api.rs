@@ -152,14 +152,14 @@ impl Module<'_> {
                     .trait_
                     .as_ref()
                     .is_some_and(|(_, path, _)| path.is_ident("FromStr"));
-                if self.name == "runtime"
+                if self.name == "format"
                     && owner == "Schema"
                     && block.trait_.as_ref().is_some_and(|(_, path, _)| {
                         path.segments.last().is_some_and(|s| s.ident == "Display")
                     })
                 {
                     methods.insert(
-                        "runtime::Schema::to_string".into(),
+                        "Schema::to_string".into(),
                         Method {
                             doc: summary(&block.attrs),
                             params: vec![],
@@ -169,11 +169,7 @@ impl Module<'_> {
                 if block.trait_.is_some() && !from_str {
                     return;
                 }
-                let scope = match self.name {
-                    "diff" => "diff::",
-                    "runtime" => "runtime::",
-                    _ => "",
-                };
+                let scope = if self.name == "diff" { "diff::" } else { "" };
                 for member in &block.items {
                     if let ImplItem::Fn(f) = member
                         && (matches!(f.vis, Visibility::Public(_)) || from_str)
@@ -219,27 +215,20 @@ pub(super) fn read() -> Result<BTreeMap<String, Method>, Error> {
         "contracts",
         "edit",
         "format",
-        "runtime",
         "schema",
         "schemars",
         "diff",
         "bindings",
     ] {
-        let (dir, root_file) = if name == "runtime" {
-            (workspace.join("crates/graaf-format/src/runtime"), "mod.rs")
-        } else {
-            (workspace.join(format!("crates/graaf-{name}/src")), "lib.rs")
-        };
-        let items = source(&dir.join(root_file))?;
+        let dir = workspace.join(format!("crates/graaf-{name}/src"));
+        let items = source(&dir.join("lib.rs"))?;
         let module = Module {
             name,
             exports: exports(&items),
             root: &root,
         };
         for item in &items {
-            if let Item::Mod(child) = item
-                && !(name == "format" && child.ident == "runtime")
-            {
+            if let Item::Mod(child) = item {
                 let path = dir.join(format!("{}.rs", child.ident));
                 for member in source(&path)? {
                     module.collect(&member, &mut methods);

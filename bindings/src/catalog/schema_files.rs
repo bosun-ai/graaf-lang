@@ -9,10 +9,39 @@ fn call(request: &Value) -> Value {
 }
 
 #[test]
+fn schema_files_work_in_an_empty_registry_by_default() {
+    let registry = graaf_bindings::Registry::new([]);
+    let request =
+        json!({"op":"schema_from_str_at","document":"library.schema.graaf","source":SCHEMA});
+    let reply: Value = serde_json::from_str(&registry.call(&request.to_string())).unwrap();
+    assert_eq!(reply["ok"]["name"], "Library", "{reply}");
+    let named = registry.call(r#"{"op":"parse","schema":"Library","source":"Library {}"}"#);
+    assert!(
+        named.contains("expected a registered graph type"),
+        "{named}"
+    );
+}
+
+#[test]
+fn a_file_cannot_weaken_the_registered_dag() {
+    let mut request = json!({
+        "op": "schema_parse",
+        "source": "Dag { entry: a a: Node b: Node }",
+        "args": {"definition": {"name": "Dag", "rules": {}, "kinds": [{"name": "Node", "definition": "Unit"}], "relations": []}}
+    });
+    let accepted = call(&request);
+    assert_eq!(accepted["ok"]["name"], "Dag", "{accepted}");
+    request["schema"] = json!("Dag");
+    assert!(call(&request).get("error").is_some());
+    let named = call(&json!({"op": "parse", "schema": "Dag", "source": request["source"]}));
+    assert_eq!(named["error"]["path"], "nodes[1].id", "{named}");
+}
+
+#[test]
 fn the_host_chooses_whether_to_accept_schema_documents() {
     let request =
-        json!({"op":"runtime_from_str_at","document":"library.schema.graaf","source":SCHEMA});
-    let closed = graaf_bindings::Registry::new([]);
+        json!({"op":"schema_from_str_at","document":"library.schema.graaf","source":SCHEMA});
+    let closed = graaf_bindings::Registry::new([]).registered_only();
     assert!(
         closed
             .call(&request.to_string())
@@ -20,9 +49,19 @@ fn the_host_chooses_whether_to_accept_schema_documents() {
     );
     let definition = call(&request)["ok"].take();
     assert_eq!(definition["name"], "Library");
+    for (from, to, matches) in [
+        ("Author", "Book", json!(["owns"])),
+        ("Publisher", "Edition", json!(["owns"])),
+        ("Author", "Edition", json!([])),
+    ] {
+        let reply = call(
+            &json!({"op":"schema_suggest_edges", "args":{"definition":definition, "source_kind":from, "target_kind":to}}),
+        );
+        assert_eq!(reply["ok"], matches, "{reply}");
+    }
     let parse = |source: &str, data: &Value| {
         call(&json!({
-            "op":"runtime_parse", "document":"book.graaf", "source":source,
+            "op":"schema_parse", "document":"book.graaf", "source":source,
             "args":{"definition":data}
         }))
     };
@@ -35,11 +74,6 @@ fn the_host_chooses_whether_to_accept_schema_documents() {
     broken["relations"][0]["to"] = json!("Missing");
     let error = parse(SOURCE, &broken);
     assert!(error.get("error").is_some(), "{error}");
-    let mut shadow = broken;
-    shadow["name"] = json!("Dag");
-    let request =
-        json!({"op":"runtime_parse", "schema":"Dag","source":SOURCE,"args":{"definition":shadow}});
-    assert!(call(&request).get("error").is_some());
     assert_eq!(
         call(&json!({"op":"schemas"}))["ok"],
         json!(["Graph", "Dag", "Multigraph"])
@@ -50,7 +84,7 @@ fn the_host_chooses_whether_to_accept_schema_documents() {
 fn the_derived_and_loaded_dag_agree_on_every_three_node_edge_set() {
     use std::fmt::Write;
 
-    let schema = graaf::runtime::Schema::from_str_at(
+    let schema = graaf::Schema::from_str_at(
         "dag.schema.graaf",
         r#"Schema {
         name: "Dag"
@@ -98,10 +132,10 @@ fn the_derived_and_loaded_dag_agree_on_every_three_node_edge_set() {
 #[cfg(feature = "generate")]
 #[test]
 fn a_registry_only_advertises_the_operations_it_accepts() {
-    let closed = graaf_bindings::Registry::new([]);
-    assert!(closed.contract().get("runtime").is_none());
+    let closed = graaf_bindings::Registry::new([]).registered_only();
+    assert!(closed.contract().get("schema_methods").is_none());
     assert!(
-        GRAPHS.contract()["runtime"]
+        GRAPHS.contract()["schema_methods"]
             .as_array()
             .is_some_and(|ops| !ops.is_empty())
     );
@@ -109,7 +143,7 @@ fn a_registry_only_advertises_the_operations_it_accepts() {
 
 #[test]
 fn editors_can_describe_the_schema_document_using_the_normal_export() {
-    let registry = graaf_bindings::graphs![described; graaf::runtime::Definition];
+    let registry = graaf_bindings::graphs![described; graaf::SchemaDefinition];
     let response: Value =
         serde_json::from_str(&registry.call(r#"{"schema":"Schema","op":"json_schema"}"#)).unwrap();
     let graph = &response["ok"]["x-graaf"];

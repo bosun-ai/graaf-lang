@@ -1,18 +1,39 @@
-#![cfg(feature = "runtime")]
-
-use graaf::{
-    Expected,
-    runtime::{Payload, Schema},
-};
+use graaf::{Expected, PayloadValue, Schema};
 use std::path::Path;
 
-const SCHEMA: &str = include_str!("../examples/runtime/codebase.schema.graaf");
-const SOURCE: &str = include_str!("../examples/runtime/example.graaf");
+const SCHEMA: &str = include_str!("../examples/schema/codebase.schema.graaf");
+const SOURCE: &str = include_str!("../examples/schema/example.graaf");
+
+#[path = "../examples/codebase/schema.rs"]
+mod code;
+
+#[test]
+fn schema_files_and_derives_suggest_the_same_arrows_for_every_endpoint_pair() {
+    let derived: graaf::SchemaInfo = graaf::schema_for!(code::Codebase);
+    let loaded = Schema::load("examples/codebase/codebase.schema.graaf").unwrap();
+    let kinds = || std::iter::once(None).chain(derived.kinds.iter().map(|kind| Some(kind.name)));
+    for source in kinds() {
+        for target in kinds() {
+            let names = derived.suggest_edges(source, target).map(|edge| edge.name);
+            assert_eq!(
+                loaded.suggest_edges(source, target).collect::<Vec<_>>(),
+                names.collect::<Vec<_>>(),
+                "{source:?} -> {target:?}"
+            );
+        }
+    }
+}
 
 #[test]
 fn codebase_is_defined_by_a_file_and_can_change_without_rebuilding() {
-    let schema = Schema::load("examples/runtime/codebase.schema.graaf").unwrap();
-    let graph = schema.parse("example.graaf", SOURCE).unwrap();
+    let schema = Schema::load("examples/schema/codebase.schema.graaf").unwrap();
+    assert_eq!(
+        schema
+            .suggest_edges(Some("File"), Some("Symbol"))
+            .collect::<Vec<_>>(),
+        ["declares"]
+    );
+    let graph: graaf::GraphInstance<'_> = schema.parse("example.graaf", SOURCE).unwrap();
     assert_eq!(graph.nodes().len(), 3);
     assert_eq!(graph.edges().len(), 2);
     assert_eq!(graph.edges()[1].kind, "declares");
@@ -140,7 +161,7 @@ fn the_schema_can_be_recursive_while_instances_obey_each_selected_rule() {
     assert_eq!(checked.outgoing(1)[0].edge.index(), 1);
     assert_eq!(checked.outgoing(1)[0].node.index(), 2);
     assert_eq!(checked.outgoing(3), []);
-    assert_eq!(checked.edges()[0].payload, Payload::Scalar(12.into()));
+    assert_eq!(checked.edges()[0].payload, PayloadValue::Scalar(12.into()));
     let copy = Schema::from_str_at("copy.schema.graaf", &schema.to_string()).unwrap();
     copy.parse("copy.graaf", &checked.to_string()).unwrap();
     for (from, to, path, word) in [
@@ -371,7 +392,8 @@ fn repeated_records_share_schema_field_names_and_keep_their_own_values() {
         )
         .unwrap();
     let rows = graph.nodes();
-    let (Payload::Record(a), Payload::Record(b)) = (&rows[0].payload, &rows[1].payload) else {
+    let (PayloadValue::Record(a), PayloadValue::Record(b)) = (&rows[0].payload, &rows[1].payload)
+    else {
         panic!("both events have data")
     };
     assert!(std::ptr::eq(a[0].0, b[0].0));
@@ -423,12 +445,23 @@ fn json_schemas_preserve_quoted_paths_and_reject_duplicate_keys() {
 
 #[test]
 fn the_definition_is_itself_a_typed_graaf_graph() {
-    use graaf::runtime::{Definition, Scalar, Shape};
+    use graaf::{NodeShape, Scalar, SchemaDefinition, SchemaInfo};
     let project = Schema::from_str_at("schema.graaf", SCHEMA).unwrap();
-    let definition = project.definition();
-    let start = graaf::from_str::<Definition>(SCHEMA).unwrap();
+    let definition: &graaf_schema::SchemaDefinition = project.definition();
+    let vocabulary = graaf_schema::CompiledSchema::try_from(definition.clone()).unwrap();
+    let compiled = Schema::from(vocabulary);
+    assert_eq!(
+        compiled.format("example.graaf", SOURCE).unwrap(),
+        project.format("example.graaf", SOURCE).unwrap()
+    );
+    let start = graaf::from_str::<SchemaDefinition>(SCHEMA).unwrap();
+    let layout: SchemaInfo = graaf::schema_for!(SchemaDefinition);
+    assert_eq!(layout.name, "Schema");
     assert_eq!(start.graph(), definition);
-    assert_eq!(definition.kinds[0].definition, Shape::Node(Scalar::String));
+    assert_eq!(
+        definition.kinds[0].definition,
+        NodeShape::Node(Scalar::String)
+    );
     assert_eq!(definition.relations[1].fields["line"], Scalar::U32);
     assert_eq!(start.outgoing(0).count(), 2);
 

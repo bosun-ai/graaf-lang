@@ -10,21 +10,15 @@ import (
 	"slices"
 )
 
-// Runtime reads project schemas without registering new host types.
-type Runtime struct{ engine *Engine }
-
-// Runtime returns the runtime schema reader for this engine.
-func (e *Engine) Runtime() Runtime { return Runtime{e} }
-
-// RuntimeSchema keeps a checked definition. Multiple documents may use the same schema.
-type RuntimeSchema struct {
+// Schema keeps a checked definition. Multiple documents may use the same schema.
+type Schema struct {
 	engine     *Engine
 	document   string
 	definition SchemaDefinition
 }
 
 // Load reads and checks a UTF-8 Graaf schema file.
-func (r Runtime) Load(ctx context.Context, path string) (*RuntimeSchema, error) {
+func (r Vocabulary) Load(ctx context.Context, path string) (*Schema, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("%s: $: %w", path, err)
 	}
@@ -36,25 +30,25 @@ func (r Runtime) Load(ctx context.Context, path string) (*RuntimeSchema, error) 
 }
 
 // FromStrAt checks a Schema document held in memory.
-func (r Runtime) FromStrAt(ctx context.Context, document, source string) (*RuntimeSchema, error) {
-	data, err := r.engine.runtimeFromStrAt(ctx, source, document)
+func (r Vocabulary) FromStrAt(ctx context.Context, document, source string) (*Schema, error) {
+	data, err := r.engine.schemaFromStrAt(ctx, source, document)
 	if err != nil {
 		return nil, err
 	}
-	return &RuntimeSchema{r.engine, document, data}, nil
+	return &Schema{r.engine, document, data}, nil
 }
 
 // FromJSONAt checks the JSON representation of a schema.
-func (r Runtime) FromJSONAt(ctx context.Context, document, source string) (*RuntimeSchema, error) {
-	data, err := r.engine.runtimeFromJsonAt(ctx, source, document)
+func (r Vocabulary) FromJSONAt(ctx context.Context, document, source string) (*Schema, error) {
+	data, err := r.engine.schemaFromJsonAt(ctx, source, document)
 	if err != nil {
 		return nil, err
 	}
-	return &RuntimeSchema{r.engine, document, data}, nil
+	return &Schema{r.engine, document, data}, nil
 }
 
 // FromDefinition checks a typed schema through the same Rust reader.
-func (r Runtime) FromDefinition(ctx context.Context, document string, definition SchemaDefinition) (*RuntimeSchema, error) {
+func (r Vocabulary) FromDefinition(ctx context.Context, document string, definition SchemaDefinition) (*Schema, error) {
 	definition.Kinds = list(definition.Kinds)
 	definition.Relations = list(definition.Relations)
 	data, err := json.Marshal(definition)
@@ -65,10 +59,10 @@ func (r Runtime) FromDefinition(ctx context.Context, document string, definition
 }
 
 // Name returns the graph name expected before the opening brace.
-func (s *RuntimeSchema) Name() string { return s.definition.Name }
+func (s *Schema) Name() string { return s.definition.Name }
 
 // Definition returns an independent copy suitable for editing or exchanging as JSON.
-func (s *RuntimeSchema) Definition() SchemaDefinition {
+func (s *Schema) Definition() SchemaDefinition {
 	value := s.definition
 	if value.Rules != nil {
 		rules := *value.Rules
@@ -86,28 +80,33 @@ func (s *RuntimeSchema) Definition() SchemaDefinition {
 }
 
 // Parse reads a checked graph with outgoing links indexed by node position.
-func (s *RuntimeSchema) Parse(ctx context.Context, document, source string) (RuntimeGraph, error) {
-	return s.engine.runtimeParse(ctx, s.definition, source, document)
+func (s *Schema) Parse(ctx context.Context, document, source string) (GraphInstance, error) {
+	return s.engine.schemaParse(ctx, s.definition, source, document)
 }
 
 // ParseWithSpans returns the graph and byte ranges of its fields in this source.
-func (s *RuntimeSchema) ParseWithSpans(ctx context.Context, document, source string) (RuntimeRead, error) {
-	return s.engine.runtimeParseWithSpans(ctx, s.definition, source, document)
+func (s *Schema) ParseWithSpans(ctx context.Context, document, source string) (GraphRead, error) {
+	return s.engine.schemaParseWithSpans(ctx, s.definition, source, document)
 }
 
 // Expected suggests what can follow this incomplete document.
-func (s *RuntimeSchema) Expected(ctx context.Context, prefix string) (*Expected, error) {
-	return s.engine.runtimeExpected(ctx, s.definition, prefix, s.document)
+func (s *Schema) Expected(ctx context.Context, prefix string) (*Expected, error) {
+	return s.engine.schemaExpected(ctx, s.definition, prefix, s.document)
+}
+
+// SuggestEdges lists compatible arrow names once, in declaration order.
+func (s *Schema) SuggestEdges(ctx context.Context, sourceKind, targetKind *string) ([]string, error) {
+	return s.engine.schemaSuggestEdges(ctx, s.definition, sourceKind, targetKind, s.document)
 }
 
 // Format checks a graph and returns Graaf text.
-func (s *RuntimeSchema) Format(ctx context.Context, document, source string) (string, error) {
-	return s.engine.runtimeFormat(ctx, s.definition, source, document)
+func (s *Schema) Format(ctx context.Context, document, source string) (string, error) {
+	return s.engine.schemaFormat(ctx, s.definition, source, document)
 }
 
 // ToString writes the schema itself as a Graaf document.
-func (s *RuntimeSchema) ToString(ctx context.Context) (string, error) {
-	return s.engine.runtimeToString(ctx, s.definition, s.document)
+func (s *Schema) ToString(ctx context.Context) (string, error) {
+	return s.engine.schemaToString(ctx, s.definition, s.document)
 }
 
 // NodeShape describes a scalar or record payload. The zero value means Unit.

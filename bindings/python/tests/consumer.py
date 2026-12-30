@@ -31,10 +31,10 @@ if TYPE_CHECKING:
     graaf.Segment.path(path_parts)
     document.edit().set(path_parts, "Start")
 
-    library = graaf.runtime.Schema.load("library.schema.graaf")
+    library = graaf.Schema.load("library.schema.graaf")
     definition: graaf.SchemaDefinition = library.definition
     definition["kinds"].append({"name": "Page", "definition": {"Node": "u32"}})
     definition["kinds"].append({"name": "Bad", "definition": {"Node": "typo"}})  # type: ignore[typeddict-item]
-    novel: graaf.runtime.Graph = library.parse("novel.graaf", "Library {}")
-    chapter: graaf.runtime.Document = graaf.Document.parse("chapter.graaf", "Library {}", schema=library)
+    novel: graaf.GraphInstance = library.parse("novel.graaf", "Library {}")
+    chapter: graaf.SchemaDocument = graaf.Document.parse("chapter.graaf", "Library {}", schema=library)
     location: graaf.Span = chapter.locations()["nodes[0].id"]

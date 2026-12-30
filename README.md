@@ -11,7 +11,7 @@ the workflow.
 
 <!-- End of the introduction from src/intro.md -->
 
-[Install](#install) · [Try it in five languages](#find-the-shortcut) · [Language guide](docs/format.md) · [Project schemas](docs/runtime.md) · [Rust derives](docs/schema.md) · [Proofs](proofs/README.md) · [Benchmarks](docs/benchmarks.md)
+[Install](#install) · [Try it in five languages](#find-the-shortcut) · [Language guide](docs/format.md) · [Project schemas](docs/schema-files.md) · [Rust derives](docs/schema.md) · [Proofs](proofs/README.md) · [Benchmarks](docs/benchmarks.md)
 
 ## Why Graaf?
 
@@ -86,7 +86,7 @@ Dag {
 
 Each program below prints `start -> ship`, the counterexample. Delete the last arrow and run it again. The result is `proven`. This checks that the path visits review. Requiring a **passing result** is a [different policy](docs/queries.md).
 
-All five languages can read a [project schema](docs/runtime.md). This example uses a Rust derive and one of the [three built-in schemas](docs/bindings.md#the-shipped-graphs) in the other packages. Selecting `Dag` requires a valid entry, reachable nodes, no cycles and no repeated directed pairs. The caller chooses the schema. Changing the first line of the document cannot turn those checks off.
+All five languages can read a [project schema](docs/schema-files.md). This example uses a Rust derive and one of the [three built-in schemas](docs/bindings.md#the-shipped-graphs) in the other packages. Selecting `Dag` requires a valid entry, reachable nodes, no cycles and no repeated directed pairs. The caller chooses the schema. Changing the first line of the document cannot turn those checks off.
 
 ### Rust
 
@@ -268,7 +268,7 @@ Schema {
 }
 ```
 
-[Load a schema in Rust, TypeScript, Python, Ruby or Go](docs/runtime.md) and change it without rebuilding your program. Try `cargo run --features runtime --example runtime` from a checkout. The [fuller schema](examples/codebase/codebase.schema.graaf) adds nested directories and links between symbols.
+[Load a schema in Rust, TypeScript, Python, Ruby or Go](docs/schema-files.md) and change it without rebuilding your program. Try `cargo run --example schema` from a checkout. The [fuller schema](examples/codebase/codebase.schema.graaf) adds nested directories and links between symbols.
 
 | Try another graph | What it checks | Run from a checkout |
 | --- | --- | --- |
@@ -291,7 +291,7 @@ The [Lean 4 proofs](proofs/README.md) cover the mathematical models. [Rust tests
 
 | Need | API |
 | --- | --- |
-| Load a [project schema](docs/runtime.md) with the `runtime` feature | `graaf::runtime::Schema::load(path)` |
+| Load a [project schema](docs/schema-files.md) | `graaf::Schema::load(path)` |
 | Read a file and retain its path in errors | `graaf::from_file::<G>(path)` |
 | Write to a string or buffered destination | [`graaf::to_string(graph)` or `graaf::to_writer(writer, graph)`](docs/format.md#streaming-output) |
 | Read a named buffer, including borrowed IDs | `graaf::from_str_at::<G>(path, text)` |

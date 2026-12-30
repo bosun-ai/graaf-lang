@@ -1,6 +1,6 @@
 //! Measure loading one schema separately from checking many graphs.
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use graaf::runtime::Schema;
+use graaf::Schema;
 use graaf_benchmarks::code_graphs;
 use std::hint::black_box;
 
@@ -9,11 +9,11 @@ mod code;
 
 const SCHEMA: &str = include_str!("../../../examples/codebase/codebase.schema.graaf");
 
-fn runtime(c: &mut Criterion) {
+fn schemas(c: &mut Criterion) {
     let load = || Schema::from_str_at("codebase.schema.graaf", black_box(SCHEMA)).unwrap();
-    c.bench_function("runtime/load", |b| b.iter(load));
+    c.bench_function("schemas/load", |b| b.iter(load));
     let schema = load();
-    let mut group = c.benchmark_group("runtime/check");
+    let mut group = c.benchmark_group("schemas/check");
     for (name, source) in code_graphs() {
         let derived = || graaf::from_str_at::<code::Codebase>(name, black_box(&source)).unwrap();
         let project = || schema.parse(name, black_box(&source)).unwrap();
@@ -32,5 +32,5 @@ fn runtime(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, runtime);
+criterion_group!(benches, schemas);
 criterion_main!(benches);

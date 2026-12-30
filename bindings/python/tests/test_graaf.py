@@ -15,7 +15,7 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 class PackageTests(unittest.TestCase):
 
     def test_a_checked_schema_file_supplies_typed_graphs_and_editor_hints(self):
-        schema = graaf.runtime.Schema.load(FIXTURES / "library.schema.graaf")
+        schema = graaf.Schema.load(FIXTURES / "library.schema.graaf")
         text = (FIXTURES / "library.graaf").read_text(encoding="utf-8")
         graph = schema.parse("library.graaf", text)
         self.assertEqual(graph["name"], "Library")
@@ -26,14 +26,17 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(doc.source().encode()[slice(*where)], b"1968")
         edited = schema.definition
         edited["name"] = "Changed"
-        self.assertEqual(graaf.runtime.Schema.from_json_at("new.json", edited).name, "Changed")
+        self.assertEqual(graaf.Schema.from_json_at("new.json", edited).name, "Changed")
         self.assertEqual(schema.name, "Library")
+        self.assertEqual(schema.suggest_edges(), ["owns"])
+        self.assertEqual(schema.suggest_edges(source_kind="Author", target_kind="Book"), ["owns"])
+        self.assertEqual(schema.suggest_edges(source_kind="Author", target_kind="Edition"), [])
         self.assertEqual(graph["nodes"][1]["payload"]["year"], 1968)
         self.assertEqual(graph["edges"][1]["payload"]["since"], 1971)
         self.assertEqual(schema.expected(text.split("-> book")[0] + "-> "), {"kind": "edgeTarget", "nodes": ["book"]})
-        copy = graaf.runtime.Schema.from_json_at("copy.json", json.dumps(schema.definition))
+        copy = graaf.Schema.from_json_at("copy.json", json.dumps(schema.definition))
         self.assertEqual(copy.parse("copy.graaf", schema.format("library.graaf", text)), graph)
-        self.assertEqual(graaf.runtime.Schema.from_str_at("copy.schema.graaf", str(copy)).name, "Library")
+        self.assertEqual(graaf.Schema.from_str_at("copy.schema.graaf", str(copy)).name, "Library")
         for bad, path, token in [
             (text.replace("-> book", "-> first"), "edges[0].relation", b"owns"),
             (text.replace("since: 1968", 'since: "1968"'), "edges[0].relation.owns.since", b'"1968"'),
@@ -44,7 +47,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual((error.document, error.path), ("bad.graaf", path))
             self.assertEqual(bad.encode()[slice(*error.span)], token)
         with self.assertRaises(graaf.GraafError) as raised:
-            graaf.runtime.Schema.from_str_at("bad.schema.graaf", str(copy).replace("-> Edition", "-> Typo"))
+            graaf.Schema.from_str_at("bad.schema.graaf", str(copy).replace("-> Edition", "-> Typo"))
         self.assertEqual(raised.exception.path, "relations[1].to")
 
     def test_one_edit_request_keeps_local_ids_and_byte_ranges_for_parallel_arrows(self):

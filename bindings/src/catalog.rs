@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod checkpoint;
 #[cfg(test)]
-mod runtime;
+mod schema_files;
 
 use graaf::{Edge, GraphSchema, Requirements};
 use graaf_bindings::{Registry, graphs};
@@ -23,7 +23,7 @@ use serde_json::{Map, Value};
 /// assert_eq!(data["ok"][0], "Graph");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
-pub const GRAPHS: Registry<3> = graphs![described; Graph, Dag, Multigraph].with_runtime();
+pub const GRAPHS: Registry<3> = graphs![described; Graph, Dag, Multigraph];
 
 macro_rules! graph {
     ($(#[$rule:meta])* $name:ident) => {

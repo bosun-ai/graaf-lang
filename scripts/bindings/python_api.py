@@ -47,9 +47,10 @@ def request(op, default):
     if name == "schemas":
         yield f"def schemas() -> {output}:"
         call = '_call("schemas")'
-    elif op.owner == "runtime::Schema":
+    elif op.owner == "Schema":
         args = [f"{k}: {types.render(v)}" for k, v in op.required]
-        args.append('*, document: str = "<memory>"')
+        args.extend(["*", *(f"{k}: {types.render(v)} | None = None" for k, v in op.optional),
+                     'document: str = "<memory>"'])
         data = ", ".join(f"{k}={k}" for k, _ in op.args)
         yield f'def {name}({", ".join(args)}) -> {output}:'
         call = f'_call("{name}", schema=None, document=document, {data})'
@@ -76,7 +77,7 @@ def reader(api, name, args, result, body, doc, *, static=False):
     if static:
         yield indent + "@staticmethod"
         yield indent + "@overload"
-        yield indent + f"def {name}({args}, *, schema: _project.Schema) -> _project.Document: ..."
+        yield indent + f"def {name}({args}, *, schema: _project.Schema) -> _project.SchemaDocument: ..."
     for schema in [*api.schemas, None]:
         extra = " = " + repr(api.default) if not schema or schema == api.default else ""
         ty = f'Literal["{schema}"]' if schema else "SchemaName"
@@ -91,13 +92,13 @@ def reader(api, name, args, result, body, doc, *, static=False):
         yield indent + sig + " ..."
     if static:
         yield indent + "@staticmethod"
-        sig = f"def {name}({args}, *, schema: SchemaName | _project.Schema = '{api.default}') -> {out} | _project.Document:"
+        sig = f"def {name}({args}, *, schema: SchemaName | _project.Schema = '{api.default}') -> {out} | _project.SchemaDocument:"
     yield indent + sig
     yield indent + f'    """{doc}"""'
     if static:
-        yield indent + "    from .. import runtime as _project"
+        yield indent + "    from .. import _project"
         yield indent + "    if isinstance(schema, _project.Schema):"
-        yield indent + "        return _project.Document(document, source, schema)"
+        yield indent + "        return _project.SchemaDocument(document, source, schema)"
     for line in body.splitlines():
         yield indent + "    " + line
     yield ""
@@ -159,11 +160,11 @@ def methods(api):
 
 def records(api):
     types = Python()
-    for name in ("Schema", "EdgeVariant", "Declaration"):
+    for name in ("SchemaInfo", "EdgeVariant", "Declaration"):
         yield f"class _{name}Record:"
         yield f"    _data: {name}"
         for key, node, opt in fields(api.types[name]):
-            if name == "Schema" and key in ("fields", "ports"):
+            if name == "SchemaInfo" and key in ("fields", "ports"):
                 continue
             ty = types.render(node)
             if opt:
@@ -184,7 +185,7 @@ def generate(api):
     yield "from pathlib import Path as _File"
     yield "from typing import TYPE_CHECKING, Literal, TypeAlias, cast, overload"
     yield "if TYPE_CHECKING:"
-    yield "    from .. import runtime as _project"
+    yield "    from .. import _project"
     yield "from .._runtime import _call, _read"
     yield "from .._graph import Checked, Segment as _Segment, _G, _View"
     yield "from .._document import Occurrence, Syntax, _Batch, _Revision\n"

@@ -12,7 +12,7 @@ language=$1
 case "$language" in
     rust)
         cargo init --quiet --bin --name quickstart --vcs none
-        cargo add --quiet --offline --path "$root" --features proofs,runtime
+        cargo add --quiet --offline --path "$root" --features proofs
         cargo add --quiet --offline serde --features derive
         language=rust,no_run
         program=src/main.rs
@@ -47,8 +47,8 @@ mv fixed.graaf review.graaf
 actual=$("$@")
 test "$actual" = 'proven'
 
-example "$root/docs/runtime.md"
-cp "$root/examples/runtime/"*.graaf .
+example "$root/docs/schema-files.md"
+cp "$root/examples/schema/"*.graaf .
 actual=$("$@")
 test "$actual" = 'declares'
 # Identical program and document, different schema. No regeneration required.

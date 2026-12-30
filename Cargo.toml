@@ -60,10 +60,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [[example]]
-name = "runtime"
-required-features = ["runtime"]
-
-[[example]]
 name = "edit"
 required-features = ["edit"]
 
@@ -80,7 +76,6 @@ name = "compare"
 required-features = ["diff"]
 
 [features]
-runtime = ["graaf-format/runtime"]
 petgraph = ["graaf-core/petgraph"]
 edit = ["dep:graaf-edit"]
 analysis = ["dep:graaf-analysis"]

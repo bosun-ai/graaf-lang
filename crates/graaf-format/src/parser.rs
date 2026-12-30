@@ -1,9 +1,10 @@
-use super::vocabulary::{Tag, Vocabulary};
+use super::decode::Decode;
 use super::{
     Error, SourceMap,
     de::{Document, Edge, Node, Object},
 };
-use graaf_schema::{Declaration, GraphSchema, Payload, Schema};
+use graaf_schema::Tag;
+use graaf_schema::{Declaration, GraphSchema, Payload, SchemaInfo};
 use serde_json::Value;
 use std::ops::Range;
 
@@ -79,10 +80,7 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     expected_with(prefix, &G::SCHEMA)
 }
 
-pub(super) fn expected_with<'s, V: Vocabulary>(
-    prefix: &'s str,
-    schema: &'s V,
-) -> Option<Expected<'s>> {
+pub(super) fn expected_with<'s, V: Decode>(prefix: &'s str, schema: &'s V) -> Option<Expected<'s>> {
     let source =
         prefix.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
     let word = &prefix[source.len()..];
@@ -102,7 +100,7 @@ pub(super) fn expected_with<'s, V: Vocabulary>(
 
 /// Read the graph syntax before typed decoding. `MAP` records field locations
 /// and `SYNTAX` retains the token boundaries needed by the editor.
-pub(super) fn parse<'s, const MAP: bool, const SYNTAX: bool, V: Vocabulary>(
+pub(super) fn parse<'s, const MAP: bool, const SYNTAX: bool, V: Decode>(
     source: &'s str,
     schema: &'s V,
 ) -> Result<(Document<'s, V>, SourceMap, crate::syntax::Syntax), Error> {
@@ -113,7 +111,7 @@ pub(super) fn parse<'s, const MAP: bool, const SYNTAX: bool, V: Vocabulary>(
 
 struct Parser<
     's,
-    V: Vocabulary,
+    V: Decode,
     const MAP: bool,
     const SYNTAX: bool = false,
     const COMPLETE: bool = false,
@@ -127,7 +125,7 @@ struct Parser<
     in_comment: bool,
 }
 
-impl<'s, V: Vocabulary, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
+impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
     Parser<'s, V, MAP, SYNTAX, COMPLETE>
 {
     fn new(source: &'s str, schema: &'s V) -> Self {
@@ -970,7 +968,7 @@ enum Fields {
 
 impl Fields {
     // Validation and completion must agree about keys supplied by syntax.
-    fn reserved(self, s: &Schema) -> impl Iterator<Item = &'static str> {
+    fn reserved(self, s: &SchemaInfo) -> impl Iterator<Item = &'static str> {
         let mut aliases = [].as_slice();
         let mut variants = [].as_slice();
         let names = match self {
@@ -994,7 +992,7 @@ impl Fields {
             .chain(variants.iter().map(|k| k.field))
     }
 
-    fn check(self, s: &Schema, key: &str, span: Range<usize>) -> Result<(), Error> {
+    fn check(self, s: &SchemaInfo, key: &str, span: Range<usize>) -> Result<(), Error> {
         if matches!(self, Self::Data) || !self.reserved(s).any(|k| k == key) {
             return Ok(());
         }

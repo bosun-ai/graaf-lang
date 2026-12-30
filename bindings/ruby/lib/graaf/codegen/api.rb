@@ -181,46 +181,49 @@ module Graaf
 
   end
 
-  module Runtime
-    class Schema
-      # Check a Schema document and keep the path on every error.
-      def self.from_str_at(document, source)
-        new(Host.request("runtime_from_str_at", schema: nil, document: document, source: source))
-      end
-
-      # Read the JSON representation of a Graaf schema, including its endpoint pairs.
-      def self.from_json_at(document, source)
-        new(Host.request("runtime_from_json_at", schema: nil, document: document, source: json_source(source, document)))
-      end
-
-      # Read a graph and check its payloads, endpoints and graph rules.
-      def parse(document, source)
-        Host.request("runtime_parse", schema: nil, document: document, definition: @definition, source: source)
-      end
-
-      # Return the checked graph and UTF-8 byte ranges for its fields.
-      def parse_with_spans(document, source)
-        Host.request("runtime_parse_with_spans", schema: nil, document: document, definition: @definition, source: source)
-      end
-
-      # Suggest compatible arrows or target IDs at the cursor.
-      def expected(source)
-        Host.request("runtime_expected", schema: nil, definition: @definition, source: source)
-      end
-
-      # Check a graph before formatting it as Graaf text.
-      def format(document, source)
-        Host.request("runtime_format", schema: nil, document: document, definition: @definition, source: source)
-      end
-
-      # Write the schema itself as a Graaf document.
-      def to_s
-        Host.request("runtime_to_string", schema: nil, definition: @definition)
-      end
-
-    end
-  end
   class Schema
+    # Check a Schema document and keep the path on every error.
+    def self.from_str_at(document, source)
+      new(Host.request("schema_from_str_at", schema: nil, document: document, source: source))
+    end
+
+    # Read the JSON representation of a Graaf schema, including its endpoint pairs.
+    def self.from_json_at(document, source)
+      new(Host.request("schema_from_json_at", schema: nil, document: document, source: json_source(source, document)))
+    end
+
+    # Read a graph and check its payloads, endpoints and graph rules.
+    def parse(document, source)
+      Host.request("schema_parse", schema: nil, document: document, definition: @definition, source: source)
+    end
+
+    # Return the checked graph and UTF-8 byte ranges for its fields.
+    def parse_with_spans(document, source)
+      Host.request("schema_parse_with_spans", schema: nil, document: document, definition: @definition, source: source)
+    end
+
+    # Suggest compatible arrows or target IDs at the cursor.
+    def expected(source)
+      Host.request("schema_expected", schema: nil, definition: @definition, source: source)
+    end
+
+    # Check a graph before formatting it as Graaf text.
+    def format(document, source)
+      Host.request("schema_format", schema: nil, document: document, definition: @definition, source: source)
+    end
+
+    # List compatible arrow names once, keeping the declared source and target pairs together.
+    def suggest_edges(source_kind: nil, target_kind: nil)
+      Host.request("schema_suggest_edges", schema: nil, definition: @definition, source_kind: source_kind, target_kind: target_kind)
+    end
+
+    # Write the schema itself as a Graaf document.
+    def to_s
+      Host.request("schema_to_string", schema: nil, definition: @definition)
+    end
+
+  end
+  class SchemaInfo
     # Name before the opening brace, such as `Metro` in `Metro { ... }`.
     def name = @data["name"]
     # Serialized field that stores the starting node ID, if declared.

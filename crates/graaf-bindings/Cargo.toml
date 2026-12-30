@@ -27,7 +27,6 @@ thiserror = "2"
 workspace = true
 
 [features]
-runtime = ["graaf/runtime"]
 schema = ["dep:graaf-schemars", "dep:schemars", "graaf-format/schemars"]
 generate = ["schema", "dep:graaf-diff"]
 

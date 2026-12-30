@@ -5,7 +5,7 @@
 use crate::{Error, field::path_for};
 use graaf_schema::Segment;
 use graaf_schema::Segment::{Field, Index};
-use graaf_schema::{GraphSchema, Schema};
+use graaf_schema::{GraphSchema, SchemaInfo};
 use serde::ser::{
     self, Impossible, Serialize, SerializeMap, SerializeSeq, SerializeStruct, Serializer,
 };
@@ -44,7 +44,7 @@ pub(super) fn each(
 
 enum Part<'a> {
     Metadata {
-        schema: &'a Schema,
+        schema: &'a SchemaInfo,
         fields: &'a mut Map<String, Value>,
     },
     Rows {

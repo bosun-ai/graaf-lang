@@ -1,8 +1,8 @@
 //! Serde owns JSON decoding. To locate semantic errors, walk only the failing
 //! path through borrowed JSON fragments, keeping the original UTF-8 offsets.
-use super::{Schema, definition::Definition};
+use super::Schema;
 use crate::{Error, Segment, SourceMap};
-use graaf_schema::Violation;
+use graaf_schema::{SchemaDefinition, Violation};
 use serde_json::value::RawValue;
 use std::{collections::BTreeMap, ops::Range, path::Path};
 
@@ -11,7 +11,7 @@ impl Schema {
     /// with `kinds` and `relations`, not a JSON Schema validation document.
     ///
     /// ```
-    /// # use graaf_format::runtime::Schema;
+    /// # use graaf_format::Schema;
     /// let text = r#"{"name":"Map","kinds":[{"name":"Town","definition":"Unit"}],"relations":[]}"#;
     /// let schema = Schema::from_json_at("map.json", text)?;
     /// schema.parse("city.graaf", "Map { a: Town }")?;
@@ -24,7 +24,7 @@ impl Schema {
     pub fn from_json_at(path: impl AsRef<Path>, source: &str) -> Result<Self, Error> {
         let path = path.as_ref();
         let mut reader = serde_json::Deserializer::from_str(source);
-        let definition: Definition =
+        let definition: SchemaDefinition =
             serde_path_to_error::deserialize(&mut reader).map_err(|error| {
                 let mut field =
                     crate::field::path_for(error.path(), &graaf_schema::FieldSet::Plain);

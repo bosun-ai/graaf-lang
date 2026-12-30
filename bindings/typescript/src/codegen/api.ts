@@ -575,7 +575,7 @@ export type Verdict =
 /**
  * The field names, allowed variants and rules of one graph type.
  */
-export interface Schema {
+export interface SchemaInfo {
     /**
      * Name before the opening brace, such as `Metro` in `Metro { ... }`.
      */
@@ -930,6 +930,24 @@ export interface Diagnostic {
     conflict?: Conflict;
 }
 /**
+ * One checked arrow in document order.
+ */
+export interface EdgeInstance {
+    /**
+     * Source node ID.
+     */
+    from: string;
+    /**
+     * Target node ID.
+     */
+    to: string;
+    /**
+     * Relationship name written on the arrow.
+     */
+    kind: string;
+    payload: Json;
+}
+/**
  * A walk and the result of each transition. Structural paths have no outcomes.
  */
 export interface Trace {
@@ -960,6 +978,33 @@ export interface Graph {
     };
 }
 /**
+ * A checked graph with outgoing links indexed by source position.
+ */
+export interface GraphInstance {
+    name: string;
+    entry: string | null;
+    nodes: NodeInstance[];
+    edges: EdgeInstance[];
+    /**
+     * For each node position, the target and edge positions in document order.
+     */
+    outgoing: IndexedLink[][];
+}
+/**
+ * One declaration. Its ID borrows the document and its kind borrows the schema.
+ */
+export interface NodeInstance {
+    /**
+     * Identifier used by arrows and the entry.
+     */
+    id: string;
+    /**
+     * Name of the declared kind.
+     */
+    kind: string;
+    payload: Json;
+}
+/**
  * A neighbor and arrow given as positions in their original collections.
  */
 export interface IndexedLink {
@@ -971,6 +1016,18 @@ export interface IndexedLink {
      * Position of the arrow in the edge collection.
      */
     edge: number;
+}
+/**
+ * A checked project graph and the locations of its fields in the original text.
+ */
+export interface GraphRead {
+    graph: GraphInstance;
+    /**
+     * Half-open UTF-8 byte ranges by field path.
+     */
+    locations: {
+        [k: string]: Span;
+    };
 }
 /**
  * A node in the type graph. Its name is the kind used in each instance.
@@ -1194,80 +1251,6 @@ export interface RevisionMultigraph {
     located: LocatedMultigraph;
 }
 /**
- * One checked arrow in document order.
- */
-export interface RuntimeEdge {
-    /**
-     * Source node ID.
-     */
-    from: string;
-    /**
-     * Target node ID.
-     */
-    to: string;
-    /**
-     * Relationship name written on the arrow.
-     */
-    kind: string;
-    payload: Json;
-}
-/**
- * A checked graph with outgoing links indexed by source position.
- */
-export interface RuntimeGraph {
-    name: string;
-    entry: string | null;
-    nodes: RuntimeNode[];
-    edges: RuntimeEdge[];
-    /**
-     * For each node position, the target and edge positions in document order.
-     */
-    outgoing: IndexedLink[][];
-}
-/**
- * One declaration. Its ID borrows the document and its kind borrows the schema.
- */
-export interface RuntimeNode {
-    /**
-     * Identifier used by arrows and the entry.
-     */
-    id: string;
-    /**
-     * Name of the declared kind.
-     */
-    kind: string;
-    payload: Json;
-}
-/**
- * A checked project graph and the locations of its fields in the original text.
- */
-export interface RuntimeRead {
-    graph: RuntimeGraph;
-    /**
-     * Half-open UTF-8 byte ranges by field path.
-     */
-    locations: {
-        [k: string]: Span;
-    };
-}
-/**
- * Structural rules for graph instances. Each defaults to false.
- */
-export interface RuntimeRules {
-    /**
-     * Reject every directed cycle, including self-loops.
-     */
-    acyclic?: boolean;
-    /**
-     * Require an entry that reaches every node.
-     */
-    reachable?: boolean;
-    /**
-     * Allow at most one edge per ordered pair of node IDs.
-     */
-    unique_edges?: boolean;
-}
-/**
  * A checked schema that can read many documents without recompiling Rust.
  */
 export interface SchemaDefinition {
@@ -1286,7 +1269,24 @@ export interface SchemaDefinition {
     /**
      * Checks applied to each instance.
      */
-    rules?: RuntimeRules;
+    rules?: SchemaRules;
+}
+/**
+ * Structural rules for graph instances. Each defaults to false.
+ */
+export interface SchemaRules {
+    /**
+     * Reject every directed cycle, including self-loops.
+     */
+    acyclic?: boolean;
+    /**
+     * Require an entry that reaches every node.
+     */
+    reachable?: boolean;
+    /**
+     * Allow at most one edge per ordered pair of node IDs.
+     */
+    unique_edges?: boolean;
 }
 /**
  * Source keys and compact declaration fields for a token at a specific byte offset.
@@ -1327,7 +1327,7 @@ export function schemas(): SchemaName[] {
 }
 
 /** Return the registered vocabulary, field names and rules without reading a graph. */
-export function schema(name: SchemaName = "Graph"): Schema {
+export function schema(name: SchemaName = "Graph"): SchemaInfo {
     return call("schema", {schema: name});
 }
 
@@ -1534,38 +1534,43 @@ export function compareBy(graph: GraphFor<SchemaName>, after: GraphFor<SchemaNam
 }
 
 /** Check a Schema document and keep the path on every error. */
-export function runtimeFromStrAt(source: string, document: string = "<memory>"): SchemaDefinition {
-    return call("runtime_from_str_at", {schema: null, document}, { source });
+export function schemaFromStrAt(source: string, document: string = "<memory>"): SchemaDefinition {
+    return call("schema_from_str_at", {schema: null, document}, { source });
 }
 
 /** Read the JSON representation of a Graaf schema, including its endpoint pairs. */
-export function runtimeFromJsonAt(source: string, document: string = "<memory>"): SchemaDefinition {
-    return call("runtime_from_json_at", {schema: null, document}, { source });
+export function schemaFromJsonAt(source: string, document: string = "<memory>"): SchemaDefinition {
+    return call("schema_from_json_at", {schema: null, document}, { source });
 }
 
 /** Read a graph and check its payloads, endpoints and graph rules. */
-export function runtimeParse(definition: SchemaDefinition, source: string, document: string = "<memory>"): RuntimeGraph {
-    return call("runtime_parse", {schema: null, document}, { source, args: { definition: definition } });
+export function schemaParse(definition: SchemaDefinition, source: string, document: string = "<memory>"): GraphInstance {
+    return call("schema_parse", {schema: null, document}, { source, args: { definition: definition } });
 }
 
 /** Return the checked graph and UTF-8 byte ranges for its fields. */
-export function runtimeParseWithSpans(definition: SchemaDefinition, source: string, document: string = "<memory>"): RuntimeRead {
-    return call("runtime_parse_with_spans", {schema: null, document}, { source, args: { definition: definition } });
+export function schemaParseWithSpans(definition: SchemaDefinition, source: string, document: string = "<memory>"): GraphRead {
+    return call("schema_parse_with_spans", {schema: null, document}, { source, args: { definition: definition } });
 }
 
 /** Suggest compatible arrows or target IDs at the cursor. */
-export function runtimeExpected(definition: SchemaDefinition, source: string, document: string = "<memory>"): Expected | null {
-    return call("runtime_expected", {schema: null, document}, { source, args: { definition: definition } });
+export function schemaExpected(definition: SchemaDefinition, source: string, document: string = "<memory>"): Expected | null {
+    return call("schema_expected", {schema: null, document}, { source, args: { definition: definition } });
 }
 
 /** Check a graph before formatting it as Graaf text. */
-export function runtimeFormat(definition: SchemaDefinition, source: string, document: string = "<memory>"): string {
-    return call("runtime_format", {schema: null, document}, { source, args: { definition: definition } });
+export function schemaFormat(definition: SchemaDefinition, source: string, document: string = "<memory>"): string {
+    return call("schema_format", {schema: null, document}, { source, args: { definition: definition } });
+}
+
+/** List compatible arrow names once, keeping the declared source and target pairs together. */
+export function schemaSuggestEdges(definition: SchemaDefinition, options: { sourceKind?: string; targetKind?: string } = {}, document: string = "<memory>"): string[] {
+    return call("schema_suggest_edges", {schema: null, document}, { args: { definition: definition, source_kind: options.sourceKind, target_kind: options.targetKind } });
 }
 
 /** Write the schema itself as a Graaf document. */
-export function runtimeToString(definition: SchemaDefinition, document: string = "<memory>"): string {
-    return call("runtime_to_string", {schema: null, document}, { args: { definition: definition } });
+export function schemaToString(definition: SchemaDefinition, document: string = "<memory>"): string {
+    return call("schema_to_string", {schema: null, document}, { args: { definition: definition } });
 }
 
 /** Read a scalar requirement for use in a requires field. */

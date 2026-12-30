@@ -14,9 +14,6 @@ ignored = ["thiserror"]
 [lints]
 workspace = true
 
-[features]
-runtime = ["graaf/runtime"]
-
 [dependencies]
 graaf = { package = "graaf-lang", version = "0.1.1", path = "../.." }
 graaf-schema = { version = "0.1.1", path = "../graaf-schema" }
@@ -41,6 +38,5 @@ name = "graphs"
 harness = false
 
 [[bench]]
-name = "runtime"
+name = "schemas"
 harness = false
-required-features = ["runtime"]

@@ -1,8 +1,5 @@
-use super::{
-    definition::{Fields, Kind, Relation, Shape},
-    scalar::Scalar,
-};
-use crate::{Error, Segment, de::Object, vocabulary::Tag};
+use crate::{Error, Segment, de::Object};
+use graaf_schema::{KindDefinition, NodeShape, RecordFields, RelationDefinition, Scalar, Tag};
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
@@ -10,7 +7,7 @@ use serde_json::Value;
 /// Record keys borrow their spelling from the schema. Each row owns only
 /// its values and a compact list of field references.
 #[derive(Debug, PartialEq)]
-pub enum Payload<'s> {
+pub enum PayloadValue<'s> {
     /// A bare kind or arrow.
     Unit,
     /// One value in parentheses.
@@ -19,7 +16,7 @@ pub enum Payload<'s> {
     Record(Box<[(&'s str, Value)]>),
 }
 
-impl Serialize for Payload<'_> {
+impl Serialize for PayloadValue<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Unit => serializer.serialize_unit(),
@@ -29,11 +26,11 @@ impl Serialize for Payload<'_> {
     }
 }
 
-impl<'s> Payload<'s> {
+impl<'s> PayloadValue<'s> {
     /// Borrow a named field, or return `None` if it is absent or this is not a record.
     ///
     /// ```
-    /// # use graaf_format::runtime::Schema;
+    /// # use graaf_format::Schema;
     /// let schema = Schema::from_str_at("log.schema.graaf",
     ///     r#"Schema { name: "Log" Event: Record { at: "u64" } }"#)?;
     /// let log = schema.parse("log.graaf", "Log { start: Event { at: 5 } }")?;
@@ -54,7 +51,7 @@ impl<'s> Payload<'s> {
         Ok(Self::Scalar(value))
     }
 
-    fn record(value: Value, fields: &'s Fields) -> Result<Self, Error> {
+    fn record(value: Value, fields: &'s RecordFields) -> Result<Self, Error> {
         let Value::Object(mut map) = value else {
             return Err(Error::new(0..0, "expected a record"));
         };
@@ -93,23 +90,21 @@ fn check(value: &Value, ty: Scalar) -> Result<(), Error> {
     }
 }
 
-impl Kind {
-    pub(super) fn decode(&self, value: Value) -> Result<Payload<'_>, Error> {
-        match &self.definition {
-            Shape::Unit => Ok(Payload::Unit),
-            Shape::Node(ty) => Payload::scalar(value, *ty),
-            Shape::Record(fields) => Payload::record(value, fields),
+impl<'s> PayloadValue<'s> {
+    pub(super) fn node(kind: &'s KindDefinition, value: Value) -> Result<Self, Error> {
+        match &kind.definition {
+            NodeShape::Unit => Ok(Self::Unit),
+            NodeShape::Node(ty) => Self::scalar(value, *ty),
+            NodeShape::Record(fields) => Self::record(value, fields),
         }
-        .map_err(|e| e.under(&self.name))
+        .map_err(|e| e.under(&kind.name))
     }
-}
 
-impl Relation {
-    pub(super) fn decode(&self, value: Value) -> Result<Payload<'_>, Error> {
-        match self.value {
-            Some(ty) => Payload::scalar(value, ty),
-            None => Payload::record(value, &self.fields),
+    pub(super) fn edge(arrow: &'s RelationDefinition, value: Value) -> Result<Self, Error> {
+        match arrow.value {
+            Some(ty) => Self::scalar(value, ty),
+            None => Self::record(value, &arrow.fields),
         }
-        .map_err(|e| e.under(self.name()))
+        .map_err(|e| e.under(arrow.name()))
     }
 }

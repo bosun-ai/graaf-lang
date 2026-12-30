@@ -10,7 +10,7 @@ const options = { schema: "Dag", document: "paths/ship.graaf" };
 
 test("a schema file supplies typed nodes, exact endpoint pairs and editor hints", async () => {
     const file = new URL("../fixtures/library.schema.graaf", import.meta.url);
-    const schema = await graaf.runtime.Schema.load(file);
+    const schema = await graaf.Schema.load(file);
     const text = readFileSync(new URL("../fixtures/library.graaf", import.meta.url), "utf8");
     const graph = schema.parse("library.graaf", text);
     assert.equal(graph.name, "Library");
@@ -21,14 +21,17 @@ test("a schema file supplies typed nodes, exact endpoint pairs and editor hints"
     assert.equal(Buffer.from(doc.source()).subarray(...where).toString(), "1968");
     const edited = schema.definition;
     edited.name = "Changed";
-    assert.equal(graaf.runtime.Schema.fromJsonAt("new.json", edited).name, "Changed");
+    assert.equal(graaf.Schema.fromJsonAt("new.json", edited).name, "Changed");
     assert.equal(schema.name, "Library");
+    assert.deepEqual(schema.suggestEdges(), ["owns"]);
+    assert.deepEqual(schema.suggestEdges({ sourceKind: "Author", targetKind: "Book" }), ["owns"]);
+    assert.deepEqual(schema.suggestEdges({ sourceKind: "Author", targetKind: "Edition" }), []);
     assert.equal(graph.nodes[1].payload.year, 1968);
     assert.equal(graph.edges[1].payload.since, 1971);
     assert.deepEqual(schema.expected(text.split("-> book")[0] + "-> "), {kind:"edgeTarget", nodes:["book"]});
-    const copy = graaf.runtime.Schema.fromJsonAt("copy.json", JSON.stringify(schema.definition));
+    const copy = graaf.Schema.fromJsonAt("copy.json", JSON.stringify(schema.definition));
     assert.deepEqual(copy.parse("copy.graaf", schema.format("library.graaf", text)), graph);
-    assert.equal(graaf.runtime.Schema.fromStrAt("copy.schema.graaf", copy.toString()).name, "Library");
+    assert.equal(graaf.Schema.fromStrAt("copy.schema.graaf", copy.toString()).name, "Library");
     const crossed = text.replace("-> book", "-> first");
     assert.throws(() => schema.parse("bad.graaf", crossed), error => {
         assert.ok(error instanceof GraafError);
@@ -39,7 +42,7 @@ test("a schema file supplies typed nodes, exact endpoint pairs and editor hints"
     });
     assert.throws(() => schema.parse("bad.graaf", text.replace("since: 1968", 'since: "1968"')),
         {path: "edges[0].relation.owns.since"});
-    assert.throws(() => graaf.runtime.Schema.fromStrAt("bad.schema.graaf",
+    assert.throws(() => graaf.Schema.fromStrAt("bad.schema.graaf",
         copy.toString().replace("-> Edition", "-> Typo")), {document:"bad.schema.graaf", path:"relations[1].to"});
 });
 
@@ -267,7 +270,7 @@ test("file reads and checked writes preserve the document and literal keys", asy
 test("reference calls resolve on the documented owners in the package", () => {
     const schema = graaf.schemaFor();
     const owners = {
-        graaf, schema, fields: schema.fields, variant: schema.ports[0], project: graaf.runtime.Schema.prototype,
+        graaf, info: schema, fields: schema.fields, variant: schema.ports[0], schema: graaf.Schema.prototype,
         checked: graaf.Checked.prototype, view: graaf.Analysis.prototype, path: graaf.Path.prototype,
         doc: graaf.Document.prototype, edit: graaf.Edit.prototype, preview: graaf.Preview.prototype,
         syntax: graaf.format.Syntax.prototype, tree: graaf.Reachability.prototype,

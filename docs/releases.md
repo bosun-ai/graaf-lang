@@ -26,7 +26,7 @@ The release PR updates `workspace.package.version`, Rust dependencies and `Cargo
 | Destination | Package or tag | Contents |
 | --- | --- | --- |
 | crates.io | `graaf-lang` | Library imported as `graaf`, including derives |
-| crates.io | `graaf-schema`, `graaf-contracts`, `graaf-core`, `graaf-derive`, `graaf-format` | The Rust dependencies of the reader |
+| crates.io | `graaf-derive`, `graaf-schema`, `graaf-contracts`, `graaf-core`, `graaf-format` | The Rust dependencies of the reader |
 | crates.io | `graaf-schemars`, `graaf-edit`, `graaf-analysis`, `graaf-diff`, `graaf-bindings` | Optional schema interop, editing, analysis, comparison and host registry |
 | GitHub | `vX.Y.Z` | Release and shared changelog |
 | PyPI | `graaf-lang` | Python source archive and CPython stable-ABI wheels |

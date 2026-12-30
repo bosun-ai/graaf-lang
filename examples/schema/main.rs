@@ -1,10 +1,10 @@
 //! Read the same text with a schema that can change between runs.
-use graaf::runtime::Schema;
+use graaf::Schema;
 
 fn main() -> Result<(), graaf::Error> {
     let schema = Schema::load(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/examples/runtime/codebase.schema.graaf"
+        "/examples/schema/codebase.schema.graaf"
     ))?;
     let graph = schema.parse("example.graaf", include_str!("example.graaf"))?;
     for edge in graph.edges() {

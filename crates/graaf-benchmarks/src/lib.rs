@@ -24,6 +24,8 @@ mod comparison;
 use graaf::Segment;
 #[path = "../../graaf-format/src/de.rs"]
 mod de;
+#[path = "../../graaf-format/src/decode.rs"]
+mod decode;
 #[path = "../../graaf-format/src/diagnostic.rs"]
 mod diagnostic;
 #[expect(
@@ -37,8 +39,6 @@ mod peg;
 mod syntax;
 #[cfg(test)]
 mod tests;
-#[path = "../../graaf-format/src/vocabulary.rs"]
-mod vocabulary;
 mod workloads;
 
 pub use comparison::{Parsed, Reader};

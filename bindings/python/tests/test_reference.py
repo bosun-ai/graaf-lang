@@ -15,9 +15,9 @@ class PublicApi(unittest.TestCase):
             "doc": graaf.Document, "edit": graaf.Edit, "preview": graaf.Preview,
             "syntax": graaf.format.Syntax, "tree": graaf.Reachability,
             "segment": graaf.Segment, "fact": graaf.Requirement,
-            "schema": graaf.Schema, "fields": graaf.FieldSet, "variant": graaf.EdgeVariant,
+            "info": graaf.SchemaInfo, "fields": graaf.FieldSet, "variant": graaf.EdgeVariant,
             "declaration": graaf.Declaration, "comparison": graaf.diff.Comparison,
-            "policy": graaf.diff.Policy, "project": graaf.runtime.Schema,
+            "policy": graaf.diff.Policy, "schema": graaf.Schema,
         }
         readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
         calls = re.findall(r"^\| `[^`]+` \| `([^`]+)`", readme, re.M)

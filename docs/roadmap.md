@@ -8,7 +8,7 @@ These milestones describe the first [public release](https://github.com/bosun-ai
 
 ## Sharing a project schema
 
-[Write the schema in Graaf](runtime.md), then read it in Rust, Python, TypeScript, Go or Ruby. The [reader tests](../tests/runtime.rs) and [package fixture](../bindings/fixtures/library.schema.graaf) exercise field types, exact endpoint pairs, graph rules and diagnostics. The [benchmarks](benchmarks.md#reading-a-project-schema) measure schema loading separately from reading a graph.
+[Write the schema in Graaf](schema-files.md), then read it in Rust, Python, TypeScript, Go or Ruby. The [reader tests](../tests/schema_files.rs) and [package fixture](../bindings/fixtures/library.schema.graaf) exercise field types, exact endpoint pairs, graph rules and diagnostics. The [benchmarks](benchmarks.md#reading-a-project-schema) measure schema loading separately from reading a graph.
 
 ## Editing a partial document
 

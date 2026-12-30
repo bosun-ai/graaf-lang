@@ -1,7 +1,7 @@
 //! Keep graph names in the input and feed records to Serde on demand.
 //! Ordinary data keeps the JSON-compatible Serde representation.
-use crate::{Error, vocabulary::Vocabulary};
-use graaf_schema::{EdgeVariant, Kind, Schema};
+use crate::{Error, decode::Decode};
+use graaf_schema::{EdgeVariant, Kind, SchemaInfo};
 use serde::de::{
     DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
     value::{BorrowedStrDeserializer, MapAccessDeserializer, MapDeserializer, SeqDeserializer},
@@ -11,14 +11,14 @@ use std::borrow::Cow;
 
 pub(super) type Object = Map<String, Value>;
 
-pub(super) struct Document<'s, V: Vocabulary + 's = Schema> {
+pub(super) struct Document<'s, V: Decode + 's = SchemaInfo> {
     pub fields: Object,
     pub entry: Option<&'s str>,
     pub nodes: Vec<V::Node<'s>>,
     pub edges: Vec<V::Edge<'s>>,
 }
 
-impl<V: Vocabulary> Default for Document<'_, V> {
+impl<V: Decode> Default for Document<'_, V> {
     fn default() -> Self {
         Self {
             fields: Object::new(),
@@ -51,8 +51,8 @@ enum Field<'s> {
     Text(&'s str),
     Data(Value),
     Tagged(Tagged),
-    Nodes(&'static Schema, Vec<Node<'s>>),
-    Edges(&'static Schema, Vec<Edge<'s>>),
+    Nodes(&'static SchemaInfo, Vec<Node<'s>>),
+    Edges(&'static SchemaInfo, Vec<Edge<'s>>),
 }
 
 type Entry<'s> = (Cow<'static, str>, Field<'s>);
@@ -64,7 +64,7 @@ fn data<'s>(map: Object) -> impl Iterator<Item = Entry<'s>> {
 
 impl<'s> Document<'s> {
     /// Expose the parsed records to Serde under the names supplied by the graph schema.
-    pub fn deserializer(self, schema: &'static Schema) -> impl Deserializer<'s, Error = Error> {
+    pub fn deserializer(self, schema: &'static SchemaInfo) -> impl Deserializer<'s, Error = Error> {
         let start = schema
             .entry
             .zip(self.entry)
@@ -78,7 +78,7 @@ impl<'s> Document<'s> {
 }
 
 impl<'s> Node<'s> {
-    fn fields(self, schema: &'static Schema) -> impl Iterator<Item = Entry<'s>> {
+    fn fields(self, schema: &'static SchemaInfo) -> impl Iterator<Item = Entry<'s>> {
         let tag = self.kind.field;
         let action = match (schema.action, self.payload) {
             (Some(_), Some(value)) => Field::Tagged(Tagged(tag, value)),
@@ -99,7 +99,7 @@ impl<'s> Node<'s> {
 }
 
 impl<'s> Edge<'s> {
-    fn fields(self, schema: &'static Schema) -> impl Iterator<Item = Entry<'s>> {
+    fn fields(self, schema: &'static SchemaInfo) -> impl Iterator<Item = Entry<'s>> {
         let keys = [
             (schema.from.into(), Field::Text(self.from)),
             (schema.to.into(), Field::Text(self.to)),

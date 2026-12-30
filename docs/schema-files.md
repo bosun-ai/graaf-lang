@@ -4,7 +4,7 @@ A code index can tell you which file declares a symbol. If an agent reverses tha
 
 ## Describe the graph
 
-Save this as [codebase.schema.graaf](../examples/runtime/codebase.schema.graaf). Its nodes describe **kinds**. Each arrow describes one allowed pair of kinds and gives their relationship a name.
+Save this as [codebase.schema.graaf](../examples/schema/codebase.schema.graaf). Its nodes describe **kinds**. Each arrow describes one allowed pair of kinds and gives their relationship a name.
 
 ```graaf
 Schema {
@@ -19,7 +19,7 @@ Schema {
 }
 ```
 
-Save one instance as [example.graaf](../examples/runtime/example.graaf).
+Save one instance as [example.graaf](../examples/schema/example.graaf).
 
 ```graaf
 Codebase {
@@ -39,12 +39,12 @@ The loop from `File` to `File` in the schema is intentional. It lets one file im
 
 The examples below print `declares`. Try changing `42` to `-1`. Every reader reports `example.graaf`, the path `edges[1].relation.declares.line` and the byte range of `-1`. Change `"u32"` to `"i32"` in the schema and reload it. The same program now accepts the number.
 
-Use a build from this checkout for these examples. See [building the packages](bindings.md). For Rust, enable the `runtime` feature on `graaf-lang`. Run each program in the directory containing the two files.
+Use a build from this checkout for these examples. See [building the packages](bindings.md). Rust includes `Schema` by default. Try `cargo run --example schema` in the repository. Run each program in the directory containing the two files.
 
 ### Rust
 
 ```rust,no_run
-use graaf::runtime::Schema;
+use graaf::Schema;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let schema = Schema::load("codebase.schema.graaf")?;
@@ -59,15 +59,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { runtime } from "@bosun-ai/graaf-lang";
+import { Schema } from "@bosun-ai/graaf-lang";
 
-const schema = await runtime.Schema.load("codebase.schema.graaf");
+const schema = await Schema.load("codebase.schema.graaf");
 const source = await readFile("example.graaf", "utf8");
 const graph = schema.parse("example.graaf", source);
 console.log(graph.edges[1].kind);
 ```
 
-In a browser, pass a `File` to `runtime.Schema.load` after [initializing the reader](bindings.md#typescript). For text already in memory, use `runtime.Schema.fromStrAt(filename, text)`.
+In a browser, pass a `File` to `Schema.load` after [initializing the reader](bindings.md#typescript). For text already in memory, use `Schema.fromStrAt(filename, text)`.
 
 ### Python
 
@@ -75,7 +75,7 @@ In a browser, pass a `File` to `runtime.Schema.load` after [initializing the rea
 from pathlib import Path
 import graaf_lang as graaf
 
-schema = graaf.runtime.Schema.load("codebase.schema.graaf")
+schema = graaf.Schema.load("codebase.schema.graaf")
 source = Path("example.graaf").read_text(encoding="utf-8")
 graph = schema.parse("example.graaf", source)
 print(graph["edges"][1]["kind"])
@@ -86,7 +86,7 @@ print(graph["edges"][1]["kind"])
 ```ruby
 require "graaf"
 
-schema = Graaf::Runtime::Schema.load("codebase.schema.graaf")
+schema = Graaf::Schema.load("codebase.schema.graaf")
 source = File.read("example.graaf", encoding: "UTF-8")
 graph = schema.parse("example.graaf", source)
 puts graph["edges"][1]["kind"]
@@ -114,7 +114,7 @@ func main() {
     }
     defer engine.Close(ctx)
 
-    schema, err := engine.Runtime().Load(ctx, "codebase.schema.graaf")
+    schema, err := engine.Schema().Load(ctx, "codebase.schema.graaf")
     if err != nil {
         log.Fatal(err)
     }
@@ -132,7 +132,7 @@ func main() {
 
 ## Write a schema
 
-`Schema` is an ordinary [derived Graaf graph](../crates/graaf-format/src/runtime/definition.rs). Its fixed vocabulary lets Graaf read a schema using the same parser as the graph it describes. Loading a schema runs no project code. You can load many schemas, even with the same graph name, and choose one for each read.
+`Schema` is an ordinary [derived Graaf graph](../crates/graaf-schema/src/definition.rs). Its fixed vocabulary lets Graaf read a schema using the same parser as the graph it describes. Loading a schema runs no project code. You can load many schemas, even with the same graph name, and choose one for each read.
 
 | In the schema | In the document |
 | --- | --- |
@@ -167,6 +167,7 @@ For a graph that needs all three, write `rules: { reachable: true, acyclic: true
 Rust borrows IDs from the document and kind names from the schema. Keep both alive while you use the graph. Use `graph.outgoing(i)` to visit the links of node position `i`. Each link carries the target node and the original edge position. The other packages return a snapshot with `nodes`, `edges` and `outgoing`, indexed from zero. A payload is a scalar, an object or null. Go preserves the payload bytes in `json.RawMessage`.
 
 - `schema.parse_with_spans` keeps half-open UTF-8 byte ranges for field paths. Slice the original bytes, especially when earlier text includes non-ASCII characters.
+- `schema.suggest_edges(Some("File"), Some("Symbol"))` yields `declares` in Rust. Leave either end open to see every matching name. A name appears once even if it applies to several pairs.
 - `schema.expected(prefix)` suggests what can follow unfinished text. It uses the actual source kind to filter arrow names and target IDs.
 - `schema.format(path, source)` checks the graph and writes it with consistent spacing. It drops comments. `schema.to_string()` writes the schema itself. Use the spelling in your package's API reference.
 
@@ -181,17 +182,19 @@ const span = doc.locations()["edges[1].relation.declares.line"];
 
 ## Inspect the schema as a graph
 
-The Rust type `graaf::runtime::Definition` implements `GraphSchema`. For example, count the relationships that may leave `File` in the schema above.
+The Rust type `graaf::SchemaDefinition` implements `GraphSchema`. For example, count the relationships that may leave `File` in the schema above.
 
 ```rust
-let types = graaf::from_str_at::<graaf::runtime::Definition>("codebase.schema.graaf", &text)?;
+let types = graaf::from_str_at::<graaf::SchemaDefinition>("codebase.schema.graaf", &text)?;
 assert_eq!(types.outgoing(0).count(), 2);
-let schema = graaf::runtime::Schema::try_from(types.into_inner())?;
+let schema = graaf::Schema::try_from(types.into_inner())?;
 ```
 
 The first read checks graph structure. The conversion checks the vocabulary, including conflicting declarations. `Schema::load` and `Schema::from_str_at` do both and keep source ranges. To change one rule in Rust, clone `schema.definition()` and pass the revised value to `Schema::try_from`.
 
-With `runtime` and `schemars` enabled on `graaf-format`, a Rust editor host can call `graaf_schemars::schema_for::<graaf_format::runtime::Definition>()`. Its `x-graaf` information describes the schema document itself. The [export test](../bindings/src/catalog/runtime.rs) checks the node collection, arrow spelling and available scalar types.
+The `graaf-schema` crate owns the definition, rules and allowed pairs. If you already have a `SchemaDefinition`, `graaf_schema::CompiledSchema::try_from(definition)` checks and indexes it without a text reader. `graaf::Schema::from(compiled)` reuses those indexes. Use `graaf::schema_for!(MyGraph)` for the `SchemaInfo` of an existing Rust type.
+
+With `schemars` enabled on `graaf-schema`, a Rust editor host can call `graaf_schemars::schema_for::<graaf::SchemaDefinition>()`. Its `x-graaf` information describes the schema document itself. The [export test](../bindings/src/catalog/schema_files.rs) checks the node collection, arrow spelling and available scalar types.
 
 ## Exchange definitions as data
 
@@ -210,10 +213,10 @@ Use `serde_json::to_string(&schema)` in Rust. Python, Ruby and TypeScript expose
 | Package | Read a JSON string or definition |
 | --- | --- |
 | Rust | `Schema::from_json_at(path, text)` or Serde's `Deserialize` |
-| Python | `graaf.runtime.Schema.from_json_at(path, value)` |
-| TypeScript | `runtime.Schema.fromJsonAt(path, value)` |
-| Ruby | `Graaf::Runtime::Schema.from_json_at(path, value)` |
-| Go | `engine.Runtime().FromJSONAt(ctx, path, text)` or `FromDefinition(ctx, path, value)` |
+| Python | `graaf.Schema.from_json_at(path, value)` |
+| TypeScript | `Schema.fromJsonAt(path, value)` |
+| Ruby | `Graaf::Schema.from_json_at(path, value)` |
+| Go | `engine.Schema().FromJSONAt(ctx, path, text)` or `FromDefinition(ctx, path, value)` |
 
 The data here describes a Graaf type graph. A [JSON Schema export](schema.md#editor-data) from Schemars describes a Serde representation for other tools. It cannot transport custom Rust checks. The Graaf reader rejects unrelated JSON Schema documents.
 

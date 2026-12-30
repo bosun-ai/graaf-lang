@@ -2,10 +2,6 @@ import * as api from "./codegen/api.js";
 import { readText, type SourceFile } from "./io.js";
 import { failure } from "./runtime.js";
 
-export type Graph = api.RuntimeGraph;
-export type Node = api.RuntimeNode;
-export type Edge = api.RuntimeEdge;
-
 /** A checked project schema, independent of the built-in catalog. */
 export class Schema {
     readonly #definition: api.SchemaDefinition;
@@ -21,7 +17,7 @@ export class Schema {
 
     /** Check a Schema document held in memory. */
     static fromStrAt(document: string, source: string): Schema {
-        return new this(api.runtimeFromStrAt(source, document));
+        return new this(api.schemaFromStrAt(source, document));
     }
 
     /** Check a JSON string or the typed data returned by definition. */
@@ -32,7 +28,7 @@ export class Schema {
         } catch (error) {
             throw failure(document, "$", String(error));
         }
-        return new this(api.runtimeFromJsonAt(text, document));
+        return new this(api.schemaFromJsonAt(text, document));
     }
 
     /** The name expected before the opening brace. */
@@ -42,33 +38,38 @@ export class Schema {
     get definition(): api.SchemaDefinition { return structuredClone(this.#definition); }
 
     /** Return checked data, including outgoing links for each node position. */
-    parse(document: string, source: string): Graph {
-        return api.runtimeParse(this.#definition, source, document);
+    parse(document: string, source: string): api.GraphInstance {
+        return api.schemaParse(this.#definition, source, document);
     }
 
     /** Return the graph and byte ranges of its fields in this source. */
-    parseWithSpans(document: string, source: string): api.RuntimeRead {
-        return api.runtimeParseWithSpans(this.#definition, source, document);
+    parseWithSpans(document: string, source: string): api.GraphRead {
+        return api.schemaParseWithSpans(this.#definition, source, document);
     }
 
     /** Ask the Rust reader what can follow this incomplete document. */
     expected(prefix: string): api.Expected | null {
-        return api.runtimeExpected(this.#definition, prefix);
+        return api.schemaExpected(this.#definition, prefix);
+    }
+
+    /** List compatible arrow names once, in declaration order. */
+    suggestEdges(options: {sourceKind?: string; targetKind?: string} = {}): string[] {
+        return api.schemaSuggestEdges(this.#definition, options);
     }
 
     /** Check the graph and format it as Graaf text. */
     format(document: string, source: string): string {
-        return api.runtimeFormat(this.#definition, source, document);
+        return api.schemaFormat(this.#definition, source, document);
     }
 
     /** Write the schema itself as a Graaf document. */
-    toString(): string { return api.runtimeToString(this.#definition); }
+    toString(): string { return api.schemaToString(this.#definition); }
 }
 
 /** A read-only source revision checked against a project schema. */
-export class Document {
+export class SchemaDocument {
     readonly #source: string;
-    readonly #read: api.RuntimeRead;
+    readonly #read: api.GraphRead;
 
     constructor(document: string, source: string, schema: Schema) {
         this.#source = source;
@@ -79,7 +80,7 @@ export class Document {
     source(): string { return this.#source; }
 
     /** Return a copy of the checked graph. */
-    checked(): Graph { return structuredClone(this.#read.graph); }
+    checked(): api.GraphInstance { return structuredClone(this.#read.graph); }
 
     /** Return half-open UTF-8 byte ranges by field path. */
     locations(): Record<string, api.Span> { return structuredClone(this.#read.locations); }

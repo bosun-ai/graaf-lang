@@ -2,7 +2,7 @@ use super::Error;
 use graaf_schema::Segment;
 use graaf_schema::Segment::Field;
 use graaf_schema::{
-    Declaration, GraphSchema, Kind, Payload, Requirements, Schema, is_identifier as identifier,
+    Declaration, GraphSchema, Kind, Payload, Requirements, SchemaInfo, is_identifier as identifier,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -150,7 +150,12 @@ fn sorted(map: Object) -> Vec<(String, Value)> {
     pairs
 }
 
-fn graph_field(text: &mut String, field: &str, value: Value, schema: &Schema) -> Result<(), Error> {
+fn graph_field(
+    text: &mut String,
+    field: &str,
+    value: Value,
+    schema: &SchemaInfo,
+) -> Result<(), Error> {
     if !identifier(field) || (field == "entry" && schema.entry.is_some()) {
         return Err(Error::new(0..0, format!("invalid graph field '{field}'")));
     }
@@ -326,7 +331,7 @@ pub(super) fn payload(text: &mut String, value: &Value, record: bool) {
     }
 }
 
-fn write_node(text: &mut String, mut node: Object, schema: &Schema) -> Result<(), Error> {
+fn write_node(text: &mut String, mut node: Object, schema: &SchemaInfo) -> Result<(), Error> {
     let id = take_id(&mut node, schema.id)?;
     let (kind, value) = if let Some(key) = schema.action {
         match node.remove(key) {
@@ -410,7 +415,7 @@ impl Chain {
         &mut self,
         text: &mut String,
         mut edge: Object,
-        schema: &Schema,
+        schema: &SchemaInfo,
     ) -> Result<(), Error> {
         let from = take_id(&mut edge, schema.from)?;
         let to = take_id(&mut edge, schema.to)?;
@@ -426,7 +431,7 @@ impl Chain {
     }
 }
 
-fn write_arrow(text: &mut String, edge: &mut Object, schema: &Schema) -> Result<(), Error> {
+fn write_arrow(text: &mut String, edge: &mut Object, schema: &SchemaInfo) -> Result<(), Error> {
     let Some(key) = schema.port else {
         text.push_str(" -> ");
         return Ok(());

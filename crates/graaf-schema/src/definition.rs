@@ -6,18 +6,18 @@ use serde::{Deserialize, Deserializer, Serialize, de};
 use std::collections::BTreeMap;
 
 /// The required fields of a record, ordered by name.
-pub type Fields = BTreeMap<String, Scalar>;
+pub type RecordFields = BTreeMap<String, Scalar>;
 
 /// A schema written as an ordinary Graaf graph of node kinds and relations.
 ///
 /// Use the graph API to inspect it. Turn a definition into a checked
-/// [`Schema`](super::Schema) with `Schema::try_from(definition)` before
+/// [`CompiledSchema`](crate::CompiledSchema) with `CompiledSchema::try_from(definition)` before
 /// reading instances. That step also checks names and conflicting pairs.
 ///
 /// ```
-/// use graaf_format::runtime::{Definition, Schema};
+/// use graaf::{SchemaDefinition, Schema};
 /// let text = r#"Schema { name: "Map" Town: Unit Town -edge("road")-> Town }"#;
-/// let graph = graaf_format::from_str::<Definition>(text)?;
+/// let graph = graaf::from_str::<SchemaDefinition>(text)?;
 /// assert_eq!(graph.outgoing(0).count(), 1);
 /// let schema = Schema::try_from(graph.into_inner())?;
 /// assert_eq!(schema.name(), "Map");
@@ -27,29 +27,25 @@ pub type Fields = BTreeMap<String, Scalar>;
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[graaf(name = "Schema", header(name, rules))]
 #[serde(deny_unknown_fields)]
-pub struct Definition {
+pub struct SchemaDefinition {
     /// Graph name before the opening brace in an instance.
     pub name: String,
     /// Checks applied to each instance.
-    #[serde(default, skip_serializing_if = "Rules::empty")]
-    pub rules: Rules,
+    #[serde(default, skip_serializing_if = "SchemaRules::empty")]
+    pub rules: SchemaRules,
     /// Kinds in declaration order.
     #[graaf(nodes)]
-    pub kinds: Vec<Kind>,
+    pub kinds: Vec<KindDefinition>,
     /// Allowed pairs in declaration order.
     #[graaf(edges)]
-    pub relations: Vec<Relation>,
+    pub relations: Vec<RelationDefinition>,
 }
 
 /// Structural rules for graph instances. Each defaults to false.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, Default)]
-#[cfg_attr(
-    feature = "schemars",
-    derive(schemars::JsonSchema),
-    schemars(rename = "RuntimeRules")
-)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
-pub struct Rules {
+pub struct SchemaRules {
     /// Require an entry that reaches every node.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reachable: bool,
@@ -61,37 +57,40 @@ pub struct Rules {
     pub unique_edges: bool,
 }
 
-impl Rules {
+impl SchemaRules {
     fn empty(&self) -> bool {
         !(self.reachable || self.acyclic || self.unique_edges)
     }
 }
 
+impl From<&SchemaRules> for crate::Rules {
+    fn from(value: &SchemaRules) -> Self {
+        Self {
+            reachable: value.reachable,
+            acyclic: value.acyclic,
+            unique_edges: value.unique_edges,
+            ..Self::default()
+        }
+    }
+}
+
 /// A node in the type graph. Its name is the kind used in each instance.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, Node)]
-#[cfg_attr(
-    feature = "schemars",
-    derive(schemars::JsonSchema),
-    schemars(rename = "KindDefinition")
-)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub struct Kind {
+pub struct KindDefinition {
     /// Kind name, such as `Town`.
     #[graaf(id)]
     pub name: String,
     /// Data supplied after the kind name.
     #[graaf(kind)]
-    pub definition: Shape,
+    pub definition: NodeShape,
 }
 
 /// The data a node declaration must supply.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, NodeKind)]
-#[cfg_attr(
-    feature = "schemars",
-    derive(schemars::JsonSchema),
-    schemars(rename = "NodeShape")
-)]
-pub enum Shape {
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub enum NodeShape {
     /// A bare kind, such as a leaf with no data.
     Unit,
     /// A single value in parentheses.
@@ -99,20 +98,16 @@ pub enum Shape {
     /// A set of required, named fields in braces.
     Record(
         #[serde(deserialize_with = "unique_fields")]
-        #[cfg_attr(feature = "schemars", schemars(with = "Fields"))]
-        Fields,
+        #[cfg_attr(feature = "schemars", schemars(with = "RecordFields"))]
+        RecordFields,
     ),
 }
 
 /// One directed pair of allowed node kinds with an optional arrow payload.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, Edge)]
-#[cfg_attr(
-    feature = "schemars",
-    derive(schemars::JsonSchema),
-    schemars(rename = "RelationDefinition")
-)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub struct Relation {
+pub struct RelationDefinition {
     /// Source kind name.
     #[graaf(from)]
     pub from: String,
@@ -121,7 +116,7 @@ pub struct Relation {
     pub to: String,
     /// Name of the arrow in an instance.
     #[graaf(kind)]
-    pub definition: RelationKind,
+    pub definition: RelationShape,
     /// Single value type, if the arrow takes a value in parentheses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<Scalar>,
@@ -131,36 +126,32 @@ pub struct Relation {
         skip_serializing_if = "BTreeMap::is_empty",
         deserialize_with = "unique_fields"
     )]
-    #[cfg_attr(feature = "schemars", schemars(with = "Fields"))]
-    pub fields: Fields,
+    #[cfg_attr(feature = "schemars", schemars(with = "RecordFields"))]
+    pub fields: RecordFields,
 }
 
 /// The arrow that names a relationship in a project schema.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, EdgeKind)]
-#[cfg_attr(
-    feature = "schemars",
-    derive(schemars::JsonSchema),
-    schemars(rename = "RelationShape")
-)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
-pub enum RelationKind {
+pub enum RelationShape {
     /// Allow a named structural edge between the two kinds.
     Edge(String),
 }
 
 // A regular Serde map silently overwrites earlier declarations in JSON.
 // Reject the second occurrence just as the Graaf reader does.
-fn unique_fields<'de, D: Deserializer<'de>>(decoder: D) -> Result<Fields, D::Error> {
+fn unique_fields<'de, D: Deserializer<'de>>(decoder: D) -> Result<RecordFields, D::Error> {
     struct Unique;
     impl<'de> de::Visitor<'de> for Unique {
-        type Value = Fields;
+        type Value = RecordFields;
 
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.write_str("a record of field names and scalar types")
         }
 
-        fn visit_map<M: de::MapAccess<'de>>(self, mut map: M) -> Result<Fields, M::Error> {
-            let mut fields = Fields::new();
+        fn visit_map<M: de::MapAccess<'de>>(self, mut map: M) -> Result<RecordFields, M::Error> {
+            let mut fields = RecordFields::new();
             while let Some(key) = map.next_key::<String>()? {
                 if fields.contains_key(&key) {
                     return Err(de::Error::custom(format!("duplicate field `{key}`")));

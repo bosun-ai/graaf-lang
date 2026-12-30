@@ -105,37 +105,36 @@ impl GraphType {
 /// A fixed catalog. Only the host can select types or install graph policy.
 pub struct Registry<const N: usize> {
     types: [GraphType; N],
-    #[cfg(feature = "runtime")]
-    runtime: bool,
+    schema_files: bool,
 }
 
 impl<const N: usize> Registry<N> {
     /// Create a registry from a fixed array of graph types.
     ///
     /// Choose unique schema names. [`Self::call`] rejects a request that
-    /// matches more than one type.
+    /// matches more than one type. Schema documents are enabled by default.
+    /// Call [`Self::registered_only`] to limit requests to the types in this catalog.
     #[must_use]
     pub const fn new(types: [GraphType; N]) -> Self {
         Self {
             types,
-            #[cfg(feature = "runtime")]
-            runtime: false,
+            schema_files: true,
         }
     }
 
-    /// Accept runtime schema operations on requests without a registered type.
-    /// Named requests always use the host's original graph types and policies.
+    /// Accept graph operations only for types registered by the host.
+    /// Use this if the caller must never supply its own schema.
     ///
     /// ```
-    /// let registry = graaf_bindings::Registry::new([]).with_runtime();
-    /// let request = r#"{"op":"runtime_from_str_at","source":"Schema { name: \"Map\" Town: Unit }"}"#;
+    /// let registry = graaf_bindings::Registry::new([]);
+    /// let request = r#"{"op":"schema_from_str_at","source":"Schema { name: \"Map\" Town: Unit }"}"#;
     /// assert!(registry.call(request).contains("Map"));
-    /// assert!(registry.schemas().is_empty());
+    /// let restricted = registry.registered_only();
+    /// assert!(restricted.call(request).contains("expected a registered graph type"));
     /// ```
-    #[cfg(feature = "runtime")]
     #[must_use]
-    pub const fn with_runtime(mut self) -> Self {
-        self.runtime = true;
+    pub const fn registered_only(mut self) -> Self {
+        self.schema_files = false;
         self
     }
 
@@ -173,9 +172,8 @@ impl<const N: usize> Registry<N> {
             "graphs": graphs,
             "diagnostic": types.subschema_for::<Diagnostic>(),
         });
-        #[cfg(feature = "runtime")]
-        if self.runtime {
-            contract["runtime"] = crate::runtime::describe(&mut types);
+        if self.schema_files {
+            contract["schema_methods"] = crate::schema::describe(&mut types);
         }
         contract["$defs"] = types.take_definitions(true).into();
         contract
@@ -217,9 +215,8 @@ impl<const N: usize> Registry<N> {
             request.finish()?;
             return Request::reply(request.document(), &self.schemas().as_slice());
         }
-        #[cfg(feature = "runtime")]
-        if self.runtime && request.schema.is_none() && request.op.starts_with("runtime_") {
-            return crate::runtime::call(request);
+        if self.schema_files && request.schema.is_none() && request.op.starts_with("schema_") {
+            return crate::schema::call(request);
         }
         let mut matches = self
             .types

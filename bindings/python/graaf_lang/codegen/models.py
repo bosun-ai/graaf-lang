@@ -214,6 +214,17 @@ class Diagnostic(TypedDict):
     conflict: NotRequired[Conflict]
 
 
+EdgeInstance = TypedDict(
+    'EdgeInstance',
+    {
+        'from': str,
+        'to': str,
+        'kind': str,
+        'payload': Json,
+    },
+)
+
+
 EdgeKind: TypeAlias = Literal['pass', 'fail', 'fallback']
 
 
@@ -337,6 +348,16 @@ class Link(TypedDict):
     edge: int
 
 
+class NodeInstance(TypedDict):
+    """
+    One declaration. Its ID borrows the document and its kind borrows the schema.
+    """
+
+    id: str
+    kind: str
+    payload: Json
+
+
 class Data(TypedDict):
     """
     An ordinary Graaf value, including null, a record or a list.
@@ -423,28 +444,12 @@ class Rules(TypedDict):
     outcome_rule: NotRequired[str]
 
 
-RuntimeEdge = TypedDict(
-    'RuntimeEdge',
-    {
-        'from': str,
-        'to': str,
-        'kind': str,
-        'payload': Json,
-    },
-)
+Scalar: TypeAlias = Literal[
+    'String', 'bool', 'u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f64'
+]
 
 
-class RuntimeNode(TypedDict):
-    """
-    One declaration. Its ID borrows the document and its kind borrows the schema.
-    """
-
-    id: str
-    kind: str
-    payload: Json
-
-
-class RuntimeRules(TypedDict):
+class SchemaRules(TypedDict):
     """
     Structural rules for graph instances. Each defaults to false.
     """
@@ -452,11 +457,6 @@ class RuntimeRules(TypedDict):
     acyclic: NotRequired[bool]
     reachable: NotRequired[bool]
     unique_edges: NotRequired[bool]
-
-
-Scalar: TypeAlias = Literal[
-    'String', 'bool', 'u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f64'
-]
 
 
 Segment: TypeAlias = str | int
@@ -641,6 +641,27 @@ Evidence: TypeAlias = (
 )
 
 
+class GraphInstance(TypedDict):
+    """
+    A checked graph with outgoing links indexed by source position.
+    """
+
+    name: str
+    entry: str | None
+    nodes: list[NodeInstance]
+    edges: list[EdgeInstance]
+    outgoing: list[list[IndexedLink]]
+
+
+class GraphRead(TypedDict):
+    """
+    A checked project graph and the locations of its fields in the original text.
+    """
+
+    graph: GraphInstance
+    locations: dict[str, Span]
+
+
 class Kind(TypedDict):
     """
     A variant in the language and its Serde field on the wire.
@@ -726,27 +747,6 @@ RelationDefinition = TypedDict(
 )
 
 
-class RuntimeGraph(TypedDict):
-    """
-    A checked graph with outgoing links indexed by source position.
-    """
-
-    name: str
-    entry: str | None
-    nodes: list[RuntimeNode]
-    edges: list[RuntimeEdge]
-    outgoing: list[list[IndexedLink]]
-
-
-class RuntimeRead(TypedDict):
-    """
-    A checked project graph and the locations of its fields in the original text.
-    """
-
-    graph: RuntimeGraph
-    locations: dict[str, Span]
-
-
 class VerdictProven(TypedDict):
     status: Literal['proven']
     evidence: Evidence
@@ -757,8 +757,8 @@ Verdict: TypeAlias = (
 )
 
 
-Schema = TypedDict(
-    'Schema',
+SchemaInfo = TypedDict(
+    'SchemaInfo',
     {
         'name': SchemaName,
         'entry': str | None,
@@ -899,4 +899,4 @@ class SchemaDefinition(TypedDict):
     name: str
     kinds: list[KindDefinition]
     relations: list[RelationDefinition]
-    rules: NotRequired[RuntimeRules]
+    rules: NotRequired[SchemaRules]

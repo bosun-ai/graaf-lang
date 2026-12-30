@@ -8,16 +8,16 @@ The packages include these guides for offline reading. Look in `graaf_lang/guide
 
 ## Load your own graph
 
-[Write a schema in Graaf](runtime.md) to define node kinds, arrow names, their fields and the connections you allow. The same file works in every package. You can also exchange the checked schema as a typed definition or JSON.
+[Write a schema in Graaf](schema-files.md) to define node kinds, arrow names, their fields and the connections you allow. The same file works in every package. You can also exchange the checked schema as a typed definition or JSON.
 
 | Package | Load a file | Read a checked graph |
 | --- | --- | --- |
-| Python | `graaf.runtime.Schema.load(path)` | `schema.parse(file, text)` |
-| TypeScript | `await graaf.runtime.Schema.load(path)` | `schema.parse(file, text)` |
-| Go | `engine.Runtime().Load(ctx, path)` | `schema.Parse(ctx, file, text)` |
-| Ruby | `Graaf::Runtime::Schema.load(path)` | `schema.parse(file, text)` |
+| Python | `graaf.Schema.load(path)` | `schema.parse(file, text)` |
+| TypeScript | `await graaf.Schema.load(path)` | `schema.parse(file, text)` |
+| Go | `engine.Schema().Load(ctx, path)` | `schema.Parse(ctx, file, text)` |
+| Ruby | `Graaf::Schema.load(path)` | `schema.parse(file, text)` |
 
-A project graph exposes checked rows, outgoing links, source locations, formatting and completion. Use a built-in or registered graph for the analysis, edit and comparison operations below.
+Use `Schema` to load a file. Use `SchemaInfo` to inspect a registered graph. A project graph exposes checked rows, outgoing links, source locations, formatting and completion. Use a built-in or registered graph for the analysis, edit and comparison operations below.
 
 ## The shipped graphs
 
@@ -282,7 +282,7 @@ let hosts = graphs![Release, Metro];
 let response = hosts.call(r#"{"op":"schema","schema":"Release"}"#);
 ```
 
-The graph needs `GraphSchema`. The graph, nodes and edges each need `Serialize` and `DeserializeOwned` so callers can edit individual records. The [host test](../bindings/tests/host.rs) registers the release, code index and calibration schemas. It tests result requirements, typed edge payloads, endpoint checks on edited data and filtered completion in the middle of a chain. Named requests always use the compiled types. Register each schema name once. To accept separate project schemas, enable the `runtime` feature on `graaf-bindings` and call `.with_runtime()` on the registry. This keeps every host policy attached to its original name.
+The graph needs `GraphSchema`. The graph, nodes and edges each need `Serialize` and `DeserializeOwned` so callers can edit individual records. The [host test](../bindings/tests/host.rs) registers the release, code index and calibration schemas. It tests result requirements, typed edge payloads, endpoint checks on edited data and filtered completion in the middle of a chain. Named requests always use the compiled types. Register each schema name once. All packages and custom registries accept schema files by default. Files cannot change the policies for registered names. If a custom host should only accept its own graph types, call `registry.registered_only()`.
 
 A request has `op`, `schema` and an optional `document`. Text goes in `source`, a serialized graph in `graph`, and additional arguments in `args`. Only `schemas` omits the schema name. A reply is either `{"ok": …}` or `{"error": …}`. No operation executes a node.
 
