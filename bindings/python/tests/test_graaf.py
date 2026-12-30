@@ -37,6 +37,14 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(doc.checked(), graph)
         where = doc.locations()["edges[0].relation.owns.since"]
         self.assertEqual(doc.source().encode()[slice(*where)], b"1968")
+        broken = text.replace("-> book", "-> missing")
+        written = schema.inspect_source("library.graaf", broken)
+        start, end = written["locations"]["edges[0].to"]
+        self.assertEqual(broken.encode()[start:end], b"missing")
+        fixed = broken.encode()[:start] + b"book" + broken.encode()[end:]
+        self.assertEqual(schema.parse("library.graaf", fixed.decode()), graph)
+        facts = graaf.inspect_source("Graph { a: Node a -> missing }")
+        self.assertEqual(facts["edges"][0]["to"], "missing")
         edited = schema.definition
         edited["name"] = "Changed"
         self.assertEqual(graaf.Schema.from_json_at("new.json", edited).name, "Changed")

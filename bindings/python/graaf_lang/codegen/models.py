@@ -17,6 +17,25 @@ class ArrivalStates(TypedDict):
     present: bool
 
 
+AuthoredEdge = TypedDict(
+    'AuthoredEdge',
+    {
+        'from': str,
+        'to': str,
+        'kind': str | None,
+    },
+)
+
+
+class AuthoredNode(TypedDict):
+    """
+    An ID and its declared node kind. Both names borrow existing text.
+    """
+
+    id: str
+    kind: str
+
+
 ChangeRename = TypedDict(
     'ChangeRename',
     {
@@ -337,6 +356,19 @@ class IndexedLink(TypedDict):
 
     node: int
     edge: int
+
+
+class Inspection(TypedDict):
+    """
+    Written names and UTF-8 byte ranges for repair. References can be unresolved.
+    """
+
+    entry: str | None
+    nodes: list[AuthoredNode]
+    edges: list[AuthoredEdge]
+    locations: dict[str, Span]
+    arrows: list[Span]
+    comments: list[Span]
 
 
 class Link(TypedDict):

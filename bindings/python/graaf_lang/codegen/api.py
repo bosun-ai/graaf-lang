@@ -186,6 +186,11 @@ def json_schema(name: SchemaName = "Graph") -> dict[str, Json]:
     return cast(dict[str, Json], _call("json_schema", schema=name))
 
 
+def inspect_source(source: str, *, schema: SchemaName = "Graph", document: str = "<memory>") -> Inspection:
+    """Locate written IDs, arrows and comments before checking data or graph rules."""
+    return cast(Inspection, _call("inspect_source", schema=schema, document=document, source=source))
+
+
 def is_identifier(name: str, *, schema: SchemaName = "Graph", document: str = "<memory>") -> bool:
     """Check whether a name can be written as one Graaf identifier."""
     return cast(bool, _call("is_identifier", schema=schema, document=document, name=name))
@@ -349,6 +354,11 @@ def schema_from_str_at(source: str, *, document: str = "<memory>") -> SchemaDefi
 def schema_from_json_at(source: str, *, document: str = "<memory>") -> SchemaDefinition:
     """Read the JSON representation of a Graaf schema, including its endpoint pairs."""
     return cast(SchemaDefinition, _call("schema_from_json_at", schema=None, document=document, source=source))
+
+
+def schema_inspect_source(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> Inspection:
+    """Locate written IDs, arrows and comments before checking data or graph rules."""
+    return cast(Inspection, _call("schema_inspect_source", schema=None, document=document, definition=definition, source=source))
 
 
 def schema_parse(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> GraphInstance:
@@ -561,6 +571,8 @@ def with_syntax(source: str, *, schema: SchemaName = 'Graph', document: str = "<
 __all__ = [
     "Analysis",
     "ArrivalStates",
+    "AuthoredEdge",
+    "AuthoredNode",
     "Claim",
     "ClaimAcyclic",
     "ClaimArrival",
@@ -594,6 +606,7 @@ __all__ = [
     "GraphInstance",
     "GraphRead",
     "IndexedLink",
+    "Inspection",
     "Json",
     "Kind",
     "KindDefinition",
@@ -634,5 +647,6 @@ __all__ = [
     "from_str",
     "from_str_at",
     "from_str_with_spans",
+    "inspect_source",
     "schemas",
 ]

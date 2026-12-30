@@ -17,6 +17,8 @@ mod de;
 mod field;
 pub use graaf_schema::Segment;
 mod diagnostic;
+#[cfg(feature = "syntax")]
+mod inspection;
 mod instance;
 mod instance_text;
 mod parser;
@@ -32,6 +34,8 @@ pub use schema::Schema;
 mod decode;
 mod syntax;
 
+#[cfg(feature = "syntax")]
+pub use inspection::{AuthoredEdge, AuthoredNode, Inspection, inspect_source};
 #[cfg(feature = "syntax")]
 pub use print::{data_text, edge_text, node_text};
 #[cfg(feature = "syntax")]

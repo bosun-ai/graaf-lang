@@ -9,6 +9,8 @@ pub use graaf_diff as diff;
 
 #[cfg(feature = "edit")]
 pub use graaf_edit::{Document, Edit, EditError, Occurrence, Preview};
+#[cfg(feature = "edit")]
+pub use graaf_format::{AuthoredEdge, AuthoredNode, Inspection, inspect_source};
 
 #[cfg(feature = "analysis")]
 pub use graaf_analysis::{Analysis, Analyze, Cycle, Path};

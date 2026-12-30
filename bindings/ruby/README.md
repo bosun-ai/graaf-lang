@@ -105,6 +105,7 @@ Positions in paths still refer to the original graph.
 | `graaf::from_str` | `Graaf.from_str(source)` | Read a graph with reference and policy checks. The selected schema must match the header. |
 | `graaf::from_str_at` | `Graaf.from_str_at(path, source)` | Read a named string and keep its path in diagnostics. |
 | `graaf::from_str_with_spans` | `Graaf.from_str_with_spans(source)` | Read a graph with a source map. All ranges count UTF-8 bytes and exclude the end. |
+| `graaf::inspect_source` | `Graaf.inspect_source(source)` | Locate written IDs, arrows and comments before checking data or graph rules. |
 | `graaf::schema_for!` | `Graaf.schema_for(name)` | Return the registered vocabulary, field names and rules without reading a graph. |
 | `graaf::to_string` | `Graaf.to_string(graph)` | Write formatted Graaf text after checking the graph. Use an edit to keep comments. |
 | `graaf::to_writer` | `Graaf.to_writer(writer, graph)` | Check and format the whole graph before writing any text. |
@@ -125,6 +126,7 @@ Positions in paths still refer to the original graph.
 | `Schema::format` | `schema.format(document, source)` | Check a graph before formatting it as Graaf text. |
 | `Schema::from_json_at` | `Graaf::Schema.from_json_at(document, source)` | Check a JSON string or an edited definition and return a new schema. |
 | `Schema::from_str_at` | `Graaf::Schema.from_str_at(document, source)` | Check a Schema document and keep the path on every error. |
+| `Schema::inspect_source` | `schema.inspect_source(document, source)` | Locate written IDs, arrows and comments before checking data or graph rules. |
 | `Schema::load` | `Graaf::Schema.load(path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
 | `Schema::name` | `schema.name` | Get the graph name expected before the opening brace. |
 | `Schema::parse` | `schema.parse(document, source)` | Read a graph and check its payloads, endpoints and graph rules. |

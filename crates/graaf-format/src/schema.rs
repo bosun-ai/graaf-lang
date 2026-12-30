@@ -152,6 +152,36 @@ impl Schema {
         GraphInstance::read::<true>(&self.0, source).map_err(|e| e.in_document(path.as_ref()))
     }
 
+    /// Locate written IDs, arrows and comments before checking data or graph rules.
+    ///
+    /// ```
+    /// # use graaf_format::Schema;
+    /// let map = Schema::from_str_at("map.graaf", r#"Schema {
+    ///     name: "Map" Town: Unit Town -edge("road")-> Town
+    /// }"#)?;
+    /// let text = "Map { a: Town a -road-> missing }";
+    /// let written = map.inspect_source("cities.graaf", text)?;
+    /// assert_eq!(written.edges[0].to, "missing");
+    /// assert!(map.parse("cities.graaf", text).is_err());
+    /// # Ok::<(), graaf_format::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As with [`crate::inspect_source`], the text must have complete syntax and known kinds.
+    #[cfg(feature = "syntax")]
+    pub fn inspect_source<'s>(
+        &'s self,
+        path: impl AsRef<Path>,
+        source: &'s str,
+    ) -> Result<crate::Inspection<'s>, Error> {
+        crate::inspection::read(&self.0, path.as_ref(), source, |edge| crate::AuthoredEdge {
+            from: edge.from,
+            to: edge.to,
+            kind: Some(edge.kind),
+        })
+    }
+
     /// Check a graph before formatting it. Comments are discarded.
     ///
     /// # Errors

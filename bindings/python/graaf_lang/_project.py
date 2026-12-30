@@ -48,6 +48,10 @@ class Schema:
         """Return an independent copy suitable for editing or exchanging as JSON."""
         return deepcopy(self._definition)
 
+    def inspect_source(self, document: str, source: str) -> api.Inspection:
+        """Locate written IDs, arrows and comments before checking the graph."""
+        return api.schema_inspect_source(self._definition, source, document=document)
+
     def parse(self, document: str, source: str) -> api.GraphInstance:
         """Return checked data, including outgoing links for each node position."""
         return api.schema_parse(self._definition, source, document=document)

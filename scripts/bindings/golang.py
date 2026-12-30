@@ -134,7 +134,7 @@ class Go(Types):
         args = []
         scopes = {"graaf_format": "Formatter", "graaf_schema": "Vocabulary",
                   "graaf_schemars": "Schemars"}
-        public = {"schemas", "format", "expected", "requirement"}
+        public = {"schemas", "format", "requirement"}
         checked = op.owner in ("Checked", "GraphSchema") and op.method != "new"
         if op.owner == "Analysis":
             name, receiver = exported(op.method), "v Analysis"
@@ -147,7 +147,7 @@ class Go(Types):
             name = "RequirementsFromStr"
         elif op.owner in scopes and op.name != "syntax_at":
             name, receiver, engine = exported(op.method), "s " + scopes[op.owner], "s.engine"
-        elif op.name in public:
+        elif op.name in public or op.direct_export:
             name = "NewRequirement" if op.name == "requirement" else exported(op.method)
         if op.name in ("schema", "json_schema"):
             params.append("name SchemaName")

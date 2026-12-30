@@ -199,8 +199,9 @@ def generate(api):
             yield "\n"
     yield from methods(api)
 
-    exports = ["Json", "Analysis", "Document", "Edit", "SourceMap", "schemas", "expected",
+    exports = ["Json", "Analysis", "Document", "Edit", "SourceMap", "schemas",
                "from_str", "from_str_at", "from_file", "from_str_with_spans"]
+    exports.extend(op.name for op in api.operations if op.direct_export)
     for name, node in api.exported.items():
         exports.append(name)
         if len(alternatives(node)) > 1:

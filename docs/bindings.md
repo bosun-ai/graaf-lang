@@ -271,6 +271,13 @@ The schema’s `ports` array gives the text and Serde names, `role`, `payload` a
 
 Errors include the document name, a Serde field path such as `nodes[1].requires` and, when available, a source span and an ordered route of spans. A span gives the start and exclusive end in **UTF-8 bytes**. Slice `source.encode("utf-8")` in Python, `new TextEncoder().encode(source)` in JavaScript, `source.byteslice(start...stop)` in Ruby or the source string directly in Go. Python and Ruby file reads and Go source reads reject invalid UTF-8 and report the offending bytes in the original input. Errors on edited values can have no text location. Use `document` or `Document` to label memory input. The default is `<memory>`.
 
+For [source repair](editing.md#repair-a-document-that-fails-graph-checks), use
+`graaf.inspect_source(source)` in Python, `graaf.inspectSource(source)` in
+TypeScript, `engine.InspectSource(ctx, source, options)` in Go or
+`Graaf.inspect_source(source)` in Ruby. A loaded schema offers the same
+operation with the document path before the source. Go takes the context first.
+Slice the original UTF-8 bytes at the returned locations and parse again after editing.
+
 ## Bring a Rust schema
 
 The [Rust library](schema.md) supports domain types such as `Release` and `Metro`. The prebuilt packages support project schemas alongside the three compiled types above. A JSON Schema description cannot carry Rust deserializers, edge checks or outcome functions. To expose those rules in your application, register the actual Rust types with `graaf-bindings`.

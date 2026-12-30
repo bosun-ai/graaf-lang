@@ -33,6 +33,31 @@ pub(super) fn locations(fields: graaf::SourceMap) -> HashMap<String, [usize; 2]>
         .collect()
 }
 
+/// Written names and UTF-8 byte ranges for repair. References can be unresolved.
+#[derive(Serialize)]
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
+pub(crate) struct Inspection<'s> {
+    entry: Option<&'s str>,
+    nodes: Vec<graaf::AuthoredNode<'s>>,
+    edges: Vec<graaf::AuthoredEdge<'s>>,
+    locations: HashMap<String, [usize; 2]>,
+    arrows: Vec<[usize; 2]>,
+    comments: Vec<[usize; 2]>,
+}
+
+impl<'s> From<graaf::Inspection<'s>> for Inspection<'s> {
+    fn from(written: graaf::Inspection<'s>) -> Self {
+        Self {
+            entry: written.entry,
+            nodes: written.nodes,
+            edges: written.edges,
+            locations: locations(written.locations),
+            arrows: written.arrows.iter().map(span).collect(),
+            comments: written.comments.iter().map(span).collect(),
+        }
+    }
+}
+
 /// Edited text and all positions from the very same checked revision.
 #[derive(Serialize)]
 #[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]

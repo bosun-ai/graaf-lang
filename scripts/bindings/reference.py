@@ -61,6 +61,7 @@ RECEIVERS = {
 # Use the public spelling for arguments that the transport moves into a value or receiver.
 ARGS = {
     "Schema::from_str_at": ["document", "source"], "Schema::from_json_at": ["document", "source"],
+    "Schema::inspect_source": ["document", "source"],
     "Schema::parse_with_spans": ["document", "source"],
     "Schema::parse": ["document", "source"], "Schema::format": ["document", "source"],
     "Schema::to_string": [], "Schema::suggest_edges": [], "Schema::expected": ["prefix"],

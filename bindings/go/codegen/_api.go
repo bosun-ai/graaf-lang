@@ -13,6 +13,24 @@ type ArrivalStates struct {
 	Present bool `json:"present"`
 }
 
+// AuthoredEdge — One authored connection. Both endpoints may be unresolved.
+type AuthoredEdge struct {
+	// ID before the arrow.
+	From string `json:"from"`
+	// ID after the arrow.
+	To string `json:"to"`
+	// Explicit name on this arrow. A plain arrow leaves this empty even if the schema has a default.
+	Kind *string `json:"kind"`
+}
+
+// AuthoredNode — An ID and its declared node kind. Both names borrow existing text.
+type AuthoredNode struct {
+	// ID on the left of the colon.
+	ID string `json:"id"`
+	// Kind in the Graaf vocabulary.
+	Kind string `json:"kind"`
+}
+
 // ChangeKind identifies the change of a Change.
 type ChangeKind string
 
@@ -271,6 +289,16 @@ type IndexedLink struct {
 	Node int `json:"node"`
 	// Position of the arrow in the edge collection.
 	Edge int `json:"edge"`
+}
+
+// Inspection — Written names and UTF-8 byte ranges for repair. References can be unresolved.
+type Inspection struct {
+	Entry     *string         `json:"entry"`
+	Nodes     []AuthoredNode  `json:"nodes"`
+	Edges     []AuthoredEdge  `json:"edges"`
+	Locations map[string]Span `json:"locations"`
+	Arrows    []Span          `json:"arrows"`
+	Comments  []Span          `json:"comments"`
 }
 
 // Kind — A variant in the language and its Serde field on the wire.
@@ -624,6 +652,11 @@ func (s Schemars) SchemaFor(ctx context.Context, name SchemaName) (map[string]js
 	return call[map[string]json.RawMessage](ctx, s.engine, request{Op: "json_schema", Options: Options{Schema: name}})
 }
 
+// InspectSource locates written IDs, arrows and comments before checking data or graph rules.
+func (e *Engine) InspectSource(ctx context.Context, source string, options Options) (Inspection, error) {
+	return call[Inspection](ctx, e, request{Op: "inspect_source", Source: &source, Options: options})
+}
+
 // IsIdentifier checks whether a name can be written as one Graaf identifier.
 func (s Vocabulary) IsIdentifier(ctx context.Context, name string, options Options) (bool, error) {
 	return call[bool](ctx, s.engine, request{Op: "is_identifier", Options: options, Args: map[string]any{"name": name}})
@@ -827,6 +860,10 @@ func (e *Engine) schemaFromStrAt(ctx context.Context, source string, document st
 
 func (e *Engine) schemaFromJsonAt(ctx context.Context, source string, document string) (SchemaDefinition, error) {
 	return call[SchemaDefinition](ctx, e, request{Op: "schema_from_json_at", Source: &source, Options: Options{Document: document}, schemaFile: true})
+}
+
+func (e *Engine) schemaInspectSource(ctx context.Context, definition SchemaDefinition, source string, document string) (Inspection, error) {
+	return call[Inspection](ctx, e, request{Op: "schema_inspect_source", Source: &source, Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
 }
 
 func (e *Engine) schemaParse(ctx context.Context, definition SchemaDefinition, source string, document string) (GraphInstance, error) {

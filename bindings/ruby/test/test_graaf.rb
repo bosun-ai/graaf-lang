@@ -19,6 +19,14 @@ class GraafTest < Minitest::Test
     assert_equal graph, doc.checked
     first, last = doc.locations.fetch("edges[0].relation.owns.since")
     assert_equal "1968", doc.source.byteslice(first...last)
+    broken = text.sub("-> book", "-> missing")
+    written = schema.inspect_source("library.graaf", broken)
+    first, last = written.fetch("locations").fetch("edges[0].to")
+    assert_equal "missing", broken.byteslice(first...last)
+    fixed = broken.byteslice(0...first) + "book" + broken.byteslice(last..)
+    assert_equal graph, schema.parse("library.graaf", fixed)
+    facts = Graaf.inspect_source("Graph { a: Node a -> missing }")
+    assert_equal "missing", facts["edges"][0]["to"]
     edited = schema.definition
     edited["name"] = "Changed"
     assert_equal "Changed", Graaf::Schema.from_json_at("new.json", edited).name

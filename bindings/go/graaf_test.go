@@ -54,6 +54,23 @@ func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
 		t.Fatal(err)
 	}
 	span := doc.Locations["edges[0].relation.owns.since"]
+	broken := strings.Replace(text, "-> book", "-> missing", 1)
+	written, err := schema.InspectSource(ctx, "library.graaf", broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := written.Locations["edges[0].to"]
+	if broken[token[0]:token[1]] != "missing" {
+		t.Fatal(token)
+	}
+	fixed := broken[:token[0]] + "book" + broken[token[1]:]
+	if repaired, err := schema.Parse(ctx, "library.graaf", fixed); err != nil || !reflect.DeepEqual(repaired, graph) {
+		t.Fatal(repaired, err)
+	}
+	facts, err := reader.InspectSource(ctx, "Graph { a: Node a -> missing }", graaf.Options{})
+	if err != nil || facts.Edges[0].To != "missing" {
+		t.Fatal(facts, err)
+	}
 	if !reflect.DeepEqual(doc.Graph, graph) || text[span[0]:span[1]] != "1968" {
 		t.Fatalf("locations: %v", doc.Locations)
 	}

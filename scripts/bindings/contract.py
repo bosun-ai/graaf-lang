@@ -146,6 +146,11 @@ class Operation:
         return self.rust.rsplit("::", 1)[1]
 
     @property
+    def direct_export(self):
+        """A root Rust function whose public and request names already match."""
+        return self.rust == f"graaf::{self.name}"
+
+    @property
     def needs_request(self):
         # Snapshots answer these lookups locally. A batch sends its edits together.
         return self.name not in {"node_at", "edge_spans", "edit", "apply"}

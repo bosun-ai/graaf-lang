@@ -8,6 +8,11 @@ module Graaf
     def edge_spans(doc) = doc.edge_spans(edges)
   end
 
+  # Locate written IDs, arrows and comments before checking data or graph rules.
+  def self.inspect_source(source, schema: "Graph", document: "<memory>")
+    Host.request("inspect_source", source: source, schema: schema, document: document)
+  end
+
   # Suggest what can follow the text up to the cursor. An absent result means no suggestion.
   def self.expected(source, schema: "Graph", document: "<memory>")
     Host.request("expected", source: source, schema: schema, document: document)
@@ -190,6 +195,11 @@ module Graaf
     # Read the JSON representation of a Graaf schema, including its endpoint pairs.
     def self.from_json_at(document, source)
       new(Host.request("schema_from_json_at", schema: nil, document: document, source: json_source(source, document)))
+    end
+
+    # Locate written IDs, arrows and comments before checking data or graph rules.
+    def inspect_source(document, source)
+      Host.request("schema_inspect_source", schema: nil, document: document, definition: @definition, source: source)
     end
 
     # Read a graph and check its payloads, endpoints and graph rules.
