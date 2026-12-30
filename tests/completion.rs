@@ -29,6 +29,7 @@ struct Shelf {
 enum Item {
     Book {
         #[graaf(positional)]
+        #[serde(alias = "book_title")]
         title: String,
         editions: Vec<Edition>,
         labels: BTreeMap<String, Edition>,
@@ -77,6 +78,16 @@ fn nested_fields_follow_the_serialized_type_and_omit_provided_values() {
     let complete = |prefix: &str| graaf::complete::<Library>(prefix, &schema);
     let list = complete(r#"Library { b: Book("Earthsea") { "#);
     assert_eq!(labels(&list), ["attributes", "editions", "labels"]);
+    assert_eq!(
+        complete(r#"Library { b: Book { book_title: "Earthsea", "#),
+        list
+    );
+    assert_eq!(
+        labels(&complete(
+            r#"Library { b: Book { labels: { fr: { book_title: "x", "#
+        )),
+        ["copy", "print.style", "recycled", "year"]
+    );
     for prefix in [
         "Library { b: Book { editions: [ { ",
         r#"Library { b: Book { labels: { "fr.ca": { "#,

@@ -189,7 +189,7 @@ let items = graaf::complete::<Codebase>(prefix, schema.as_value());
 assert_eq!(items[0].insert_text, "site_count");
 ```
 
-Filter the suggestions by `label`. Insert `insert_text` to keep quotes around a string choice or an unusual key. The editor owns the replacement range, spaces and punctuation. Show `detail` and `documentation` when available. The [code index example](../examples/codebase/main.rs) prints one insertion per line.
+Filter the suggestions by `label`. Insert `insert_text` to keep quotes around a string choice or an unusual key. The editor owns the replacement range, spaces and punctuation. Show `detail` and `documentation` when available. The [code index example](../examples/codebase/main.rs) sends the suggestions to Neovim as JSON. Typing `ca` after `kind:` offers `"call"` with the quotes included.
 
 Graaf follows local references in the data schema, including recursive records, lists, maps and variants. It skips fields already supplied by an argument or by the author. A map with arbitrary keys needs the host to suggest particular names. Only the reader can check the final graph.
 
