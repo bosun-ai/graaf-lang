@@ -31,6 +31,10 @@ class GraafTest < Minitest::Test
     assert_equal({"kind" => "edgeTarget", "nodes" => ["book"]}, schema.expected(text.split("-> book").first + "-> "))
     copy = Graaf::Schema.from_json_at("copy.json", JSON.generate(schema.definition))
     assert_equal graph, copy.parse("copy.graaf", schema.format("library.graaf", text))
+    short = text.sub('Book { title: "A Wizard of Earthsea",', 'Book("A Wizard of Earthsea") {')
+    assert_equal "title", copy.definition.fetch("kinds")[1]["positional"]
+    assert_equal graph, copy.parse("short.graaf", short)
+    assert_includes copy.format("library.graaf", text), 'Book("A Wizard of Earthsea")'
     assert_equal "Library", Graaf::Schema.from_str_at("copy.schema.graaf", copy.to_s).name
     bad = text.sub("-> book", "-> first")
     error = assert_raises(Graaf::Error) { schema.parse("bad.graaf", bad) }

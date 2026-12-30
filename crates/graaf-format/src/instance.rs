@@ -81,10 +81,14 @@ pub(super) struct Records<'s> {
     pub nodes: Box<[NodeInstance<'s>]>,
     pub edges: Box<[EdgeInstance<'s>]>,
     #[serde(skip)]
-    rules: Rules,
+    schema: &'s CompiledSchema,
 }
 
 impl<'s> GraphInstance<'s> {
+    pub(super) fn positional(&self, kind: &str) -> Option<&str> {
+        self.0.graph().schema.kind(kind)?.positional.as_deref()
+    }
+
     pub(super) fn read<const MAP: bool>(
         schema: &'s CompiledSchema,
         source: &'s str,
@@ -150,7 +154,7 @@ impl<'s> Records<'s> {
             entry: document.entry,
             nodes: document.nodes.into_boxed_slice(),
             edges: document.edges.into_boxed_slice(),
-            rules: (&schema.definition().rules).into(),
+            schema,
         })
     }
 }
@@ -225,7 +229,7 @@ impl<'s> GraphSchema for Records<'s> {
         self.entry
     }
     fn rules(&self) -> Rules {
-        self.rules
+        (&self.schema.definition().rules).into()
     }
 
     fn check_edge(

@@ -299,6 +299,8 @@ type KindDefinition struct {
 	Name string `json:"name"`
 	// Data supplied after the kind name.
 	Definition NodeShape `json:"definition"`
+	// Name of the record field that can also be supplied in parentheses. The named spelling and the field's type stay the same.
+	Positional *string `json:"positional,omitempty"`
 }
 
 // Link — One adjacent node and the arrow that reaches it.

@@ -71,6 +71,7 @@ func (s *Schema) Definition() SchemaDefinition {
 	value.Kinds = slices.Clone(value.Kinds)
 	for i, kind := range value.Kinds {
 		value.Kinds[i].Definition.Record = maps.Clone(kind.Definition.Record)
+		value.Kinds[i].Positional = cloneString(kind.Positional)
 	}
 	value.Relations = slices.Clone(value.Relations)
 	for i, relation := range value.Relations {

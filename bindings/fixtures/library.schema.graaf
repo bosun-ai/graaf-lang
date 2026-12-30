@@ -3,7 +3,7 @@ Schema {
     rules: { acyclic: true }
 
     Author: Node("String")
-    Book: Record { title: "String", year: "u32" }
+    Book: Record { title: "String", year: "u32" } with { positional: "title" }
     Publisher: Unit
     Edition: Node("String")
 

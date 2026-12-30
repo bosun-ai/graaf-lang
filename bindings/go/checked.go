@@ -62,7 +62,7 @@ func (c *Checked) Graph() Graph {
 	for i, n := range g.Nodes {
 		g.Nodes[i].Kind.Data = slices.Clone(n.Kind.Data)
 		g.Nodes[i].Requires = slices.Clone(n.Requires)
-		g.Nodes[i].Label = cloneLabel(n.Label)
+		g.Nodes[i].Label = cloneString(n.Label)
 		g.Nodes[i].Meta = cloneMeta(n.Meta)
 	}
 	g.Edges = slices.Clone(g.Edges)
@@ -72,11 +72,11 @@ func (c *Checked) Graph() Graph {
 	return g
 }
 
-func cloneLabel(label *string) *string {
-	if label == nil {
+func cloneString(value *string) *string {
+	if value == nil {
 		return nil
 	}
-	s := *label
+	s := *value
 	return &s
 }
 
@@ -89,7 +89,7 @@ func cloneMeta(meta map[string]json.RawMessage) map[string]json.RawMessage {
 }
 
 func (e Edge) clone() Edge {
-	e.Label = cloneLabel(e.Label)
+	e.Label = cloneString(e.Label)
 	e.Meta = cloneMeta(e.Meta)
 	return e
 }

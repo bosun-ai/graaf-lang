@@ -8,6 +8,7 @@ fn library() -> SchemaDefinition {
     let kinds = ["Author", "Book", "Publisher", "Edition"].map(|kind| KindDefinition {
         name: kind.into(),
         definition: NodeShape::Unit,
+        positional: None,
     });
     let relations =
         [("Author", "Book"), ("Publisher", "Edition")].map(|(from, to)| RelationDefinition {

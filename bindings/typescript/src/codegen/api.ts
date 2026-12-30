@@ -1055,6 +1055,10 @@ export interface KindDefinition {
      * Data supplied after the kind name.
      */
     definition: NodeShape;
+    /**
+     * Name of the record field that can also be supplied in parentheses. The named spelling and the field's type stay the same.
+     */
+    positional?: string;
 }
 /**
  * One adjacent node and the arrow that reaches it.

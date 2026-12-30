@@ -333,7 +333,7 @@ pub(super) fn payload(text: &mut String, value: &Value, record: bool) {
 
 fn write_node(text: &mut String, mut node: Object, schema: &SchemaInfo) -> Result<(), Error> {
     let id = take_id(&mut node, schema.id)?;
-    let (kind, mut value) = if let Some(key) = schema.action {
+    let (kind, value) = if let Some(key) = schema.action {
         match node.remove(key) {
             Some(Value::String(tag)) => {
                 let unit = schema
@@ -352,16 +352,14 @@ fn write_node(text: &mut String, mut node: Object, schema: &SchemaInfo) -> Resul
         action(&mut node, schema.kinds)?
     };
     node_head(text, &id, schema.entry.is_some(), kind.name);
-    if let Some(arg) = kind.positional
-        && let Some(map) = value.as_object_mut()
-        && let Some(argument) = map.remove(arg.field)
-    {
-        payload(text, &argument, false);
-        if !map.is_empty() {
-            payload(text, &value, true);
-        }
+    if let Some(map) = value.as_object() {
+        record(
+            text,
+            ordered(map).iter().map(|(k, v)| (k.as_str(), *v)),
+            kind.positional.map(|arg| arg.field),
+        );
     } else if !kind.unit {
-        payload(text, &value, value.is_object());
+        payload(text, &value, false);
     }
     if let Some(key) = schema.requires
         && let Some(value) = node.remove(key)
@@ -485,16 +483,34 @@ fn ordered(map: &Object) -> Vec<(&String, &Value)> {
     pairs
 }
 
-pub(super) fn fields<'a>(
+pub(super) fn record<'a>(
     text: &mut String,
     entries: impl ExactSizeIterator<Item = (&'a str, &'a Value)> + Clone,
+    positional: Option<&str>,
+) {
+    if let Some(key) = positional
+        && let Some((_, value)) = entries.clone().find(|(k, _)| *k == key)
+    {
+        payload(text, value, false);
+        if entries.len() == 1 {
+            return;
+        }
+    }
+    text.push(' ');
+    fields(text, entries.filter(|(key, _)| Some(*key) != positional), 1);
+}
+
+fn fields<'a>(
+    text: &mut String,
+    entries: impl Iterator<Item = (&'a str, &'a Value)> + Clone,
     depth: usize,
 ) {
-    if entries.len() == 0 {
+    let count = entries.clone().take(3).count();
+    if count == 0 {
         text.push_str("{}");
         return;
     }
-    let compact = entries.len() <= 2
+    let compact = count <= 2
         && entries.clone().all(|(_, v)| {
             !v.is_object()
                 && !v.is_array()
@@ -533,7 +549,7 @@ fn data(text: &mut String, value: &Value, depth: usize) {
         Value::String(s) if crate::block::write(text, s, depth) => {}
         Value::Object(map) => fields(
             text,
-            ordered(map).into_iter().map(|(k, v)| (k.as_str(), v)),
+            ordered(map).iter().map(|(k, v)| (k.as_str(), *v)),
             depth,
         ),
         Value::Array(values) => {
