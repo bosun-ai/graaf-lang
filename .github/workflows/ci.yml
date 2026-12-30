@@ -301,6 +301,41 @@ jobs:
           path: bindings/go/graaf.wasm
           if-no-files-found: error
 
+  editor:
+    name: Formatter measurements
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Compare checked reads and measure editing and formatting
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          out="$RUNNER_TEMP/editor"
+          sh scripts/measure-editor.sh "$BASE" "$out"
+          cargo run --quiet --locked --features edit --example edit > "$out/formatted.graaf"
+          {
+            echo '### Document costs on this runner'
+            echo 'The chain has 10,000 nodes. The code index has 10,000 edges and 5,001 nodes.'
+            echo
+            echo '| Operation | Median (ms) | Peak heap (MiB) | Retained (MiB) |'
+            echo '| --- | ---: | ---: | ---: |'
+            awk -F, 'NR > 1 {printf "| %s | %.2f | %.2f | %.2f |\n", $1, $5/1000, $10/1048576, $11/1048576}' "$out/measurements.csv"
+            echo
+            echo 'Formatting starts with the original document open. See change.txt for comparisons with the base.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: document-format
+          path: ${{ runner.temp }}/editor
+          if-no-files-found: error
+
   ruby:
     name: Ruby gem
     runs-on: ubuntu-latest

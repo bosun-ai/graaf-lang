@@ -30,7 +30,7 @@ To measure [source formatting](editing.md#format-a-document), enable the editor 
 cargo run --release -p graaf-benchmarks --example heap --locked --features edit -- editor
 ```
 
-`open` measures a new document with its graph and syntax positions. `format` starts with that document already open. It reports additional allocations for the checked replacement, including the comparison. The input stays live throughout and its memory is excluded. Each row reports total allocation count, total bytes allocated, peak live bytes and bytes retained by the result.
+`open` measures a new document with its graph and syntax positions. `format-document` starts with that document already open. It reports additional allocations for the checked replacement, including the comparison. The input stays live throughout and its memory is excluded. Each row reports total allocation count, total bytes allocated, peak live bytes and bytes retained by the result.
 
 Filter by stage, reader or workload. Save a baseline to compare two revisions on the same machine.
 
@@ -46,6 +46,27 @@ cargo bench -p graaf-benchmarks --bench parsers --locked -- chain-10000 --baseli
 - **Checked** starts from the same text and includes the document stage, Serde decoding, building the adjacency index and the graph rules selected by the host type. The [release schema](../examples/release/schema.rs) owns its identifiers. The release and branch inputs also exercise `requires`.
 
 The [comparison crate](../crates/graaf-benchmarks) compiles the [production parser](../crates/graaf-format/src/parser.rs) and private document types directly. This keeps the production API small. The [Pest grammar](../crates/graaf-benchmarks/src/graaf.pest) and [adapter](../crates/graaf-benchmarks/src/peg.rs) are experimental. The [tests](../crates/graaf-benchmarks/src/tests.rs) compare typed graphs and outgoing routes and cover malformed input, unknown names, typed map entries, quoted data and a bypass of a required result. The comparison covers successful reads on these inputs. It does not establish equivalence for every possible document, failure diagnostics or editor completions.
+
+### Compare editor costs with a base revision
+
+From a clean checkout, run the [PR measurement script](../scripts/measure-editor.sh)
+with a local base revision and a fresh output directory.
+
+```sh
+sh scripts/measure-editor.sh origin/main target/editor-comparison
+```
+
+Both revisions use the same runner. Criterion takes 20 samples per operation
+on a chain with 10,000 nodes and a code index with 5,001 nodes and 10,000 edges.
+`change.txt` compares timings where the base has the same benchmark. The first
+release of the editor benchmarks can only compare checked reads. New operations
+get their own measurements.
+
+The `document-format` artifact contains `measurements.csv` with medians, 95%
+confidence intervals and heap figures for the new revision. It also includes
+the base and checkout IDs, base heap counts in `base-heap.csv`, sample data and output from the [editor example](../examples/edit.rs).
+Use these timings to investigate changes. Runner load varies, so CI checks
+that the measurements exist and leaves the timing comparison to the reviewer.
 
 ### Add a workload
 

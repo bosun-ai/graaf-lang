@@ -6,6 +6,7 @@ mod code;
 mod release;
 
 use graaf::Document;
+use proptest::prelude::{any, prop_assert_eq, proptest};
 use release::Release;
 
 #[test]
@@ -243,5 +244,50 @@ fn long_quoted_keys_stay_on_one_line_even_with_a_comment_before_the_colon() {
         );
         assert_eq!(doc.checked().graph(), next.checked().graph());
         assert_eq!(next.source(), next.format().unwrap().source());
+    }
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config {
+        cases: 256,
+        failure_persistence: None,
+        rng_seed: proptest::test_runner::RngSeed::Fixed(42),
+        ..Default::default()
+    })]
+    #[test]
+    fn formatting_generated_routes_preserves_the_graph_and_every_comment(
+        steps in proptest::collection::vec(
+            (any::<String>(), 0..3usize, any::<bool>()),
+            1..9,
+        ),
+        crlf in any::<bool>(),
+    ) {
+        use std::fmt::Write as _;
+
+        let newline = if crlf { "\r\n" } else { "\n" };
+        let mut source = String::from("Release{entry:root root:Check");
+        let mut chain = String::from("root");
+        let mut comments = Vec::new();
+        for (i, (text, kind, annotate)) in steps.iter().enumerate() {
+            let argument = serde_json::to_string(text).unwrap();
+            write!(source, "{newline} n{i}:Run( {argument})").unwrap();
+            chain.push_str([" ->", " -pass->", ".pass ->"][*kind]);
+            if *annotate {
+                let comment = format!("// route {i} 🚢");
+                write!(chain, " {comment}{newline}").unwrap();
+                comments.push(comment);
+            }
+            write!(chain, " n{i}").unwrap();
+        }
+        write!(source, "{newline} {chain}}}").unwrap();
+        let doc = Document::<Release>::parse("generated.graaf", &source).unwrap();
+        let next = doc.format().unwrap();
+        let again = next.format().unwrap();
+        let actual = next.syntax().comments.iter()
+            .map(|span| next.source()[span.clone()].trim_end())
+            .collect::<Vec<_>>();
+        prop_assert_eq!(actual, comments);
+        prop_assert_eq!(doc.checked().graph(), next.checked().graph());
+        prop_assert_eq!(next.source(), again.source());
     }
 }

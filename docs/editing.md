@@ -54,6 +54,13 @@ fresh edge handles from `next`. The syntax includes `statements` for declaration
 and chain starts and `strings` for quoted keys and values. All offsets are UTF-8
 bytes. See the [example](../examples/edit.rs) and [round-trip tests](../tests/document_format.rs).
 
+Run `cargo test --locked --features edit --test document_format` to check
+the examples and 256 generated graphs with a repeatable seed. The test
+varies strings, comments, line endings and the kind of each arrow. It
+compares the typed graphs and comments, then checks that a second pass
+leaves every byte in place. See [editor costs](benchmarks.md#compare-editor-costs-with-a-base-revision)
+to measure the extra work.
+
 ## Editors that already have a modified graph
 
 Call `document.preview(&graph)`. It compares the serialized fields, attempts a source patch and checks the result against the request. The parser records comment ranges, so the editor can check that each comment survives in order. A `//` inside a quoted URL is ordinary text. This convenience API allocates representations of both graphs. Direct edits avoid those two full projections.

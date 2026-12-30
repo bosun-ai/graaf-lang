@@ -35,9 +35,31 @@ fn output<G: graaf::GraphSchema + serde::Serialize>(
     });
 }
 
+#[cfg(feature = "edit")]
+fn editor<G>(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    name: &str,
+    source: &str,
+) where
+    G: graaf::GraphSchema + serde::de::DeserializeOwned + serde::Serialize,
+    G::Node: serde::Serialize,
+    G::Edge: serde::Serialize,
+{
+    group.throughput(Throughput::Bytes(source.len() as u64));
+    group.bench_function(BenchmarkId::new("open", name), |b| {
+        b.iter(|| graaf::Document::<G>::parse(name, black_box(source)).unwrap());
+    });
+    let doc = graaf::Document::<G>::parse(name, source).unwrap();
+    group.bench_function(BenchmarkId::new("format-document", name), |b| {
+        b.iter(|| black_box(&doc).format().unwrap());
+    });
+}
+
 fn graphs(c: &mut Criterion) {
     let mut group = c.benchmark_group("graph");
     for (name, source) in workloads() {
+        #[cfg(feature = "edit")]
+        editor::<Release>(&mut group, name, &source);
         let checked = graaf::from_str::<Release>(&source).unwrap();
         let data = checked.graph();
         let root = data
@@ -79,6 +101,8 @@ fn graphs(c: &mut Criterion) {
         });
     }
     for (name, source) in graaf_benchmarks::code_graphs() {
+        #[cfg(feature = "edit")]
+        editor::<code::Codebase>(&mut group, name, &source);
         let checked = graaf::from_str::<code::Codebase>(&source).unwrap();
         let data = checked.graph();
         let text = graaf::to_string(data).unwrap();

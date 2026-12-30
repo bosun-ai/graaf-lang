@@ -50,14 +50,21 @@ fn main() {
         return;
     }
     let mode = std::env::args().nth(1).unwrap_or_default();
-    let directory = std::env::args_os().nth(2).map(std::path::PathBuf::from);
+    let mut args = std::env::args_os().skip(2);
+    let directory = if mode == "output" {
+        args.next().map(std::path::PathBuf::from)
+    } else {
+        None
+    };
+    let cases: Vec<_> = args.collect();
+    let include = |name: &str| cases.is_empty() || cases.iter().any(|case| case == name);
     if let Some(path) = &directory {
         std::fs::create_dir(path).unwrap();
     }
-    for (name, source) in workloads() {
+    for (name, source) in workloads().into_iter().filter(|(name, _)| include(name)) {
         measure::<Release>(name, &source, &mode, directory.as_deref());
     }
-    for (name, source) in graaf_benchmarks::code_graphs() {
+    for (name, source) in graaf_benchmarks::code_graphs().filter(|(name, _)| include(name)) {
         measure::<code::Codebase>(name, &source, &mode, directory.as_deref());
     }
 }
@@ -73,11 +80,14 @@ fn measure<G: graaf::GraphSchema + serde::de::DeserializeOwned + serde::Serializ
 {
     #[cfg(feature = "edit")]
     if mode == "editor" {
-        profile(name, "editor", "open", || {
+        profile(name, "handwritten", "checked", || {
+            Reader::Handwritten.checked::<G>(source).unwrap()
+        });
+        profile(name, "open", "graph", || {
             graaf::Document::<G>::parse(name, source).unwrap()
         });
         let doc = graaf::Document::<G>::parse(name, source).unwrap();
-        profile(name, "editor", "format", || doc.format().unwrap());
+        profile(name, "format-document", "graph", || doc.format().unwrap());
         return;
     }
     if mode == "output" {
