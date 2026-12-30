@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: error
       - name: Run tests and doctests with all features
         run: cargo +stable test --workspace --all-features --locked
-      - run: cargo +stable test -p graaf-benchmarks --benches --locked
+      - run: cargo +stable test -p graaf-benchmarks --features runtime --benches --locked
       - run: cargo +stable clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: sh scripts/check-features.sh
       - run: sh scripts/test-release.sh
