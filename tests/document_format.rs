@@ -291,3 +291,24 @@ proptest! {
         prop_assert_eq!(next.source(), again.source());
     }
 }
+
+#[test]
+fn the_formatted_schema_still_reads_the_same_code_graph() {
+    let path = "codebase.schema.graaf";
+    let source = include_str!("../examples/codebase/codebase.schema.graaf")
+        .replace(" -edge(\"uses\")-> ", "  -edge( \"uses\" )->")
+        .replace("site_count:", "// per symbol\n   site_count :");
+    let schema = graaf::Schema::from_str_at(path, &source).unwrap();
+    let doc = Document::<graaf::SchemaDefinition>::parse(path, &source).unwrap();
+    let next = doc.format().unwrap();
+    assert_ne!(source, next.source());
+    assert_eq!(next.format().unwrap().source(), next.source());
+    assert_eq!(next.syntax().comments.len(), 1);
+    let compiled = graaf::Schema::from_str_at(path, next.source()).unwrap();
+    assert_eq!(schema.definition(), compiled.definition());
+    let index = include_str!("../examples/codebase/codebase.graaf");
+    assert_eq!(
+        compiled.parse("index.graaf", index).unwrap().edges(),
+        schema.parse("index.graaf", index).unwrap().edges(),
+    );
+}
