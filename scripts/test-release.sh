@@ -16,7 +16,7 @@ touch src/lib.rs
 printf '[package]\nname = "graaf-lang"\nversion = "1.2.3"\nedition = "2024"\n' > Cargo.toml
 cargo generate-lockfile --offline
 git add .
-git -c user.name=Test -c user.email=test@example.invalid commit -qm "feat: test release"
+git -c user.name=Test -c user.email=test@example.invalid commit -qm "feat(release): test release"
 git update-ref refs/remotes/origin/main HEAD
 git tag v1.2.3
 

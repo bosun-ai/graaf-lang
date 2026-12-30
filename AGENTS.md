@@ -35,6 +35,7 @@ Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to
 
 ## Performance and delivery
 
+- Use [scoped Conventional Commits](CONTRIBUTING.md#commits-and-pull-requests) for every commit and PR title. Use the main crate name without `graaf-` or name the component directly. Start each PR description with the primary component followed by any others affected.
 - Include a short `Proof` section in each pull request. Link the tests and CI output that show the change works. Include a way to replay it, generated examples for visible behavior and measurements for performance-sensitive changes. Identify any local-only checks and keep private inputs out of public artifacts.
 - Treat memory layout as part of graph design. Prefer compact indices, ordered contiguous adjacency, borrowed data and traversal without recursion. Avoid needless allocations, copies, repeated scans and conversions. Measure time, peak memory and retained memory on representative graphs before claiming improvements. Keep relationship constraints in static schema data and graph payloads in the host’s types. Exercise both plain and named arrows in the parser benchmarks.
 - All crates inherit the workspace lints. Pedantic Clippy lints are errors. Add dependencies through Cargo. Run the same checks as CI before handoff.
@@ -58,4 +59,4 @@ Use the public Rust API as the source for vocabulary, module paths and method ow
 
 Keep all foreign runtimes behind independent, opt-in features in `bindings/`. Run the shared fixture and failure cases through the installed packages when an adapter or its wire contract changes. Use [the release guide](docs/releases.md) to check artifacts locally. Do not publish from a development checkout.
 
-Update the user guide and runnable examples with any public syntax or API change. Use Conventional Commits. Keep package publication and GitHub releases disabled until the owner explicitly approves a release.
+Update the user guide and runnable examples with any public syntax or API change. Keep package publication and GitHub releases disabled until the owner explicitly approves a release.
