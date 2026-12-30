@@ -67,13 +67,20 @@ def function(api, op):
             yield TypeScript("S").signature(op, True, True) + ";"
             yield f"/** {op.doc} */"
             yield TypeScript(api.default).signature(op, True, False) + ";"
-        yield types.signature(op, False, False) + " {"
+        dynamic = op.owner == "runtime::Schema"
+        if dynamic:
+            args = [f"{camel(k)}: {types.render(v)}" for k, v in op.required]
+            args.append('document: string = "<memory>"')
+            yield f'export function {camel(op.name)}({", ".join(args)}): {types.render(op.result)} {{'
+        else:
+            yield types.signature(op, False, False) + " {"
         data = [key for key, _ in op.args if key in ("source", "graph")]
         args = [f"{key}: {camel(key)}" for key, _ in op.required if key not in data]
         args += [f"{key}: options.{camel(key)}" for key, _ in op.optional]
         if args:
             data.append("args: { " + ", ".join(args) + " }")
-        yield f'    return call("{op.name}", options, {{ {", ".join(data)} }});'
+        scope = "{schema: null, document}" if dynamic else "options"
+        yield f'    return call("{op.name}", {scope}, {{ {", ".join(data)} }});'
     yield "}"
 
 

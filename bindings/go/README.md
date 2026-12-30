@@ -95,9 +95,52 @@ The example prints `start -> ship`. After the edit removes that shortcut,
 the same claim returns `proven`. The original document still has all three arrows.
 Compare the [Rust example](https://github.com/bosun-ai/graaf-lang/blob/main/bindings/src/catalog/checkpoint.rs).
 
+## Define your own graph
+
+A [Graaf schema](https://github.com/bosun-ai/graaf-lang/blob/main/docs/runtime.md) is a graph too.
+Save [codebase.schema.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/runtime/codebase.schema.graaf)
+and [example.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/runtime/example.graaf) together.
+This program checks the file and prints `declares`. Change `42` to `-1` to see a type error.
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+    "os"
+
+    "github.com/bosun-ai/graaf-lang/bindings/go"
+)
+
+func main() {
+    ctx := context.Background()
+    engine, err := graaf.New(ctx)
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer engine.Close(ctx)
+
+    schema, err := engine.Runtime().Load(ctx, "codebase.schema.graaf")
+    if err != nil {
+        log.Fatal(err)
+    }
+    source, err := os.ReadFile("example.graaf")
+    if err != nil {
+        log.Fatal(err)
+    }
+    graph, err := schema.Parse(ctx, "example.graaf", string(source))
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println(graph.Edges[1].Kind)
+}
+```
+
 ## API reference
 
-Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
+For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
 A document keeps its schema and path. Its checked graph creates an analysis view.
 Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
@@ -127,6 +170,19 @@ Positions in paths still refer to the original graph.
 | `graaf_format::edge_text` | `engine.Format().EdgeText(ctx, edge, opts)` | Format a single arrow with its endpoints and metadata. |
 | `graaf_format::node_text` | `engine.Format().NodeText(ctx, node, opts)` | Format one node declaration without surrounding indentation. |
 | `graaf_format::with_syntax` | `engine.Format().WithSyntax(ctx, source, opts)` | Read the checked graph, field ranges and syntax together. |
+
+### Load a project schema
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `runtime::Schema::expected` | `project.Expected(ctx, prefix)` | Suggest compatible arrows or target IDs at the cursor. |
+| `runtime::Schema::format` | `project.Format(ctx, document, source)` | Check a graph before formatting it as Graaf text. |
+| `runtime::Schema::from_json_at` | `engine.Runtime().FromJSONAt(ctx, document, source)` | Read the JSON representation of a Graaf schema, including its endpoint pairs. |
+| `runtime::Schema::from_str_at` | `engine.Runtime().FromStrAt(ctx, document, source)` | Check a Schema document and keep the path on every error. |
+| `runtime::Schema::load` | `engine.Runtime().Load(ctx, path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
+| `runtime::Schema::parse` | `project.Parse(ctx, document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
+| `runtime::Schema::parse_with_spans` | `project.ParseWithSpans(ctx, document, source)` | Return the checked graph and UTF-8 byte ranges for its fields. |
+| `runtime::Schema::to_string` | `project.ToString(ctx)` | Write the schema itself as a Graaf document. |
 
 ### Inspect a schema
 

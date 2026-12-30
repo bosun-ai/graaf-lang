@@ -103,6 +103,31 @@ def owners(api, signatures):
         if scope:
             yield "  end\n"
 
+    yield "  module Runtime"
+    yield "    class Schema"
+    for op in api.methods("runtime::Schema"):
+        constructor = op.method.startswith("from_")
+        name = "self." + op.method if constructor else {"to_string": "to_s"}.get(op.method, op.method)
+        args, data = [], []
+        if op.method not in ("expected", "to_string"):
+            args.append(("document", "String document", ""))
+            data.append("document: document")
+        for key, ty, param in params(api, op):
+            if key == "definition":
+                data.append("definition: @definition")
+            elif op.method == "from_json_at":
+                args.append((key, "(String | schema_definition) source", ""))
+                data.append("source: json_source(source, document)")
+            else:
+                args.append((key, ty, param))
+                data.append(param)
+        body = f'Host.request("{op.name}", schema: nil, {", ".join(data)})'
+        if constructor:
+            body = f"new({body})"
+        result = "Schema" if constructor else types.render(op.result)
+        yield from method("      ", name, args, op.doc, result, body, signatures)
+    yield "    end"
+    yield "  end"
     for record in ("Schema", "EdgeVariant", "Declaration"):
         yield f"  class {record}"
         for key, node, opt in fields(api.types[record]):

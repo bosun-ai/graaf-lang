@@ -2,7 +2,9 @@
 from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path as _File
-from typing import Literal, TypeAlias, cast, overload
+from typing import TYPE_CHECKING, Literal, TypeAlias, cast, overload
+if TYPE_CHECKING:
+    from .. import runtime as _project
 from .._runtime import _call, _read
 from .._graph import Checked, Segment as _Segment, _G, _View
 from .._document import Occurrence, Syntax, _Batch, _Revision
@@ -339,6 +341,41 @@ def compare_by(graph: Graph | Dag | Multigraph, after: Graph | Dag | Multigraph,
     return cast(Comparison, _call("compare_by", schema=schema, document=document, graph=graph, after=after, identity=identity))
 
 
+def runtime_from_str_at(source: str, *, document: str = "<memory>") -> SchemaDefinition:
+    """Check a Schema document and keep the path on every error."""
+    return cast(SchemaDefinition, _call("runtime_from_str_at", schema=None, document=document, source=source))
+
+
+def runtime_from_json_at(source: str, *, document: str = "<memory>") -> SchemaDefinition:
+    """Read the JSON representation of a Graaf schema, including its endpoint pairs."""
+    return cast(SchemaDefinition, _call("runtime_from_json_at", schema=None, document=document, source=source))
+
+
+def runtime_parse(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> RuntimeGraph:
+    """Read a graph and check its payloads, endpoints and graph rules."""
+    return cast(RuntimeGraph, _call("runtime_parse", schema=None, document=document, definition=definition, source=source))
+
+
+def runtime_parse_with_spans(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> RuntimeRead:
+    """Return the checked graph and UTF-8 byte ranges for its fields."""
+    return cast(RuntimeRead, _call("runtime_parse_with_spans", schema=None, document=document, definition=definition, source=source))
+
+
+def runtime_expected(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> Expected | None:
+    """Suggest compatible arrows or target IDs at the cursor."""
+    return cast(Expected | None, _call("runtime_expected", schema=None, document=document, definition=definition, source=source))
+
+
+def runtime_format(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> str:
+    """Check a graph before formatting it as Graaf text."""
+    return cast(str, _call("runtime_format", schema=None, document=document, definition=definition, source=source))
+
+
+def runtime_to_string(definition: SchemaDefinition, *, document: str = "<memory>") -> str:
+    """Write the schema itself as a Graaf document."""
+    return cast(str, _call("runtime_to_string", schema=None, document=document, definition=definition))
+
+
 class Analysis(_View):
     """Ask questions about one checked graph and its selected edges."""
 
@@ -432,6 +469,9 @@ class Document(_Revision[_G]):
 
     @staticmethod
     @overload
+    def parse(document: str, source: str, *, schema: _project.Schema) -> _project.Document: ...
+    @staticmethod
+    @overload
     def parse(document: str, source: str, *, schema: Literal["Graph"] = 'Graph') -> Document[Graph]: ...
     @staticmethod
     @overload
@@ -443,8 +483,11 @@ class Document(_Revision[_G]):
     @overload
     def parse(document: str, source: str, *, schema: SchemaName = 'Graph') -> Document[Graph | Dag | Multigraph]: ...
     @staticmethod
-    def parse(document: str, source: str, *, schema: SchemaName = 'Graph') -> Document[Graph | Dag | Multigraph]:
+    def parse(document: str, source: str, *, schema: SchemaName | _project.Schema = 'Graph') -> Document[Graph | Dag | Multigraph] | _project.Document:
         """Read a checked document and keep its source ranges."""
+        from .. import runtime as _project
+        if isinstance(schema, _project.Schema):
+            return _project.Document(document, source, schema)
         return Document(document, source, schema)
 
 @overload
@@ -545,16 +588,29 @@ __all__ = [
     "IndexedLink",
     "Json",
     "Kind",
+    "KindDefinition",
     "Link",
     "Multigraph",
     "Node",
     "NodeKind",
+    "NodeShape",
+    "NodeShapeNode",
+    "NodeShapeRecord",
     "Order",
     "OrderCycle",
     "Path",
     "Payload",
     "Relation",
+    "RelationDefinition",
+    "RelationShape",
     "Rules",
+    "RuntimeEdge",
+    "RuntimeGraph",
+    "RuntimeNode",
+    "RuntimeRead",
+    "RuntimeRules",
+    "Scalar",
+    "SchemaDefinition",
     "SchemaName",
     "SourceMap",
     "Span",

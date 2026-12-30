@@ -181,6 +181,45 @@ module Graaf
 
   end
 
+  module Runtime
+    class Schema
+      # Check a Schema document and keep the path on every error.
+      def self.from_str_at(document, source)
+        new(Host.request("runtime_from_str_at", schema: nil, document: document, source: source))
+      end
+
+      # Read the JSON representation of a Graaf schema, including its endpoint pairs.
+      def self.from_json_at(document, source)
+        new(Host.request("runtime_from_json_at", schema: nil, document: document, source: json_source(source, document)))
+      end
+
+      # Read a graph and check its payloads, endpoints and graph rules.
+      def parse(document, source)
+        Host.request("runtime_parse", schema: nil, document: document, definition: @definition, source: source)
+      end
+
+      # Return the checked graph and UTF-8 byte ranges for its fields.
+      def parse_with_spans(document, source)
+        Host.request("runtime_parse_with_spans", schema: nil, document: document, definition: @definition, source: source)
+      end
+
+      # Suggest compatible arrows or target IDs at the cursor.
+      def expected(source)
+        Host.request("runtime_expected", schema: nil, definition: @definition, source: source)
+      end
+
+      # Check a graph before formatting it as Graaf text.
+      def format(document, source)
+        Host.request("runtime_format", schema: nil, document: document, definition: @definition, source: source)
+      end
+
+      # Write the schema itself as a Graaf document.
+      def to_s
+        Host.request("runtime_to_string", schema: nil, definition: @definition)
+      end
+
+    end
+  end
   class Schema
     # Name before the opening brace, such as `Metro` in `Metro { ... }`.
     def name = @data["name"]

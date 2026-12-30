@@ -2,6 +2,10 @@ In Rust, your types define which nodes and edges are allowed. Graaf resolves
 references and checks your rules before returning a [`Checked`] graph.
 Reading a graph never runs its nodes.
 
+Enable the `runtime` feature to [describe your graph in Graaf](https://github.com/bosun-ai/graaf-lang/blob/main/docs/runtime.md).
+Use `graaf::runtime::Schema::load(path)` and `schema.parse(document, source)`
+to check documents against the same schema in all five languages.
+
 # Read a graph
 
 Import the `graaf-lang` package as `graaf`. The

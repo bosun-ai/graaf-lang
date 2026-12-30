@@ -47,6 +47,12 @@ def request(op, default):
     if name == "schemas":
         yield f"def schemas() -> {output}:"
         call = '_call("schemas")'
+    elif op.owner == "runtime::Schema":
+        args = [f"{k}: {types.render(v)}" for k, v in op.required]
+        args.append('*, document: str = "<memory>"')
+        data = ", ".join(f"{k}={k}" for k, _ in op.args)
+        yield f'def {name}({", ".join(args)}) -> {output}:'
+        call = f'_call("{name}", schema=None, document=document, {data})'
     elif name in ("schema", "json_schema"):
         yield f'def {name}(name: SchemaName = "{default}") -> {output}:'
         call = f'_call("{name}", schema=name)'
@@ -67,6 +73,10 @@ def request(op, default):
 def reader(api, name, args, result, body, doc, *, static=False):
     """The Rust catalog chooses the concrete graph type returned to mypy."""
     indent = "    " if static else ""
+    if static:
+        yield indent + "@staticmethod"
+        yield indent + "@overload"
+        yield indent + f"def {name}({args}, *, schema: _project.Schema) -> _project.Document: ..."
     for schema in [*api.schemas, None]:
         extra = " = " + repr(api.default) if not schema or schema == api.default else ""
         ty = f'Literal["{schema}"]' if schema else "SchemaName"
@@ -81,8 +91,13 @@ def reader(api, name, args, result, body, doc, *, static=False):
         yield indent + sig + " ..."
     if static:
         yield indent + "@staticmethod"
+        sig = f"def {name}({args}, *, schema: SchemaName | _project.Schema = '{api.default}') -> {out} | _project.Document:"
     yield indent + sig
     yield indent + f'    """{doc}"""'
+    if static:
+        yield indent + "    from .. import runtime as _project"
+        yield indent + "    if isinstance(schema, _project.Schema):"
+        yield indent + "        return _project.Document(document, source, schema)"
     for line in body.splitlines():
         yield indent + "    " + line
     yield ""
@@ -167,7 +182,9 @@ def generate(api):
     yield "from __future__ import annotations"
     yield "from collections.abc import Sequence"
     yield "from pathlib import Path as _File"
-    yield "from typing import Literal, TypeAlias, cast, overload"
+    yield "from typing import TYPE_CHECKING, Literal, TypeAlias, cast, overload"
+    yield "if TYPE_CHECKING:"
+    yield "    from .. import runtime as _project"
     yield "from .._runtime import _call, _read"
     yield "from .._graph import Checked, Segment as _Segment, _G, _View"
     yield "from .._document import Occurrence, Syntax, _Batch, _Revision\n"
@@ -185,7 +202,7 @@ def generate(api):
                "from_str", "from_str_at", "from_file", "from_str_with_spans"]
     for name, node in api.exported.items():
         exports.append(name)
-        if "oneOf" in node or "anyOf" in node:
+        if len(alternatives(node)) > 1:
             exports.extend(variant_name(name, record) for record in alternatives(node) if "properties" in record)
     yield "\n__all__ = ["
     for name in sorted(exports):

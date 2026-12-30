@@ -139,11 +139,11 @@ class Operation:
 
     @property
     def owner(self):
-        return self.rust.split("::")[0]
+        return self.rust.rsplit("::", 1)[0]
 
     @property
     def method(self):
-        return self.rust.split("::")[1]
+        return self.rust.rsplit("::", 1)[1]
 
     @property
     def needs_request(self):
@@ -195,6 +195,7 @@ class Contract:
             assert all(entry["name"] == op["name"] for entry in group)
             assert all(entry["rust"] == op["rust"] for entry in group)
             self.operations.append(Operation(op["name"], op["doc"], args, result, op["rust"]))
+        self.operations.extend(Operation(**op) for op in raw["runtime"])
         self.edits = []
         for record in alternatives(self.types["EditOperation"]):
             method = record["properties"]["op"]["const"]

@@ -52,7 +52,7 @@ def _read(path: str | Path) -> str:
         raise GraafError(str(path), "$", str(error)) from error
 
 
-def _call(op: str, *, schema: str = "Graph", document: str = "<memory>", **arguments: object) -> Any:
+def _call(op: str, *, schema: str | None = "Graph", document: str = "<memory>", **arguments: object) -> Any:
     data = {key: arguments.pop(key) for key in ("source", "graph") if key in arguments}
     try:
         body = json.dumps(
@@ -65,6 +65,8 @@ def _call(op: str, *, schema: str = "Graph", document: str = "<memory>", **argum
     if "error" in result:
         raise GraafError(**result["error"])
     value = result["ok"]
+    if op == "runtime_parse_with_spans":
+        value["locations"] = {key: tuple(span) for key, span in value["locations"].items()}
     if op in ("parse_with_spans", "apply"):
         located = value["located"] if op == "apply" else value
         located["locations"] = {key: tuple(span) for key, span in located["locations"].items()}

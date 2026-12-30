@@ -28,7 +28,7 @@ function exactNumber(_key: string, value: unknown): unknown {
     return value;
 }
 
-export function call<T>(op: string, options: Options<SchemaName>, data: {source?: string; graph?: GraphFor<SchemaName>; args?: Record<string, unknown>} = {}): T {
+export function call<T>(op: string, options: Options<SchemaName> | {schema: null; document: string}, data: {source?: string; graph?: GraphFor<SchemaName>; args?: Record<string, unknown>} = {}): T {
     const {schema = "Graph", document = "<memory>"} = options;
     let reply: {ok: T} | {error: Diagnostic};
     try {

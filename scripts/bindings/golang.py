@@ -91,7 +91,7 @@ class Go(Types):
                     yield f"// {name} uses the shared {main} representation. Options selects the schema."
                     yield f"type {name} = {main}\n"
                 continue
-            if name in ("NodeKind", "Requirements", "Segment"):
+            if name in ("NodeKind", "NodeShape", "Requirements", "Segment"):
                 continue  # These untagged unions use Go JSON codecs.
             # A field required only by some schemas is optional on the shared record.
             records = api.families[name].values() if name in api.families else [name]
@@ -164,7 +164,11 @@ class Go(Types):
                     if not nullable(node) and self.render(node).startswith("[]"):
                         variable = f"list({variable})"
                     args.append(f'"{key}": {variable}')
-            if not checked and op.owner != "Analysis":
+            if op.owner == "runtime::Schema":
+                params.append("document string")
+                request.append("Options: Options{Document: document}")
+                request.append("runtime: true")
+            elif not checked and op.owner != "Analysis":
                 params.append("options Options")
                 request.append("Options: options")
         arguments = "map[string]any{" + ", ".join(args) + "}"

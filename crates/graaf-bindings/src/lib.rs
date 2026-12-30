@@ -13,6 +13,8 @@ mod policy;
 mod queries;
 mod registry;
 mod request;
+#[cfg(feature = "runtime")]
+mod runtime;
 mod vocabulary;
 
 pub use registry::{GraphType, Registry};

@@ -1,0 +1,12 @@
+Schema {
+    name: "Library"
+    rules: { acyclic: true }
+
+    Author: Node("String")
+    Book: Record { title: "String", year: "u32" }
+    Publisher: Unit
+    Edition: Node("String")
+
+    Author -edge("owns")-> Book { fields: { since: "u32" } }
+    Publisher -edge("owns")-> Edition { fields: { since: "u32" } }
+}

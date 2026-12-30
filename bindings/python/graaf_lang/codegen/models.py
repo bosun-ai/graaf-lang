@@ -375,6 +375,17 @@ class Reachability(TypedDict):
 Relation: TypeAlias = Literal['link']
 
 
+class RelationShape1(TypedDict):
+    """
+    Allow a named structural edge between the two kinds.
+    """
+
+    edge: str
+
+
+RelationShape: TypeAlias = RelationShape1
+
+
 Rename = TypedDict(
     'Rename',
     {
@@ -410,6 +421,42 @@ class Rules(TypedDict):
     edge_rule: str | None
     edge_key: NotRequired[str]
     outcome_rule: NotRequired[str]
+
+
+RuntimeEdge = TypedDict(
+    'RuntimeEdge',
+    {
+        'from': str,
+        'to': str,
+        'kind': str,
+        'payload': Json,
+    },
+)
+
+
+class RuntimeNode(TypedDict):
+    """
+    One declaration. Its ID borrows the document and its kind borrows the schema.
+    """
+
+    id: str
+    kind: str
+    payload: Json
+
+
+class RuntimeRules(TypedDict):
+    """
+    Structural rules for graph instances. Each defaults to false.
+    """
+
+    acyclic: NotRequired[bool]
+    reachable: NotRequired[bool]
+    unique_edges: NotRequired[bool]
+
+
+Scalar: TypeAlias = Literal[
+    'String', 'bool', 'u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f64'
+]
 
 
 Segment: TypeAlias = str | int
@@ -630,6 +677,25 @@ class Node(TypedDict):
     requires: NotRequired[Requirements]
 
 
+class NodeShapeNode(TypedDict):
+    """
+    A single value in parentheses.
+    """
+
+    Node: Scalar
+
+
+class NodeShapeRecord(TypedDict):
+    """
+    A set of required, named fields in braces.
+    """
+
+    Record: dict[str, Scalar]
+
+
+NodeShape: TypeAlias = Literal['Unit'] | NodeShapeNode | NodeShapeRecord
+
+
 class OrderCycle(TypedDict):
     cycle: Path
     path: str
@@ -646,6 +712,39 @@ class Policy(TypedDict):
     claim: Claim
     before: Status
     after: Status
+
+
+RelationDefinition = TypedDict(
+    'RelationDefinition',
+    {
+        'from': str,
+        'to': str,
+        'definition': RelationShape,
+        'fields': NotRequired[dict[str, Scalar]],
+        'value': NotRequired[Scalar],
+    },
+)
+
+
+class RuntimeGraph(TypedDict):
+    """
+    A checked graph with outgoing links indexed by source position.
+    """
+
+    name: str
+    entry: str | None
+    nodes: list[RuntimeNode]
+    edges: list[RuntimeEdge]
+    outgoing: list[list[IndexedLink]]
+
+
+class RuntimeRead(TypedDict):
+    """
+    A checked project graph and the locations of its fields in the original text.
+    """
+
+    graph: RuntimeGraph
+    locations: dict[str, Span]
 
 
 class VerdictProven(TypedDict):
@@ -717,6 +816,15 @@ class Graph(TypedDict):
     meta: NotRequired[dict[str, Json]]
 
 
+class KindDefinition(TypedDict):
+    """
+    A node in the type graph. Its name is the kind used in each instance.
+    """
+
+    name: str
+    definition: NodeShape
+
+
 class LocatedDag(TypedDict):
     """
     A graph and byte positions from one checked revision.
@@ -781,3 +889,14 @@ class RevisionMultigraph(TypedDict):
 
     source: str
     located: LocatedMultigraph
+
+
+class SchemaDefinition(TypedDict):
+    """
+    A checked schema that can read many documents without recompiling Rust.
+    """
+
+    name: str
+    kinds: list[KindDefinition]
+    relations: list[RelationDefinition]
+    rules: NotRequired[RuntimeRules]

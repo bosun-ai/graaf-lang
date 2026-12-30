@@ -262,6 +262,14 @@ type Kind struct {
 	RouteOnly bool `json:"route_only,omitempty"`
 }
 
+// KindDefinition — A node in the type graph. Its name is the kind used in each instance.
+type KindDefinition struct {
+	// Kind name, such as `Town`.
+	Name string `json:"name"`
+	// Data supplied after the kind name.
+	Definition NodeShape `json:"definition"`
+}
+
 // Link — One adjacent node and the arrow that reaches it.
 type Link struct {
 	Node string `json:"node"`
@@ -347,6 +355,25 @@ type Relation = EdgeKind
 
 const RelationLink Relation = "link"
 
+// RelationDefinition — One directed pair of allowed node kinds with an optional arrow payload.
+type RelationDefinition struct {
+	// Source kind name.
+	From string `json:"from"`
+	// Target kind name.
+	To string `json:"to"`
+	// Name of the arrow in an instance.
+	Definition RelationShape `json:"definition"`
+	// Required fields for a record on the arrow. Leave empty for a bare or scalar arrow.
+	Fields map[string]Scalar `json:"fields,omitempty"`
+	// Single value type, if the arrow takes a value in parentheses.
+	Value Scalar `json:"value,omitempty"`
+}
+
+// RelationShape — The arrow that names a relationship in a project schema.
+type RelationShape struct {
+	Edge string `json:"edge"`
+}
+
 // Rename — An explicit node ID change from one checked revision to the next.
 type Rename struct {
 	From string `json:"from"`
@@ -383,6 +410,70 @@ type Rules struct {
 	// Host-defined rules for translating routing decisions to actual results.
 	OutcomeRule string `json:"outcome_rule,omitempty"`
 }
+
+// RuntimeEdge — One checked arrow in document order.
+type RuntimeEdge struct {
+	// Source node ID.
+	From string `json:"from"`
+	// Target node ID.
+	To string `json:"to"`
+	// Relationship name written on the arrow.
+	Kind string `json:"kind"`
+	// Data supplied on this arrow only.
+	Payload json.RawMessage `json:"payload"`
+}
+
+// RuntimeGraph — A checked graph with outgoing links indexed by source position.
+type RuntimeGraph struct {
+	Name  string        `json:"name"`
+	Entry *string       `json:"entry"`
+	Nodes []RuntimeNode `json:"nodes"`
+	Edges []RuntimeEdge `json:"edges"`
+	// For each node position, the target and edge positions in document order.
+	Outgoing [][]IndexedLink `json:"outgoing"`
+}
+
+// RuntimeNode — One declaration. Its ID borrows the document and its kind borrows the schema.
+type RuntimeNode struct {
+	// Identifier used by arrows and the entry.
+	ID string `json:"id"`
+	// Name of the declared kind.
+	Kind string `json:"kind"`
+	// A checked scalar or record. Bare kinds have no payload.
+	Payload json.RawMessage `json:"payload"`
+}
+
+// RuntimeRead — A checked project graph and the locations of its fields in the original text.
+type RuntimeRead struct {
+	Graph RuntimeGraph `json:"graph"`
+	// Half-open UTF-8 byte ranges by field path.
+	Locations map[string]Span `json:"locations"`
+}
+
+// RuntimeRules — Structural rules for graph instances. Each defaults to false.
+type RuntimeRules struct {
+	// Reject every directed cycle, including self-loops.
+	Acyclic bool `json:"acyclic,omitempty"`
+	// Require an entry that reaches every node.
+	Reachable bool `json:"reachable,omitempty"`
+	// Allow at most one edge per ordered pair of node IDs.
+	UniqueEdges bool `json:"unique_edges,omitempty"`
+}
+
+// Scalar — Supported scalar types. Integer types use the ranges of the corresponding Rust types.
+type Scalar string
+
+const ScalarString Scalar = "String"
+const ScalarBool Scalar = "bool"
+const ScalarU8 Scalar = "u8"
+const ScalarU16 Scalar = "u16"
+const ScalarU32 Scalar = "u32"
+const ScalarU64 Scalar = "u64"
+const ScalarI8 Scalar = "i8"
+const ScalarI16 Scalar = "i16"
+const ScalarI32 Scalar = "i32"
+const ScalarI64 Scalar = "i64"
+const ScalarF64 Scalar = "f64"
 
 // Schema — The field names, allowed variants and rules of one graph type.
 type Schema struct {
@@ -425,6 +516,18 @@ type Schema struct {
 	DefaultPort string `json:"default_port,omitempty"`
 	// Node field that receives `requires` clauses, if supported.
 	Requires string `json:"requires,omitempty"`
+}
+
+// SchemaDefinition — A checked schema that can read many documents without recompiling Rust.
+type SchemaDefinition struct {
+	// Graph name before the opening brace in an instance.
+	Name string `json:"name"`
+	// Kinds in declaration order.
+	Kinds []KindDefinition `json:"kinds"`
+	// Allowed pairs in declaration order.
+	Relations []RelationDefinition `json:"relations"`
+	// Checks applied to each instance.
+	Rules *RuntimeRules `json:"rules,omitempty"`
 }
 
 // StatusKind identifies the status of a Status.
@@ -706,6 +809,34 @@ func (v Analysis) StronglyConnectedComponents(ctx context.Context) ([][]string, 
 // Prove returns a policy decision with evidence or a counterexample. Arrival claims require the full graph.
 func (v Analysis) Prove(ctx context.Context, claim Claim) (Verdict, error) {
 	return query[Verdict](ctx, v, "prove", map[string]any{"claim": claim})
+}
+
+func (e *Engine) runtimeFromStrAt(ctx context.Context, source string, document string) (SchemaDefinition, error) {
+	return call[SchemaDefinition](ctx, e, request{Op: "runtime_from_str_at", Source: &source, Options: Options{Document: document}, runtime: true})
+}
+
+func (e *Engine) runtimeFromJsonAt(ctx context.Context, source string, document string) (SchemaDefinition, error) {
+	return call[SchemaDefinition](ctx, e, request{Op: "runtime_from_json_at", Source: &source, Options: Options{Document: document}, runtime: true})
+}
+
+func (e *Engine) runtimeParse(ctx context.Context, definition SchemaDefinition, source string, document string) (RuntimeGraph, error) {
+	return call[RuntimeGraph](ctx, e, request{Op: "runtime_parse", Source: &source, Options: Options{Document: document}, runtime: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) runtimeParseWithSpans(ctx context.Context, definition SchemaDefinition, source string, document string) (RuntimeRead, error) {
+	return call[RuntimeRead](ctx, e, request{Op: "runtime_parse_with_spans", Source: &source, Options: Options{Document: document}, runtime: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) runtimeExpected(ctx context.Context, definition SchemaDefinition, source string, document string) (*Expected, error) {
+	return call[*Expected](ctx, e, request{Op: "runtime_expected", Source: &source, Options: Options{Document: document}, runtime: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) runtimeFormat(ctx context.Context, definition SchemaDefinition, source string, document string) (string, error) {
+	return call[string](ctx, e, request{Op: "runtime_format", Source: &source, Options: Options{Document: document}, runtime: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) runtimeToString(ctx context.Context, definition SchemaDefinition, document string) (string, error) {
+	return call[string](ctx, e, request{Op: "runtime_to_string", Options: Options{Document: document}, runtime: true, Args: map[string]any{"definition": definition}})
 }
 
 // Rename updates the node ID and references to it.

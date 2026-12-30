@@ -5,7 +5,7 @@ from contract import camel, edit_name, pascal, summary
 # These operations use existing checked data or local I/O. All remaining
 # callable methods come from Rust's operation list and Edit enum.
 LOCAL = set("""
-graaf::from_str_at graaf::from_file graaf::to_writer
+graaf::from_str_at graaf::from_file graaf::to_writer runtime::Schema::load
 Analyze::analysis Analysis::select Checked::graph Checked::node_indices
 Checked::edge_indices Checked::outgoing Document::parse Document::checked
 Document::source Document::locations Document::has_comments Document::into_parts
@@ -17,6 +17,8 @@ diff::Comparison::is_empty diff::Policy::changed
 
 # These Rust accessors are fields or values in the other languages.
 VALUES = set("""
+runtime::Schema::definition runtime::Schema::name runtime::Payload::get runtime::Graph::outgoing
+runtime::Graph::name runtime::Graph::entry runtime::Graph::nodes runtime::Graph::edges
 Checked::into_inner GraphSchema::entry GraphSchema::nodes GraphSchema::edges
 Node::id Node::requirement Node::requirements Edge::source_id Edge::target_id
 NodeIndex::index EdgeIndex::index Path::nodes Path::edges Cycle::witness
@@ -25,7 +27,7 @@ Error::document Error::path Error::span Error::route Error::conflict diff::Error
 
 # Host implementation hooks, registration, diagnostics and native Rust integrations.
 HOST = set("""
-GraphSchema::rules
+Registry::with_runtime GraphSchema::rules
 graaf_contracts::check graaf_contracts::query
 Checked::to_petgraph GraphSchema::check_edge GraphSchema::edge_key
 Edge::missing_kind Edge::variant Edge::port EdgeKind::missing EdgeKind::port EdgeKind::variant
@@ -40,12 +42,14 @@ Violation::with_conflict Violation::with_route
 # an adapter uses a different representation for a borrowed argument.
 GROUPS = {
     "Read and write": ("graaf", "Registry", "graaf_schemars", "graaf_schema", "graaf_format"),
+    "Load a project schema": ("runtime::Schema", "runtime::Graph"),
     "Inspect a schema": ("Schema", "FieldSet", "Declaration", "EdgeVariant", "Segment", "Requirement", "Requirements"),
     "Query a checked graph": ("Checked", "Analyze", "GraphSchema", "Analysis", "Reachability", "Path"),
     "Edit a document": ("Document", "Edit", "Preview", "Syntax"),
     "Compare revisions": ("diff", "diff::Comparison", "diff::Policy"),
 }
 RECEIVERS = {
+    "runtime::Schema": "project", "runtime::Graph": "instance",
     "Checked": "checked", "Analyze": "checked", "GraphSchema": "checked", "Analysis": "view",
     "Document": "doc", "Edit": "edit", "Preview": "preview", "Syntax": "syntax", "Path": "path",
     "Schema": "schema", "FieldSet": "fields", "Declaration": "declaration", "EdgeVariant": "variant",
@@ -54,6 +58,10 @@ RECEIVERS = {
 }
 # Use the public spelling for arguments that the transport moves into a value or receiver.
 ARGS = {
+    "runtime::Schema::from_str_at": ["document", "source"], "runtime::Schema::from_json_at": ["document", "source"],
+    "runtime::Schema::parse_with_spans": ["document", "source"],
+    "runtime::Schema::parse": ["document", "source"], "runtime::Schema::format": ["document", "source"],
+    "runtime::Schema::to_string": [], "runtime::Schema::expected": ["prefix"],
     "graaf::schema_for": ["name"], "graaf_schemars::schema_for": ["name"],
     "graaf::expected": ["prefix"], "graaf_format::with_syntax": ["source"],
     "Checked::links_from": ["position"], "Path::edge_spans": ["doc"],
@@ -110,6 +118,14 @@ def arguments(api, language, rust, op):
 def receiver(language, owner, method):
     """Choose modules and constructors before applying language-specific casing."""
     rust = f"{owner}::{method}"
+    if owner == "runtime::Schema" and method in ("load", "from_str_at", "from_json_at"):
+        if language == "go":
+            return "engine.Runtime()", pascal(method).replace("Json", "JSON")
+        if language == "ruby":
+            return "Graaf::Runtime::Schema", method
+        return "graaf.runtime.Schema", camel(method) if language == "typescript" else method
+    if rust == "runtime::Schema::to_string" and language == "ruby":
+        return "project", "to_s"
     if language == "go":
         if rust in ("Checked::new", "Document::parse", "Requirement::new", "Requirement::from_str", "Requirements::from_str"):
             return "engine", {
@@ -152,7 +168,7 @@ def call(api, language, rust, op):
         if entry or owner in ("Segment", "Requirements") or rust in ("Requirement::new", "Requirement::from_str"):
             args.append("opts")
         enters_rust = op and owner != "Edit" and rust != "Document::edit"
-        if enters_rust or entry or rust in ("Edit::apply", "Checked::outgoing") or owner == "Syntax":
+        if enters_rust or entry or rust in ("runtime::Schema::load", "Edit::apply", "Checked::outgoing") or owner == "Syntax":
             args.insert(0, "ctx")
         if rust == "Analysis::select":
             args = ["indices"]
@@ -169,7 +185,7 @@ def call(api, language, rust, op):
     if not target:
         raise ValueError(f"No {language} receiver for {rust}")
     suffix = "" if not args and language == "ruby" else f"({', '.join(args)})"
-    prefix = "await " if language == "typescript" and method in ("from_file", "to_writer") else ""
+    prefix = "await " if language == "typescript" and method in ("from_file", "to_writer", "load") else ""
     return f"{prefix}{target}.{member}{suffix}"
 
 

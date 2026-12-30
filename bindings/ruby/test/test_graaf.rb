@@ -9,6 +9,39 @@ class GraafTest < Minitest::Test
   SOURCE = File.read("#{FIXTURES}/publish.graaf", encoding: "UTF-8")
   DAG = {schema: "Dag", document: "paths/ship.graaf"}.freeze
 
+  def test_a_checked_schema_file_supplies_typed_graphs_and_editor_hints
+    schema = Graaf::Runtime::Schema.load("#{FIXTURES}/library.schema.graaf")
+    text = File.read("#{FIXTURES}/library.graaf", encoding: "UTF-8")
+    graph = schema.parse("library.graaf", text)
+    assert_equal "Library", graph["name"]
+    assert_equal [{"node" => 1, "edge" => 0}], graph["outgoing"].first
+    doc = Graaf::Document.parse("library.graaf", text, schema: schema)
+    assert_equal graph, doc.checked
+    first, last = doc.locations.fetch("edges[0].relation.owns.since")
+    assert_equal "1968", doc.source.byteslice(first...last)
+    edited = schema.definition
+    edited["name"] = "Changed"
+    assert_equal "Changed", Graaf::Runtime::Schema.from_json_at("new.json", edited).name
+    assert_equal "Library", schema.name
+    assert_equal 1968, graph.dig("nodes", 1, "payload", "year")
+    assert_equal 1971, graph.dig("edges", 1, "payload", "since")
+    assert_equal({"kind" => "edgeTarget", "nodes" => ["book"]}, schema.expected(text.split("-> book").first + "-> "))
+    copy = Graaf::Runtime::Schema.from_json_at("copy.json", JSON.generate(schema.definition))
+    assert_equal graph, copy.parse("copy.graaf", schema.format("library.graaf", text))
+    assert_equal "Library", Graaf::Runtime::Schema.from_str_at("copy.schema.graaf", copy.to_s).name
+    bad = text.sub("-> book", "-> first")
+    error = assert_raises(Graaf::Error) { schema.parse("bad.graaf", bad) }
+    assert_equal "bad.graaf", error.document
+    assert_equal "edges[0].relation", error.path
+    assert_equal "owns", bad.byteslice(error.span.first...error.span.last)
+    error = assert_raises(Graaf::Error) { schema.parse("bad.graaf", text.sub("since: 1968", 'since: "1968"')) }
+    assert_equal "edges[0].relation.owns.since", error.path
+    error = assert_raises(Graaf::Error) do
+      Graaf::Runtime::Schema.from_str_at("bad.schema.graaf", copy.to_s.sub("-> Edition", "-> Typo"))
+    end
+    assert_equal "relations[1].to", error.path
+  end
+
   def test_edits_keep_private_ids_and_byte_positions_for_parallel_arrows
     parse = ->(text) { Graaf::Document.parse("net.graaf", text, schema: "Multigraph") }
     doc = parse.call("// café 🚀\r\n" + File.read("#{FIXTURES}/network.graaf"))
@@ -235,7 +268,7 @@ class GraafTest < Minitest::Test
       "segment" => Graaf::Segment, "fact" => Graaf::Requirement,
       "schema" => Graaf::Schema, "fields" => Graaf::FieldSet, "variant" => Graaf::EdgeVariant,
       "declaration" => Graaf::Declaration, "comparison" => Graaf::Diff::Comparison,
-      "policy" => Graaf::Diff::Policy
+      "policy" => Graaf::Diff::Policy, "project" => Graaf::Runtime::Schema
     }
     root = Gem.loaded_specs["graaf-lang"]&.full_gem_path || File.expand_path("..", __dir__)
     readme = File.read(File.join(root, "README.md"), encoding: "UTF-8")

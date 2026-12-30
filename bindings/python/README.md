@@ -59,9 +59,26 @@ The example prints `start -> ship`. After the edit removes that shortcut,
 the same claim returns `proven`. The original document still has all three arrows.
 Compare the [Rust example](https://github.com/bosun-ai/graaf-lang/blob/main/bindings/src/catalog/checkpoint.rs).
 
+## Define your own graph
+
+A [Graaf schema](https://github.com/bosun-ai/graaf-lang/blob/main/docs/runtime.md) is a graph too.
+Save [codebase.schema.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/runtime/codebase.schema.graaf)
+and [example.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/runtime/example.graaf) together.
+This program checks the file and prints `declares`. Change `42` to `-1` to see a type error.
+
+```python
+from pathlib import Path
+import graaf_lang as graaf
+
+schema = graaf.runtime.Schema.load("codebase.schema.graaf")
+source = Path("example.graaf").read_text(encoding="utf-8")
+graph = schema.parse("example.graaf", source)
+print(graph["edges"][1]["kind"])
+```
+
 ## API reference
 
-Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
+For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
 A document keeps its schema and path. Its checked graph creates an analysis view.
 Editing gives you a new revision. Ask that revision for fresh arrow handles.
 
@@ -91,6 +108,19 @@ Positions in paths still refer to the original graph.
 | `graaf_format::edge_text` | `graaf.format.edge_text(edge)` | Format a single arrow with its endpoints and metadata. |
 | `graaf_format::node_text` | `graaf.format.node_text(node)` | Format one node declaration without surrounding indentation. |
 | `graaf_format::with_syntax` | `graaf.format.with_syntax(source)` | Read the checked graph, field ranges and syntax together. |
+
+### Load a project schema
+
+| Rust | Package | What it does |
+| --- | --- | --- |
+| `runtime::Schema::expected` | `project.expected(prefix)` | Suggest compatible arrows or target IDs at the cursor. |
+| `runtime::Schema::format` | `project.format(document, source)` | Check a graph before formatting it as Graaf text. |
+| `runtime::Schema::from_json_at` | `graaf.runtime.Schema.from_json_at(document, source)` | Read the JSON representation of a Graaf schema, including its endpoint pairs. |
+| `runtime::Schema::from_str_at` | `graaf.runtime.Schema.from_str_at(document, source)` | Check a Schema document and keep the path on every error. |
+| `runtime::Schema::load` | `graaf.runtime.Schema.load(path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
+| `runtime::Schema::parse` | `project.parse(document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
+| `runtime::Schema::parse_with_spans` | `project.parse_with_spans(document, source)` | Return the checked graph and UTF-8 byte ranges for its fields. |
+| `runtime::Schema::to_string` | `project.to_string()` | Write the schema itself as a Graaf document. |
 
 ### Inspect a schema
 

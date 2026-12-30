@@ -103,7 +103,11 @@ impl GraphType {
 }
 
 /// A fixed catalog. Only the host can select types or install graph policy.
-pub struct Registry<const N: usize>([GraphType; N]);
+pub struct Registry<const N: usize> {
+    types: [GraphType; N],
+    #[cfg(feature = "runtime")]
+    runtime: bool,
+}
 
 impl<const N: usize> Registry<N> {
     /// Create a registry from a fixed array of graph types.
@@ -112,7 +116,27 @@ impl<const N: usize> Registry<N> {
     /// matches more than one type.
     #[must_use]
     pub const fn new(types: [GraphType; N]) -> Self {
-        Self(types)
+        Self {
+            types,
+            #[cfg(feature = "runtime")]
+            runtime: false,
+        }
+    }
+
+    /// Accept runtime schema operations on requests without a registered type.
+    /// Named requests always use the host's original graph types and policies.
+    ///
+    /// ```
+    /// let registry = graaf_bindings::Registry::new([]).with_runtime();
+    /// let request = r#"{"op":"runtime_from_str_at","source":"Schema { name: \"Map\" Town: Unit }"}"#;
+    /// assert!(registry.call(request).contains("Map"));
+    /// assert!(registry.schemas().is_empty());
+    /// ```
+    #[cfg(feature = "runtime")]
+    #[must_use]
+    pub const fn with_runtime(mut self) -> Self {
+        self.runtime = true;
+        self
     }
 
     /// List the registered schema names in the order supplied to [`graphs!`](crate::graphs).
@@ -123,7 +147,7 @@ impl<const N: usize> Registry<N> {
     /// ```
     #[must_use]
     pub fn schemas(&self) -> [&'static str; N] {
-        self.0.each_ref().map(|graph| graph.name)
+        self.types.each_ref().map(|graph| graph.name)
     }
 
     /// Describe the functions, arguments, results and diagnostics of this registry.
@@ -138,19 +162,23 @@ impl<const N: usize> Registry<N> {
             .for_serialize()
             .into_generator();
         let graphs: Vec<_> = self
-            .0
+            .types
             .iter()
             .filter_map(|graph| {
                 let describe = graph.describe?;
                 Some(json!({"name": graph.name, "operations": describe(&mut types)}))
             })
             .collect();
-        let diagnostic = types.subschema_for::<Diagnostic>();
-        json!({
+        let mut contract = json!({
             "graphs": graphs,
-            "diagnostic": diagnostic,
-            "$defs": types.take_definitions(true),
-        })
+            "diagnostic": types.subschema_for::<Diagnostic>(),
+        });
+        #[cfg(feature = "runtime")]
+        if self.runtime {
+            contract["runtime"] = crate::runtime::describe(&mut types);
+        }
+        contract["$defs"] = types.take_definitions(true).into();
+        contract
     }
 
     /// Handle one JSON request and return `{"ok": ...}` or `{"error": ...}`.
@@ -189,8 +217,12 @@ impl<const N: usize> Registry<N> {
             request.finish()?;
             return Request::reply(request.document(), &self.schemas().as_slice());
         }
+        #[cfg(feature = "runtime")]
+        if self.runtime && request.schema.is_none() && request.op.starts_with("runtime_") {
+            return crate::runtime::call(request);
+        }
         let mut matches = self
-            .0
+            .types
             .iter()
             .filter(|g| Some(g.name) == request.schema.as_deref());
         let Some(graph) = matches.next() else {

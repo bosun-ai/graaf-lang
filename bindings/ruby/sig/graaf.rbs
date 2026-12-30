@@ -7,6 +7,20 @@ module Graaf
     attr_reader conflict: conflict?
   end
 
+  module Runtime
+    class Document
+      attr_reader source: String
+      def checked: () -> runtime_graph
+      def locations: () -> source_map
+    end
+
+    class Schema
+      def self.load: (String path) -> Schema
+      def name: () -> String
+      def definition: () -> schema_definition
+    end
+  end
+
   type source_map = Hash[String, span]
   type graph_value = graph | dag | multigraph
 
@@ -64,6 +78,7 @@ module Graaf
 
   class Document
     def self.parse: (String document, String source, ?schema: schema_name) -> Document
+                  | (String document, String source, schema: Runtime::Schema) -> Runtime::Document
     attr_reader source: String
     attr_reader checked: Checked
     def locations: () -> source_map

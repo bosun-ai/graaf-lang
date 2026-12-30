@@ -43,8 +43,16 @@ def readme(api, language):
     yield "The example prints `start -> ship`. After the edit removes that shortcut,"
     yield "the same claim returns `proven`. The original document still has all three arrows."
     yield "Compare the [Rust example](https://github.com/bosun-ai/graaf-lang/blob/main/bindings/src/catalog/checkpoint.rs).\n"
+    guide = (ROOT / "docs/runtime.md").read_text()
+    program = guide.split(f"```{syntax}\n", 1)[1].split("\n```", 1)[0]
+    yield "## Define your own graph\n"
+    yield "A [Graaf schema](https://github.com/bosun-ai/graaf-lang/blob/main/docs/runtime.md) is a graph too."
+    yield "Save [codebase.schema.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/runtime/codebase.schema.graaf)"
+    yield "and [example.graaf](https://github.com/bosun-ai/graaf-lang/blob/main/examples/runtime/example.graaf) together."
+    yield "This program checks the file and prints `declares`. Change `42` to `-1` to see a type error.\n"
+    yield f"```{syntax}\n{program}\n```\n"
     yield "## API reference\n"
-    yield "Choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data."
+    yield "For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data."
     yield "A document keeps its schema and path. Its checked graph creates an analysis view."
     yield "Editing gives you a new revision. Ask that revision for fresh arrow handles.\n"
     yield {
