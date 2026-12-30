@@ -1,4 +1,4 @@
-//! Inspect the typed edges, or pass --schema for the host's data and graph rules.
+//! Inspect typed edges, print the schema or complete an unfinished connection.
 mod schema;
 
 use schema::Codebase;
@@ -10,6 +10,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "{}",
                 serde_json::to_string_pretty(&graaf_schemars::schema_for::<Codebase>())?
             );
+            return Ok(());
+        }
+        Some(name) if name == "--complete" => {
+            let prefix = std::io::read_to_string(std::io::stdin())?;
+            if let Some(graaf::Expected::EdgeTarget(ids)) = graaf::expected::<Codebase>(&prefix) {
+                for id in ids {
+                    println!("{id}");
+                }
+            }
             return Ok(());
         }
         Some(name) => graaf::from_file::<Codebase>(name)?,

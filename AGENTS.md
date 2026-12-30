@@ -13,7 +13,7 @@ Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to
 ## Start with behavior
 
 - Write a failing high-level test through the public Rust API using a real document. Run it before implementing the behavior. Test successful reads, adversarial inputs, exact errors and source locations. Keep round-trip tests for syntax and formatting.
-- Use Lean 4 as the sole proof language for mathematical claims. State the model, assumptions and limits. Prove soundness and, where claimed, completeness. Check counterexamples and damaged evidence. Keep implementation tests in Rust. A proof about a model alone does not establish that Rust implements it.
+- Use Lean 4 as the sole proof language. Reserve it for mathematical claims and core graph guarantees. State the model, assumptions and limits. Prove soundness and, where claimed, completeness. Check counterexamples and damaged evidence. Keep implementation tests in Rust. Exercise tools, editors and language packages through real consumers. A proof about a model alone does not establish that Rust implements it.
 - Run `proofs/check` when graph rules or proofs change. Keep proof tools out of normal builds and graph documents.
 
 ## Design around the domain
@@ -35,6 +35,7 @@ Graaf is a generic, strongly typed graph language. Keep it easy to read, fast to
 
 ## Performance and delivery
 
+- Include a short `Proof` section in each pull request. Link the tests and CI output that show the change works. Include a way to replay it, generated examples for visible behavior and measurements for performance-sensitive changes. Identify any local-only checks and keep private inputs out of public artifacts.
 - Treat memory layout as part of graph design. Prefer compact indices, ordered contiguous adjacency, borrowed data and traversal without recursion. Avoid needless allocations, copies, repeated scans and conversions. Measure time, peak memory and retained memory on representative graphs before claiming improvements. Keep relationship constraints in static schema data and graph payloads in the host’s types. Exercise both plain and named arrows in the parser benchmarks.
 - All crates inherit the workspace lints. Pedantic Clippy lints are errors. Add dependencies through Cargo. Run the same checks as CI before handoff.
 

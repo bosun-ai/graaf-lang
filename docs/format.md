@@ -209,6 +209,20 @@ After `src -contains-> lib-rs -declares { line: 12 }-> pa`, the parser offers
 `parse` and `verify`. The editor can filter these to `parse` using the prefix `pa`.
 The first arrow's restrictions stop at `lib-rs`.
 
+Try it in Neovim from the repository root. This [small example](../examples/codebase/complete.lua)
+asks the Rust reader for destinations using the text up to your cursor.
+
+```sh
+cargo build --locked --example codebase
+nvim -u NONE -i NONE -n examples/codebase/codebase.graaf -c 'luafile examples/codebase/complete.lua'
+```
+
+Remove `parse` after the first `-declares` arrow. In insert mode, press
+`Ctrl-X Ctrl-U` after the space to see both symbols. Cancel with `Ctrl-E`,
+type `pa` and repeat. Only `parse` remains. Run
+`nvim --headless -u NONE -i NONE -n -l scripts/check-completion.lua` to
+[replay both edits](../scripts/check-completion.lua) in a scratch buffer.
+
 Plain arrows use the schema's default edge kind when present. A known source
 of the wrong kind gives an empty list. A forward reference leaves the source
 kind open. Suggestions check endpoint kinds only. A complete graph can still
