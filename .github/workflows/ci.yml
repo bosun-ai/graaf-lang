@@ -238,6 +238,16 @@ jobs:
           sh pack.sh
           sh test-package.sh "$PWD"/dist/*.tgz
           python3 ../../scripts/check-archives.py dist/*.tgz
+      - name: Check light and dark themes and replay streamed highlighting
+        if: github.event_name == 'pull_request'
+        working-directory: bindings/typescript
+        run: node browser/check.mjs "$RUNNER_TEMP/textmate"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: textmate
+          path: ${{ runner.temp }}/textmate
+          if-no-files-found: error
       - name: Check that the release version is available on npm
         if: startsWith(github.head_ref, 'release-plz-')
         working-directory: bindings/typescript

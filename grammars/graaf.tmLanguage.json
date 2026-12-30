@@ -1,0 +1,57 @@
+{
+  "name": "graaf",
+  "displayName": "Graaf",
+  "aliases": ["graaf-lang"],
+  "scopeName": "source.graaf",
+  "fileTypes": ["graaf"],
+  "repository": {},
+  "patterns": [
+    { "name": "comment.line.double-slash.graaf", "match": "//.*$" },
+    {
+      "name": "string.quoted.triple.graaf",
+      "begin": ">?(\"{7,}(?=\\r?$)|\"{4,5}(?=\\r?$)|\"\"\")",
+      "end": "\\1"
+    },
+    {
+      "name": "string.quoted.double.graaf",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        { "name": "constant.character.escape.graaf", "match": "\\\\(?:u[0-9a-fA-F]{4}|.)" }
+      ]
+    },
+    {
+      "match": "\\b(node)\\s+([A-Za-z_][\\w-]*)(?=\\s*:)",
+      "captures": {
+        "1": { "name": "keyword.declaration.graaf" },
+        "2": { "name": "entity.name.variable.graaf" }
+      }
+    },
+    { "name": "keyword.control.graaf", "match": "\\bentry(?=\\s*:\\s*(?!(?:true|false|null)\\b)[A-Za-z_])" },
+    { "name": "entity.name.variable.graaf", "match": "\\b[A-Za-z_][\\w-]*(?=\\s*:\\s*[A-Z])" },
+    { "name": "variable.other.property.graaf", "match": "\\b[A-Za-z_][\\w-]*(?=\\s*:)" },
+    { "name": "keyword.control.graaf", "match": "\\brequires(?=\\s+(?:\\[|[A-Za-z_])|\\s*$)|\\bwith(?=\\s*\\{|\\s*$)" },
+    {
+      "match": "(-|\\.)\\s*([A-Za-z_](?:\\w|-(?!>))*)(?=\\s*->)",
+      "captures": {
+        "1": { "name": "keyword.operator.graaf" },
+        "2": { "name": "entity.name.function.graaf" }
+      }
+    },
+    {
+      "match": "(-)\\s*([A-Za-z_](?:\\w|-(?!>))*)",
+      "captures": {
+        "1": { "name": "keyword.operator.graaf" },
+        "2": { "name": "entity.name.function.graaf" }
+      }
+    },
+    { "name": "constant.other.graaf", "match": "(?<=\\.)[A-Za-z_](?:\\w|-(?!>))*" },
+    { "name": "keyword.operator.graaf", "match": "->|[?=]" },
+    { "name": "constant.language.graaf", "match": "\\b(?:true|false|null)\\b(?!-(?!>))" },
+    { "name": "constant.numeric.graaf", "match": "-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?" },
+    { "name": "entity.name.type.graaf", "match": "[A-Z](?:\\w|-(?!>))*" },
+    { "name": "variable.other.graaf", "match": "[a-z_](?:\\w|-(?!>))*" },
+    { "name": "punctuation.separator.graaf", "match": "[:,]" },
+    { "name": "punctuation.section.graaf", "match": "[{}()\\[\\]]" }
+  ]
+}
