@@ -214,7 +214,9 @@ pub(super) fn read() -> Result<BTreeMap<String, Method>, Error> {
             root: &root,
         };
         for item in &items {
-            if let Item::Mod(child) = item {
+            if let Item::Mod(child) = item
+                && !(name == "format" && child.ident == "runtime")
+            {
                 let path = dir.join(format!("{}.rs", child.ident));
                 for member in source(&path)? {
                     module.collect(&member, &mut methods);

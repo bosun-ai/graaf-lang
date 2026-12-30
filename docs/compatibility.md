@@ -14,13 +14,17 @@ A Graaf document depends on the host's schema. Share that schema or its version 
 | Integration | Rust uses `graaf-lang` as its package and `graaf` in code | Keep consumers pinned during experiments and test the enabled features |
 | Foreign runtimes | The [shipped schemas](bindings.md) share Rust's reader and diagnostics | Install and run each artifact against the shared fixtures |
 
+## Borrowing schema names
+
+The [runtime reader](runtime.md) borrows names from the loaded schema. Rust code using the `Node` trait should treat `kind_name()` as `&str` tied to the node. Names in `Expected::EdgeKind` have the lifetime of the completion result. If your application previously required `&'static str` in either place, borrow for the shorter lifetime or copy names you need to keep.
+
 ## Moving from the early language packages
 
 The language packages follow Rust’s public API. Replace the old top-level parser with `from_str` (`fromStr` in TypeScript or `engine.FromStr` in Go). Use `checked.graph()` to get an editable copy and `to_string` to write one. Use `checked.analysis()` for queries and `Document.parse` to keep source positions. Go exposes a single `Node.Requires` slice for both one fact and a conjunction. See [the package guide](bindings.md#start-from-the-rust-api) for each language’s spelling.
 
 ## Feature choices
 
-The default Rust package reads, checks and formats typed graphs. Only the analysis features build optional query indexes. The `edit` feature retains source, syntax and spans in a document. `analysis` enables graph queries, `proofs` adds independent policy queries, and `diff` includes those queries to compare guarantees. `petgraph` enables the graph adapter. `graaf-schemars` is separate. Go, Python, TypeScript and Ruby build from independent package features. The [binding registry](bindings.md#bring-a-rust-schema) requires Serde support on individual nodes and edges as well as the graph for source edits. No feature runs Lean in a host application.
+The default Rust package reads, checks and formats typed graphs. Enable `runtime` to read project schemas. Only the analysis features build optional query indexes. The `edit` feature retains source, syntax and spans in a document. `analysis` enables graph queries, `proofs` adds independent policy queries, and `diff` includes those queries to compare guarantees. `petgraph` enables the graph adapter. `graaf-schemars` is separate. Go, Python, TypeScript and Ruby build from independent package features. The [binding registry](bindings.md#bring-a-rust-schema) requires Serde support on individual nodes and edges as well as the graph for source edits. No feature runs Lean in a host application.
 
 ## Upgrading an application
 

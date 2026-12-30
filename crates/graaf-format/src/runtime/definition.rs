@@ -1,0 +1,174 @@
+//! The schema language is itself a derived Graaf graph. Only this vocabulary
+//! is fixed. Relations in this graph describe arrows in another document.
+use super::scalar::Scalar;
+use graaf_derive::{Edge, EdgeKind, GraphSchema, Node, NodeKind};
+use serde::{Deserialize, Deserializer, Serialize, de};
+use std::collections::BTreeMap;
+
+/// The required fields of a record, ordered by name.
+pub type Fields = BTreeMap<String, Scalar>;
+
+/// A schema written as an ordinary Graaf graph of node kinds and relations.
+///
+/// Use the graph API to inspect it. Turn a definition into a checked
+/// [`Schema`](super::Schema) with `Schema::try_from(definition)` before
+/// reading instances. That step also checks names and conflicting pairs.
+///
+/// ```
+/// use graaf_format::runtime::{Definition, Schema};
+/// let text = r#"Schema { name: "Map" Town: Unit Town -edge("road")-> Town }"#;
+/// let graph = graaf_format::from_str::<Definition>(text)?;
+/// assert_eq!(graph.outgoing(0).count(), 1);
+/// let schema = Schema::try_from(graph.into_inner())?;
+/// assert_eq!(schema.name(), "Map");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, GraphSchema)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[graaf(name = "Schema", header(name, rules))]
+#[serde(deny_unknown_fields)]
+pub struct Definition {
+    /// Graph name before the opening brace in an instance.
+    pub name: String,
+    /// Checks applied to each instance.
+    #[serde(default, skip_serializing_if = "Rules::empty")]
+    pub rules: Rules,
+    /// Kinds in declaration order.
+    #[graaf(nodes)]
+    pub kinds: Vec<Kind>,
+    /// Allowed pairs in declaration order.
+    #[graaf(edges)]
+    pub relations: Vec<Relation>,
+}
+
+/// Structural rules for graph instances. Each defaults to false.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, Default)]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(rename = "RuntimeRules")
+)]
+#[serde(default, deny_unknown_fields)]
+pub struct Rules {
+    /// Require an entry that reaches every node.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reachable: bool,
+    /// Reject every directed cycle, including self-loops.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub acyclic: bool,
+    /// Allow at most one edge per ordered pair of node IDs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unique_edges: bool,
+}
+
+impl Rules {
+    fn empty(&self) -> bool {
+        !(self.reachable || self.acyclic || self.unique_edges)
+    }
+}
+
+/// A node in the type graph. Its name is the kind used in each instance.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, Node)]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(rename = "KindDefinition")
+)]
+#[serde(deny_unknown_fields)]
+pub struct Kind {
+    /// Kind name, such as `Town`.
+    #[graaf(id)]
+    pub name: String,
+    /// Data supplied after the kind name.
+    #[graaf(kind)]
+    pub definition: Shape,
+}
+
+/// The data a node declaration must supply.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, NodeKind)]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(rename = "NodeShape")
+)]
+pub enum Shape {
+    /// A bare kind, such as a leaf with no data.
+    Unit,
+    /// A single value in parentheses.
+    Node(Scalar),
+    /// A set of required, named fields in braces.
+    Record(
+        #[serde(deserialize_with = "unique_fields")]
+        #[cfg_attr(feature = "schemars", schemars(with = "Fields"))]
+        Fields,
+    ),
+}
+
+/// One directed pair of allowed node kinds with an optional arrow payload.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, Edge)]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(rename = "RelationDefinition")
+)]
+#[serde(deny_unknown_fields)]
+pub struct Relation {
+    /// Source kind name.
+    #[graaf(from)]
+    pub from: String,
+    /// Target kind name.
+    #[graaf(to)]
+    pub to: String,
+    /// Name of the arrow in an instance.
+    #[graaf(kind)]
+    pub definition: RelationKind,
+    /// Single value type, if the arrow takes a value in parentheses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<Scalar>,
+    /// Required fields for a record on the arrow. Leave empty for a bare or scalar arrow.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "unique_fields"
+    )]
+    #[cfg_attr(feature = "schemars", schemars(with = "Fields"))]
+    pub fields: Fields,
+}
+
+/// The arrow that names a relationship in a project schema.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, EdgeKind)]
+#[cfg_attr(
+    feature = "schemars",
+    derive(schemars::JsonSchema),
+    schemars(rename = "RelationShape")
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RelationKind {
+    /// Allow a named structural edge between the two kinds.
+    Edge(String),
+}
+
+// A regular Serde map silently overwrites earlier declarations in JSON.
+// Reject the second occurrence just as the Graaf reader does.
+fn unique_fields<'de, D: Deserializer<'de>>(decoder: D) -> Result<Fields, D::Error> {
+    struct Unique;
+    impl<'de> de::Visitor<'de> for Unique {
+        type Value = Fields;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a record of field names and scalar types")
+        }
+
+        fn visit_map<M: de::MapAccess<'de>>(self, mut map: M) -> Result<Fields, M::Error> {
+            let mut fields = Fields::new();
+            while let Some(key) = map.next_key::<String>()? {
+                if fields.contains_key(&key) {
+                    return Err(de::Error::custom(format!("duplicate field `{key}`")));
+                }
+                fields.insert(key, map.next_value()?);
+            }
+            Ok(fields)
+        }
+    }
+    decoder.deserialize_map(Unique)
+}

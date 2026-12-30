@@ -1,6 +1,6 @@
 //! Keep graph names in the input and feed records to Serde on demand.
 //! Ordinary data keeps the JSON-compatible Serde representation.
-use crate::Error;
+use crate::{Error, vocabulary::Vocabulary};
 use graaf_schema::{EdgeVariant, Kind, Schema};
 use serde::de::{
     DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
@@ -11,27 +11,37 @@ use std::borrow::Cow;
 
 pub(super) type Object = Map<String, Value>;
 
-#[derive(Default)]
-pub(super) struct Document<'s> {
+pub(super) struct Document<'s, V: Vocabulary + 's = Schema> {
     pub fields: Object,
     pub entry: Option<&'s str>,
-    pub nodes: Vec<Node<'s>>,
-    pub edges: Vec<Edge<'s>>,
+    pub nodes: Vec<V::Node<'s>>,
+    pub edges: Vec<V::Edge<'s>>,
 }
 
-pub(super) struct Node<'s> {
+impl<V: Vocabulary> Default for Document<'_, V> {
+    fn default() -> Self {
+        Self {
+            fields: Object::new(),
+            entry: None,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        }
+    }
+}
+
+pub(super) struct Node<'s, K = Kind> {
     pub id: &'s str,
-    pub kind: &'static Kind,
+    pub kind: &'s K,
     pub payload: Option<Value>,
     // Scalars and lists share one optional pointer, independent of metadata.
     pub requirement: Option<Box<Value>>,
     pub metadata: Option<Box<Object>>,
 }
 
-pub(super) struct Edge<'s> {
+pub(super) struct Edge<'s, A = EdgeVariant> {
     pub from: &'s str,
     pub to: &'s str,
-    pub port: Option<&'static EdgeVariant>,
+    pub port: Option<&'s A>,
     // Plain arrows pay for one pointer instead of an inline JSON value.
     pub payload: Option<Box<Value>>,
     pub metadata: Option<Box<Object>>,

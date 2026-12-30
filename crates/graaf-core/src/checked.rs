@@ -70,15 +70,15 @@ impl<G: GraphSchema> Checked<G> {
     /// Return the first duplicate ID, unknown reference, failed graph rule
     /// or position that does not fit the index.
     pub fn new(graph: G) -> Result<Self, Violation> {
-        let schema = G::SCHEMA;
-        let (adjacency, entry) = Adjacency::resolve(&graph)?;
+        let rules = graph.rules();
+        let (adjacency, entry) = Adjacency::resolve(&graph, rules)?;
         let checked = Self { graph, adjacency };
-        if schema.rules.reachable {
+        if rules.reachable {
             let root =
                 entry.ok_or_else(|| Violation::at("entry", "reachability requires an entry"))?;
             checked.visit_from(root, |_| {})?;
         }
-        if schema.rules.acyclic {
+        if rules.acyclic {
             checked.check_cycles()?;
         }
         Ok(checked)

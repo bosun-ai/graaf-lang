@@ -10,6 +10,9 @@
 //! The `syntax` feature adds the token ranges and row printers used by the
 //! document editor.
 
+#[cfg(feature = "runtime")]
+extern crate graaf_schema as graaf;
+
 mod block;
 mod de;
 mod field;
@@ -19,7 +22,11 @@ mod parser;
 mod print;
 mod projection;
 mod reader;
+/// Define a graph at runtime using a checked Graaf schema document.
+#[cfg(feature = "runtime")]
+pub mod runtime;
 mod syntax;
+mod vocabulary;
 
 #[cfg(feature = "syntax")]
 pub use print::{data_text, edge_text, node_text};

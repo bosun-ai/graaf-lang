@@ -25,6 +25,7 @@ Error::document Error::path Error::span Error::route Error::conflict diff::Error
 
 # Host implementation hooks, registration, diagnostics and native Rust integrations.
 HOST = set("""
+GraphSchema::rules
 graaf_contracts::check graaf_contracts::query
 Checked::to_petgraph GraphSchema::check_edge GraphSchema::edge_key
 Edge::missing_kind Edge::variant Edge::port EdgeKind::missing EdgeKind::port EdgeKind::variant

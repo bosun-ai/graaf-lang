@@ -1,8 +1,9 @@
+use super::vocabulary::{Tag, Vocabulary};
 use super::{
     Error, SourceMap,
     de::{Document, Edge, Node, Object},
 };
-use graaf_schema::{Declaration, EdgeRole, EdgeVariant, GraphSchema, Kind, Payload, Schema};
+use graaf_schema::{Declaration, GraphSchema, Payload, Schema};
 use serde_json::Value;
 use std::ops::Range;
 
@@ -25,7 +26,7 @@ pub enum Expected<'s> {
     /// A named outgoing route from the graph schema.
     Port,
     /// Compatible names after a dash, filtered by any known source kind.
-    EdgeKind(Vec<&'static str>),
+    EdgeKind(Vec<&'s str>),
     /// Previously declared IDs with compatible endpoint kinds after an arrow.
     /// The editor filters partial words. Graph policies still apply at parse time.
     EdgeTarget(Vec<&'s str>),
@@ -75,6 +76,13 @@ pub enum Expected<'s> {
 /// ```
 #[must_use]
 pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
+    expected_with(prefix, &G::SCHEMA)
+}
+
+pub(super) fn expected_with<'s, V: Vocabulary>(
+    prefix: &'s str,
+    schema: &'s V,
+) -> Option<Expected<'s>> {
     let source =
         prefix.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
     let word = &prefix[source.len()..];
@@ -87,36 +95,42 @@ pub fn expected<G: GraphSchema>(prefix: &str) -> Option<Expected<'_>> {
     } else {
         source
     };
-    let mut parser = Parser::<false, false, true>::new(source, &G::SCHEMA);
+    let mut parser = Parser::<V, false, false, true>::new(source, schema);
     let _ = parser.document();
     parser.expected
 }
 
 /// Read the graph syntax before typed decoding. `MAP` records field locations
 /// and `SYNTAX` retains the token boundaries needed by the editor.
-pub fn parse<'s, const MAP: bool, const SYNTAX: bool>(
+pub(super) fn parse<'s, const MAP: bool, const SYNTAX: bool, V: Vocabulary>(
     source: &'s str,
-    schema: &'static Schema,
-) -> Result<(Document<'s>, SourceMap, crate::syntax::Syntax), Error> {
-    let mut parser = Parser::<MAP, SYNTAX>::new(source, schema);
+    schema: &'s V,
+) -> Result<(Document<'s, V>, SourceMap, crate::syntax::Syntax), Error> {
+    let mut parser = Parser::<V, MAP, SYNTAX>::new(source, schema);
     let value = parser.document()?;
     Ok((value, parser.spans, parser.syntax))
 }
 
-struct Parser<'s, const MAP: bool, const SYNTAX: bool = false, const COMPLETE: bool = false> {
+struct Parser<
+    's,
+    V: Vocabulary,
+    const MAP: bool,
+    const SYNTAX: bool = false,
+    const COMPLETE: bool = false,
+> {
     syntax: crate::syntax::Syntax,
     source: &'s str,
     at: usize,
     spans: SourceMap,
-    schema: &'static Schema,
+    schema: &'s V,
     expected: Option<Expected<'s>>,
     in_comment: bool,
 }
 
-impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
-    Parser<'s, MAP, SYNTAX, COMPLETE>
+impl<'s, V: Vocabulary, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
+    Parser<'s, V, MAP, SYNTAX, COMPLETE>
 {
-    fn new(source: &'s str, schema: &'static Schema) -> Self {
+    fn new(source: &'s str, schema: &'s V) -> Self {
         Self {
             source,
             schema,
@@ -305,21 +319,21 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
     }
 
     fn header(&mut self) -> Result<(), Error> {
-        let s = self.schema;
+        let name = self.schema.name();
         self.take("\u{feff}");
         let ty = self.identifier()?;
-        if ty != s.name {
+        if ty != name {
             return Err(Error::new(
                 self.at - ty.len()..self.at,
-                format!("expected graph type '{}'", s.name),
+                format!("expected graph type '{name}'"),
             ));
         }
         self.record("$", self.at - ty.len()..self.at);
         self.expect("{")
     }
 
-    fn root_keys(&self, graph: &Document<'_>) -> Expected<'s> {
-        let s = self.schema;
+    fn root_keys(&self, graph: &Document<'_, V>) -> Expected<'s> {
+        let s = self.schema.layout();
         let mut excluded = vec![s.nodes.to_owned(), s.edges.to_owned()];
         if let Some(key) = s.entry.filter(|&key| key != "entry") {
             excluded.push(key.to_owned());
@@ -339,9 +353,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         }
     }
 
-    fn document(&mut self) -> Result<Document<'s>, Error> {
+    fn document(&mut self) -> Result<Document<'s, V>, Error> {
         self.header()?;
-        let s = self.schema;
+        let s = self.schema.layout();
         let mut graph = Document::default();
         if SYNTAX {
             self.syntax.body.start = self.at;
@@ -406,7 +420,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                     let kind = self
                         .identifier()
                         .map_err(|e| e.at(&Self::row(s.nodes, graph.nodes.len())))?;
-                    let kind = s.kinds.iter().find(|k| k.name == kind).ok_or_else(|| {
+                    let kind = self.schema.kind(kind).ok_or_else(|| {
                         Error::new(pos..self.at, format!("unknown node kind '{kind}'"))
                             .at(&Self::row(s.nodes, graph.nodes.len()))
                     })?;
@@ -440,7 +454,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         span: Range<usize>,
         compact: bool,
     ) -> Result<(), Error> {
-        let s = self.schema;
+        let s = self.schema.layout();
         let group = s.fields.resolve(name);
         let field = group.map_or(name, |map| map.output);
         let path = Self::member("", field);
@@ -472,18 +486,18 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         &mut self,
         name: &'s str,
         span: Range<usize>,
-        kind: &'static Kind,
-        prior: &[Node<'s>],
-    ) -> Result<Node<'s>, Error> {
-        let s = self.schema;
+        kind: &'s V::Kind,
+        prior: &[V::Node<'s>],
+    ) -> Result<V::Node<'s>, Error> {
+        let s = self.schema.layout();
         let path = Self::row(s.nodes, prior.len());
         self.record(Self::member(&path, s.id), span.clone());
         let action = s
             .action
             .map_or_else(|| path.clone(), |a| Self::member(&path, a));
-        let field = Self::member(&action, kind.field);
+        let field = Self::member(&action, kind.field());
         let kind_end = self.at;
-        let payload = if kind.unit {
+        let payload = if kind.payload() == Payload::Unit {
             if s.action.is_none() {
                 return Err(Error::new(
                     span,
@@ -497,7 +511,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             Some(value)
         } else {
             let pos = self.at;
-            let name = kind_end - kind.name.len()..kind_end;
+            let name = kind_end - kind.name().len()..kind_end;
             if !self.rest().starts_with('{') {
                 return Err(Error::new(name, "expected a node payload in '(' or '{'").at(&field));
             }
@@ -513,16 +527,34 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         let requirement = self.requirement(&path, prior)?;
         let fields = self.metadata(&path, Fields::Node)?;
         self.record(path, span.start..self.at);
-        Ok(Node {
-            id: name,
-            kind,
-            payload,
-            requirement,
-            metadata: (!fields.is_empty()).then(|| Box::new(fields)),
-        })
+        self.schema
+            .node(Node {
+                id: name,
+                kind,
+                // Completion only needs IDs and kinds. A type error in a
+                // previous row must not hide hints at the cursor.
+                payload: payload.filter(|_| !COMPLETE),
+                requirement,
+                metadata: (!COMPLETE && !fields.is_empty()).then(|| Box::new(fields)),
+            })
+            .map_err(|error| self.row_error(error, s.nodes, prior.len()))
     }
 
-    fn requirement(&mut self, node: &str, prior: &[Node<'s>]) -> Result<Option<Box<Value>>, Error> {
+    fn row_error(&self, error: Error, field: &str, index: usize) -> Error {
+        if MAP {
+            error
+                .under(&Self::row(field, index))
+                .locate(self.source, &self.spans, &self.syntax)
+        } else {
+            error
+        }
+    }
+
+    fn requirement(
+        &mut self,
+        node: &str,
+        prior: &[V::Node<'s>],
+    ) -> Result<Option<Box<Value>>, Error> {
         let mark = self.at;
         self.trivia();
         if !self.rest().starts_with("requires") || self.identifier()? != "requires" {
@@ -536,7 +568,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             self.at = mark;
             return Ok(None);
         }
-        let key = self.schema.requires.ok_or_else(|| {
+        let key = self.schema.layout().requires.ok_or_else(|| {
             Error::new(mark..self.at, "this schema has no requirement field").at(node)
         })?;
         let path = Self::member(node, key);
@@ -565,9 +597,11 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         Ok(Some(Box::new(value)))
     }
 
-    fn fact(&mut self, path: &str, prior: &[Node<'s>], cursor: bool) -> Result<Value, Error> {
+    fn fact(&mut self, path: &str, prior: &[V::Node<'s>], cursor: bool) -> Result<Value, Error> {
         if cursor {
-            self.expected = Some(Expected::Requirement(prior.iter().map(|n| n.id).collect()));
+            self.expected = Some(Expected::Requirement(
+                prior.iter().map(V::node_names).map(|(id, _)| id).collect(),
+            ));
         }
         let start = self.at;
         let producer = self.identifier().map_err(|e| e.at(path))?;
@@ -576,15 +610,15 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             .edge_kind(producer, prior, Expected::Outcome)
             .map_err(|e| e.at(path))?;
         self.record(path, start..self.at);
-        Ok(Value::String(format!("{producer}.{}", port.name)))
+        Ok(Value::String(format!("{producer}.{}", port.name())))
     }
 
     fn edge_kind(
         &mut self,
         source: &str,
-        nodes: &[Node<'s>],
+        nodes: &[V::Node<'s>],
         expected: Expected<'s>,
-    ) -> Result<(&'static EdgeVariant, Range<usize>), Error> {
+    ) -> Result<(&'s V::Arrow, Range<usize>), Error> {
         let dotted = expected == Expected::Port;
         let vocabulary = match expected {
             Expected::Port => "port",
@@ -592,45 +626,14 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             _ => "edge kind",
         };
         if self.cursor_after_trivia() {
-            let kind = nodes
-                .iter()
-                .find(|node| node.id == source)
-                .map(|node| node.kind.name);
-            let choices = self.schema.suggest_edges(kind, None);
-            self.expected = Some(match expected {
-                Expected::Port
-                    if self
-                        .schema
-                        .ports
-                        .iter()
-                        .any(|e| !e.supports_dot() || !e.from.is_empty()) =>
-                {
-                    Expected::EdgeKind(
-                        choices
-                            .filter(|e| e.supports_dot())
-                            .map(|e| e.name)
-                            .collect(),
-                    )
-                }
-                Expected::EdgeKind(_) => Expected::EdgeKind(choices.map(|e| e.name).collect()),
-                Expected::Outcome if self.schema.ports.iter().any(|e| !e.from.is_empty()) => {
-                    Expected::Outcomes(
-                        choices
-                            .filter(|e| e.role == EdgeRole::Outcome)
-                            .map(|e| e.name)
-                            .collect(),
-                    )
-                }
-                _ => expected,
-            });
+            let kind = Self::source_kind(nodes, source);
+            self.expected = Some(self.schema.choices(kind, expected));
         }
         let start = self.at;
         let name = self.identifier()?;
         let kind = self
             .schema
-            .ports
-            .iter()
-            .find(|p| p.name == name)
+            .arrow(name)
             .ok_or_else(|| Error::new(start..self.at, format!("unknown {vocabulary} '{name}'")))?;
         if dotted && !kind.supports_dot() {
             return Err(Error::new(
@@ -720,28 +723,29 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         Ok(entries.into())
     }
 
+    fn source_kind(nodes: &[V::Node<'s>], source: &str) -> Option<&'s str> {
+        nodes
+            .iter()
+            .map(V::node_names)
+            .find_map(|(id, kind)| (id == source).then_some(kind))
+    }
+
     fn edge_targets(
         &self,
         source: &str,
-        port: Option<&EdgeVariant>,
-        nodes: &[Node<'s>],
+        port: Option<&V::Arrow>,
+        nodes: &[V::Node<'s>],
     ) -> Expected<'s> {
-        let kind = port.or_else(|| {
-            let default = self.schema.default_port?;
-            self.schema.ports.iter().find(|p| p.name == default)
-        });
-        if let Some(edge) = kind
-            && !edge.from.is_empty()
-            && let Some(start) = nodes.iter().find(|n| n.id == source)
-            && !edge.accepts_source(start.kind.name)
-        {
-            return Expected::EdgeTarget(Vec::new());
-        }
+        let kind = port.or_else(|| self.schema.arrow(self.schema.layout().default_port?));
+        let source = Self::source_kind(nodes, source);
         Expected::EdgeTarget(
             nodes
                 .iter()
-                .filter(|n| kind.is_none_or(|edge| edge.accepts_target(n.kind.name)))
-                .map(|n| n.id)
+                .map(V::node_names)
+                .filter(|(_, target)| {
+                    kind.is_none_or(|edge| self.schema.accepts(edge, source, target))
+                })
+                .map(|(id, _)| id)
                 .collect(),
         )
     }
@@ -750,9 +754,9 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         &mut self,
         mut source: &'s str,
         mut span: Range<usize>,
-        graph: &mut Document<'s>,
+        graph: &mut Document<'s, V>,
     ) -> Result<(), Error> {
-        let s = self.schema;
+        let s = self.schema.layout();
         let mut previous_end = span.end;
         loop {
             let path = Self::row(s.edges, graph.edges.len());
@@ -819,13 +823,17 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             self.record(Self::member(&path, s.from), span.clone());
             self.record(Self::member(&path, s.to), target_span.clone());
             self.record(path, span.start..previous_end);
-            graph.edges.push(Edge {
-                from: source,
-                to: target,
-                port,
-                payload: payload.map(Box::new),
-                metadata,
-            });
+            let edge = self
+                .schema
+                .edge(Edge {
+                    from: source,
+                    to: target,
+                    port,
+                    payload: payload.filter(|_| !COMPLETE).map(Box::new),
+                    metadata: metadata.filter(|_| !COMPLETE),
+                })
+                .map_err(|error| self.row_error(error, s.edges, graph.edges.len()))?;
+            graph.edges.push(edge);
             self.trivia();
             if !self.rest().starts_with(['-', '.']) {
                 return Ok(());
@@ -835,11 +843,11 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         }
     }
 
-    fn edge_payload(&mut self, kind: &EdgeVariant, path: &str) -> Result<Option<Value>, Error> {
-        let field = Self::member(path, kind.field);
+    fn edge_payload(&mut self, kind: &V::Arrow, path: &str) -> Result<Option<Value>, Error> {
+        let field = Self::member(path, kind.field());
         self.trivia();
         let start = self.at;
-        match kind.payload {
+        match kind.payload() {
             Payload::Unit => Ok(None),
             Payload::Newtype => {
                 self.expect("(").map_err(|e| e.at(&field))?;
@@ -863,7 +871,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         while !self.take("}") {
             if self.at_cursor() {
                 let excluded = fields
-                    .reserved(self.schema)
+                    .reserved(self.schema.layout())
                     .map(str::to_owned)
                     .chain(map.keys().cloned())
                     .collect();
@@ -877,7 +885,7 @@ impl<'s, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             let end = self.at;
             let field = Self::member(path, &key);
             fields
-                .check(self.schema, &key, start..end)
+                .check(self.schema.layout(), &key, start..end)
                 .map_err(|e| e.at(&field))?;
             self.expect(":").map_err(|e| e.at(&field))?;
             if self.cursor_after_trivia() {

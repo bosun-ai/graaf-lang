@@ -203,12 +203,33 @@ pub fn with_syntax<'s, G: GraphSchema + Deserialize<'s>>(
 fn decode<'s, G: GraphSchema + Deserialize<'s>, const MAP: bool, const SYNTAX: bool>(
     source: &'s str,
 ) -> Result<(Checked<G>, SourceMap, crate::syntax::Syntax), Error> {
+    read::<_, _, MAP, SYNTAX>(source, &G::SCHEMA, |value| {
+        serde_path_to_error::deserialize(value.deserializer(&G::SCHEMA)).map_err(|error| {
+            let path = crate::field::path_for(error.path(), &G::SCHEMA.fields);
+            error.into_inner().at(&path)
+        })
+    })
+}
+
+// Derived and document-defined graphs use the same syntax, diagnostic replay
+// and topology checks. Only the conversion of the records depends on their types.
+pub(super) fn read<
+    's,
+    V: crate::vocabulary::Vocabulary,
+    G: GraphSchema,
+    const MAP: bool,
+    const SYNTAX: bool,
+>(
+    source: &'s str,
+    schema: &'s V,
+    decode: impl FnOnce(crate::de::Document<'s, V>) -> Result<G, Error>,
+) -> Result<(Checked<G>, SourceMap, crate::syntax::Syntax), Error> {
     let (value, mut spans, mut syntax) =
-        parser::parse::<MAP, SYNTAX>(source, &G::SCHEMA).map_err(|error| {
+        parser::parse::<MAP, SYNTAX, _>(source, schema).map_err(|error| {
             if MAP {
                 error
             } else {
-                parser::parse::<true, false>(source, &G::SCHEMA)
+                parser::parse::<true, true, _>(source, schema)
                     .err()
                     .unwrap_or(error)
             }
@@ -217,20 +238,19 @@ fn decode<'s, G: GraphSchema + Deserialize<'s>, const MAP: bool, const SYNTAX: b
         // Recover locations only on error. Never invoke the host's deserializer
         // or graph rules twice.
         if !MAP {
-            let (_, fields, tokens) = parser::parse::<true, true>(source, &G::SCHEMA)?;
+            let (_, fields, tokens) = parser::parse::<true, true, _>(source, schema)?;
             spans = fields;
             syntax = tokens;
         } else if keys && !SYNTAX {
-            syntax = parser::parse::<false, true>(source, &G::SCHEMA)?.2;
+            syntax = parser::parse::<false, true, _>(source, schema)?.2;
         }
         Ok::<_, Error>(())
     };
-    let graph: G = match serde_path_to_error::deserialize(value.deserializer(&G::SCHEMA)) {
+    let graph = match decode(value) {
         Ok(graph) => graph,
         Err(error) => {
             locations(true)?;
-            let path = crate::field::path_for(error.path(), &G::SCHEMA.fields);
-            return Err(error.into_inner().at(&path).locate(source, &spans, &syntax));
+            return Err(error.locate(source, &spans, &syntax));
         }
     };
     match Checked::new(graph) {

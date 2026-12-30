@@ -11,6 +11,8 @@
 
 #[doc(hidden)]
 pub mod discovery;
+#[doc(hidden)]
+pub use discovery as __private;
 mod edge;
 mod field;
 mod graph;

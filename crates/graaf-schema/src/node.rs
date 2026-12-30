@@ -58,7 +58,7 @@ pub trait Node {
     /// Kinds supported by this node record.
     const KINDS: &'static [Kind];
     /// Return the Graaf kind name used in endpoint checks.
-    fn kind_name(&self) -> &'static str;
+    fn kind_name(&self) -> &str;
     /// Serialized field for requirements, or `None` if unsupported.
     const REQUIRES: Option<&'static str> = None;
 

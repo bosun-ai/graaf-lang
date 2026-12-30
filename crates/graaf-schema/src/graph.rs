@@ -150,6 +150,14 @@ pub trait GraphSchema {
     fn nodes(&self) -> &[Self::Node];
     /// Borrow all edges in declaration order, including parallel edges.
     fn edges(&self) -> &[Self::Edge];
+    /// Select the rules to apply when this value is checked.
+    ///
+    /// Derived graphs share their type's rules. A graph loaded with its
+    /// own schema can supply the rules selected by that schema.
+    fn rules(&self) -> Rules {
+        Self::SCHEMA.rules
+    }
+
     /// Return the part of an edge's identity beyond its ordered endpoints.
     ///
     /// A graph with `#[graaf(edge_key = key)]` rejects two edges with the
@@ -218,6 +226,9 @@ impl<G: GraphSchema> GraphSchema for &G {
     }
     fn edges(&self) -> &[Self::Edge] {
         G::edges(self)
+    }
+    fn rules(&self) -> Rules {
+        G::rules(self)
     }
     fn entry(&self) -> Option<&str> {
         G::entry(self)
