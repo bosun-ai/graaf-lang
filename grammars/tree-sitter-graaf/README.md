@@ -13,6 +13,19 @@ npm run build
 npx tree-sitter highlight ../../examples/codebase/codebase.graaf
 ```
 
+After `npm test` and `npm run build`, you can check the grammar in Neovim 0.12.3.
+
+```sh
+nvim --headless -i NONE -u NONE -n -l test/neovim.lua
+```
+
+Open `codegen/neovim.html` to see the code index in Neovim’s bundled Catppuccin
+theme. The [test](test/neovim.lua) checks the active highlights and a fold,
+then deletes and restores the closing quotes of a block in a second buffer.
+An arrow becomes string content until the closing quotes return. The
+`neovim-highlighting` artifact on each PR includes the HTML, a screenshot
+and the parse trees from the incremental test.
+
 The build produces a native parser in `codegen/graaf.so`. For another platform
 or editor, choose an output path with `npx tree-sitter build codegen -o PATH`
 after `npm run generate`. The exported language function is `tree_sitter_graaf`.
