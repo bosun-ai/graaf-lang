@@ -113,7 +113,7 @@ impl GraphType {
 /// A fixed catalog. Only the host can select types or install graph policy.
 pub struct Registry<const N: usize> {
     types: [GraphType; N],
-    schema_files: bool,
+    pub(super) schema_files: bool,
 }
 
 impl<const N: usize> Registry<N> {

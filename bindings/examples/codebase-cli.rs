@@ -4,5 +4,7 @@
 mod schema;
 
 fn main() -> std::process::ExitCode {
-    graaf_bindings::graphs![described; schema::Codebase].run_cli()
+    graaf_bindings::graphs![described; schema::Codebase]
+        .registered_only()
+        .run_cli()
 }

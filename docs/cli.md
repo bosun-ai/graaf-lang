@@ -22,6 +22,27 @@ nodes, duplicate edges and unsatisfied requirements. `schema Dag` prints
 JSON Schema for the serialized data with graph rules under `x-graaf`.
 A JSON Schema validator alone cannot check reachability or custom Rust rules.
 
+## Check a project schema
+
+Use the [code index files](../examples/schema) to try a project without
+compiling a Rust type. Run these commands from the repository root.
+
+```sh
+graaf check examples/schema/codebase.schema.graaf
+graaf check --schema-file examples/schema/codebase.schema.graaf examples/schema/example.graaf
+```
+
+The first command compiles the schema. It catches mistakes such as a
+repeated endpoint pair. The second command compiles that file once and
+checks the graph against it. An error in the definition points to the
+schema file. Change `42` to `-1` in the graph and the diagnostic points
+to the graph instead.
+
+Use a local `.json` file for the [JSON form of the same definition](schema-files.md).
+Check it by itself or pass it to `--schema-file`. The output of
+`graaf schema Dag` is JSON Schema for tools and cannot supply these rules.
+The CLI never looks up an unregistered graph name on disk or online.
+
 ## Use it in CI
 
 When policy matters, require the type. This prevents a file from switching
@@ -30,6 +51,9 @@ to a more permissive type by changing its first line.
 ```sh
 graaf check --schema Dag --json bindings/fixtures/publish.graaf
 ```
+
+Choose either a registered name with `--schema` or a trusted path with
+`--schema-file`. A failed check never falls back to another schema.
 
 Success prints `{"ok":true}` and exits with status 0. A graph or schema
 error exits with status 1. File and command usage errors exit with status 2.
@@ -72,9 +96,16 @@ reuses the [code index](../examples/codebase/schema.rs).
 mod schema;
 
 fn main() -> std::process::ExitCode {
-    graaf_bindings::graphs![described; schema::Codebase].run_cli()
+    graaf_bindings::graphs![described; schema::Codebase]
+        .registered_only()
+        .run_cli()
 }
 ```
+
+This host refuses file schemas before reading their paths. Omit
+`.registered_only()` to allow local project schemas alongside your types.
+If you register a type named `Schema`, it takes precedence for a
+`Schema { ... }` document. An explicit `--schema` always selects a registered type.
 
 Use `graphs![schema::Codebase]` without `described;` if your type does
 not derive `JsonSchema`. You can still check files and list types.
