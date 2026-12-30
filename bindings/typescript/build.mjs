@@ -16,3 +16,4 @@ execFileSync("wasm-bindgen", [
     "--target", "web", "--out-name", "native", "--out-dir", "dist/codegen",
 ], {stdio:"inherit"});
 cpSync("../../docs", "dist/guides", {recursive: true});
+cpSync("../../grammars/graaf.tmLanguage.json", "dist/graaf.tmLanguage.json");

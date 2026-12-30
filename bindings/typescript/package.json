@@ -44,10 +44,12 @@
       },
       "types": "./dist/index.d.ts",
       "default": "./dist/browser.js"
-    }
+    },
+    "./textmate": "./dist/graaf.tmLanguage.json"
   },
   "types": "./dist/index.d.ts",
   "files": [
+    "dist/graaf.tmLanguage.json",
     "dist/*.js",
     "dist/*.d.ts",
     "dist/codegen/*.js",
@@ -63,6 +65,9 @@
     "prepack": "npm run build"
   },
   "devDependencies": {
+    "@shikijs/engine-javascript": "4.8.3",
+    "@shikijs/engine-oniguruma": "4.8.3",
+    "@shikijs/primitive": "4.8.3",
     "@types/node": "22.20.8",
     "json-schema-to-typescript": "17.0.2",
     "typescript": "7.1.2"

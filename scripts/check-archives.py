@@ -112,6 +112,9 @@ def check(path: Path) -> None:
                 people = [package["author"], *package["contributors"]]
                 assert {person["name"]: person["url"] for person in people} == AUTHORS
                 dist = "package/dist"
+                grammar = ROOT / "grammars/graaf.tmLanguage.json"
+                asset = package["exports"]["./textmate"].removeprefix("./")
+                assert archive.extractfile(f"package/{asset}").read() == grammar.read_bytes()
                 assert f"{dist}/codegen/native_bg.wasm" in files
                 assert f"{dist}/codegen/native.js" in files
                 source = ROOT / "bindings/typescript/src"

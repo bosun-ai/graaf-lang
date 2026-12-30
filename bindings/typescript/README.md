@@ -22,6 +22,30 @@ declarations. In a browser, serve the `.wasm` file next to the JavaScript.
 
 [TypeScript guide and source build](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#typescript) · Offline guides in `dist/guides/`.
 
+## Highlight Graaf in a web page
+
+The `@bosun-ai/graaf-lang/textmate` export is plain JSON. It loads without the
+Graaf WebAssembly module. To try it with [Shiki](https://shiki.style/), install
+`shiki` in your application and register the grammar once.
+
+```ts
+import graaf from "@bosun-ai/graaf-lang/textmate" with { type: "json" };
+import { createHighlighter } from "shiki";
+
+const highlighter = await createHighlighter({
+    langs: [graaf],
+    themes: ["github-dark"],
+});
+const html = highlighter.codeToHtml("Plan { a: Start b: Stop a -> b }", {
+    lang: "graaf",
+    theme: "github-dark",
+});
+```
+
+Use `graaf` as the language on Markdown fences. In a TextMate client, load
+[the grammar](https://github.com/bosun-ai/graaf-lang/blob/main/grammars/graaf.tmLanguage.json)
+with scope `source.graaf` and associate it with `.graaf` files.
+
 <!-- Generated from the Rust registry by scripts/bindings/generate.py -->
 By [Timon Vonk](https://github.com/timonv) and [Bosun.ai](https://github.com/bosun-ai).
 

@@ -1,3 +1,5 @@
+import grammar from "@bosun-ai/graaf-lang/textmate" with { type: "json" };
+const scope: string = grammar.scopeName;
 import { schemaFor, schemas, fromStr, toString, expected, type Graph, type Options } from "@bosun-ai/graaf-lang";
 
 const options: Options = {schema: "Dag", document: "example.graaf"};

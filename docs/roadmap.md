@@ -48,6 +48,13 @@ The writer streams declarations in order, preserves chain formatting and reports
 
 The value type of a map can define how to read and write a short declaration. The parser, writer, schema export and editor share the same Serde names. A flattened record can expose several maps with different meanings.
 
+## Highlighting Graaf on the web
+
+The [TextMate grammar](../grammars/graaf.tmLanguage.json) ships as a
+[standalone npm export](../bindings/typescript/README.md#highlight-graaf-in-a-web-page).
+The package tests tokenize the examples and fixtures with both Shiki engines
+and import the grammar without WebAssembly.
+
 ## Task 8 — Typed language packages
 
 **Implemented.** [Package guide](bindings.md) · [Rust host tests](../bindings/tests/tools.rs) · [Generator](../scripts/bindings/generate.py).
