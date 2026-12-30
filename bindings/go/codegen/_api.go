@@ -415,7 +415,7 @@ type RelationDefinition struct {
 	// Required fields for a record on the arrow. Leave empty for a bare or scalar arrow.
 	Fields map[string]Scalar `json:"fields,omitempty"`
 	// Single value type, if the arrow takes a value in parentheses.
-	Value Scalar `json:"value,omitzero"`
+	Value *Scalar `json:"value,omitempty"`
 }
 
 // RelationShape — The arrow that names a relationship in a project schema.

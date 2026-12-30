@@ -24,7 +24,7 @@ class Go(Types):
         return "[]" + item
 
     def optional(self, item):
-        return item if item == "Scalar" or item.startswith(("[]", "map[")) else "*" + item
+        return item if item.startswith(("[]", "map[")) else "*" + item
 
     def mapping(self, item):
         return "map[string]" + item
@@ -72,7 +72,7 @@ class Go(Types):
             # its JSON encoder so the nonempty conjunction rule still applies.
             suffix = ""
             if optional:
-                suffix = ",omitzero" if kind in ("Requirements", "Scalar") else ",omitempty"
+                suffix = ",omitzero" if kind == "Requirements" else ",omitempty"
             yield f'{exported(key)} {kind} `json:"{key}{suffix}"`'
 
     def definitions(self, api):

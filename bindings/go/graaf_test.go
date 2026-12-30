@@ -66,6 +66,56 @@ func TestScalarDescribesEitherANamedTypeOrChoices(t *testing.T) {
 	}
 }
 
+func TestTypedJSONKeepsOnlyArrowValuesOptional(t *testing.T) {
+	ctx := t.Context()
+	raw := `{"name":"Map","kinds":[{"name":"Town","definition":"Unit"}],"relations":[{"from":"Town","to":"Town","definition":{"edge":"road"},"value":null}]}`
+	var definition graaf.SchemaDefinition
+	if err := json.Unmarshal([]byte(raw), &definition); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := reader.Schema().FromDefinition(ctx, "map.json", definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schema.Parse(ctx, "map.graaf", "Map { a: Town b: Town a -road-> b }"); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{`{"Node":null}`, `{"Record":{"name":null}}`} {
+		var shape graaf.NodeShape
+		if err := json.Unmarshal([]byte(invalid), &shape); err == nil {
+			t.Fatal(invalid)
+		}
+	}
+}
+
+func TestTypedJSONRejectsNullInChoicesAndPreservesEmptyStrings(t *testing.T) {
+	for _, data := range []string{`{"enum":[null,"rail"]}`, `{"Enum":["rail"]}`, `{"enum":[1]}`} {
+		var value graaf.Scalar
+		if err := json.Unmarshal([]byte(data), &value); err == nil {
+			t.Fatal("unexpected choices", data, value.Choices())
+		}
+	}
+	var value graaf.Scalar
+	if err := json.Unmarshal([]byte(`{"enum":["","rail"]}`), &value); err != nil || !slices.Equal(value.Choices(), []string{"", "rail"}) {
+		t.Fatal(value.Choices(), err)
+	}
+}
+
+func TestEditingAnArrowTypeLeavesTheOriginalSchemaIntact(t *testing.T) {
+	ctx := t.Context()
+	schema, err := reader.Schema().FromStrAt(ctx, "map.graaf", `Schema { name: "Map" Town: Unit Town -edge("road")-> Town { value: {enum: ["rail"]} } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := schema.Definition()
+	if err := json.Unmarshal([]byte(`{"enum":["boat"]}`), &edited.Relations[0].Value); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schema.Parse(ctx, "map.graaf", `Map { a: Town b: Town a -road("rail")-> b }`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
 	ctx := context.Background()
 	schema, err := reader.Schema().Load(ctx, "testdata/library.schema.graaf")

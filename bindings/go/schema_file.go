@@ -75,6 +75,10 @@ func (s *Schema) Definition() SchemaDefinition {
 	value.Relations = slices.Clone(value.Relations)
 	for i, relation := range value.Relations {
 		value.Relations[i].Fields = maps.Clone(relation.Fields)
+		if relation.Value != nil {
+			scalar := *relation.Value
+			value.Relations[i].Value = &scalar
+		}
 	}
 	return value
 }

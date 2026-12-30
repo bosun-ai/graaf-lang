@@ -1,7 +1,6 @@
 package graaf
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -53,13 +52,21 @@ func (s *Scalar) UnmarshalJSON(input []byte) error {
 			return fmt.Errorf("scalar: %w", err)
 		}
 	} else {
-		var choices stringChoices
-		decoder := json.NewDecoder(bytes.NewReader(input))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&choices); err != nil {
+		var data map[string][]*string
+		if err := json.Unmarshal(input, &data); err != nil {
 			return fmt.Errorf("scalar: %w", err)
 		}
-		value.choices = choices.Enum
+		choices := data["enum"]
+		if len(data) != 1 || choices == nil {
+			return fmt.Errorf("scalar: expected an enum list")
+		}
+		value.choices = make([]string, len(choices))
+		for i, choice := range choices {
+			if choice == nil {
+				return fmt.Errorf("scalar.enum[%d]: expected a string", i)
+			}
+			value.choices[i] = *choice
+		}
 	}
 	if value.empty() {
 		return fmt.Errorf("scalar: expected a type name or an enum")
