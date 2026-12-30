@@ -173,7 +173,9 @@ Rust borrows IDs from the document and kind names from the schema. Keep both ali
 - `schema.expected(prefix)` suggests what can follow unfinished text. It uses the actual source kind to filter arrow names and target IDs.
 - `schema.format(path, source)` checks the graph and writes it with consistent spacing. It drops comments. `schema.to_string()` writes the schema itself. Use the spelling in your package's API reference.
 
-In TypeScript, Python and Ruby, `Document.parse` also accepts a project schema. Its read-only `SchemaDocument` keeps the original text, graph and ranges. Its checked value is a data snapshot. Use a built-in or registered graph for analysis, editing and comparisons. In TypeScript, the following code uses the same `schema` and `source` as above.
+To find a path or a cycle, use [the analysis view](analysis.md). Rust borrows the graph with `graph.checked().analysis()`. In the other packages, start with `schema.analysis(document, source)` or Go's `schema.Analysis(ctx, document, source)`. Selecting arrows preserves their original indices. A path through edge 1 still points to `edges[1]` in the source map.
+
+In TypeScript, Python and Ruby, `Document.parse` also accepts a project schema. Its read-only `SchemaDocument` keeps the original text, graph and ranges. Its checked value is a data snapshot. Use a built-in or registered graph for editing and comparisons. In TypeScript, the following code uses the same `schema` and `source` as above.
 
 ```ts
 import { Document } from "@bosun-ai/graaf-lang";
@@ -226,4 +228,4 @@ The data here describes a Graaf type graph. A [JSON Schema export](schema.md#edi
 
 Use a project schema for structural graphs with the kinds, fields and rules described above. Keep the approved schema under the application's control when the rules are mandatory. The caller chooses it. Loading a project schema leaves the registered graphs and their checks intact.
 
-Use [Rust derives](schema.md) and [host registration](bindings.md#bring-a-rust-schema) for custom deserializers, application metadata, outcomes, `requires`, policy queries or source edits. A project schema cannot install callbacks or replace a registered type. Rust keeps indexes on the loaded schema. The foreign packages pass its definition to Rust on each request so separate engines and documents can share the format without a global registry.
+Use [Rust derives](schema.md) and [host registration](bindings.md#bring-a-rust-schema) for custom deserializers, application metadata, outcomes, `requires`, arrival queries or source edits. A project schema cannot install callbacks or replace a registered type. Rust keeps indexes on the loaded schema. The foreign packages pass its definition to Rust on each request so separate engines and documents can share the format without a global registry.

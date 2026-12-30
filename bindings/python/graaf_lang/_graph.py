@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from copy import deepcopy
-from typing import Any, Generic, TypeVar, cast
+from typing import Any, Generic, NamedTuple, cast
+
+from typing_extensions import TypeVar
 
 from .codegen import api
 from ._runtime import GraafError, _call, _is_position
 
 _G = TypeVar("_G", bound="api.Graph | api.Dag | api.Multigraph", covariant=True)
 _T = TypeVar("_T", bound="api.Graph | api.Dag | api.Multigraph")
+_E = TypeVar("_E", default="api.Edge | api.StructuralEdge")
 
 
 class Checked(Generic[_G]):
@@ -110,31 +113,45 @@ def _as_path(value: object, fields: list[str]) -> object:
     return value
 
 
-class _View:
-    def __init__(self, checked: Checked[api.Graph | api.Dag | api.Multigraph],
+class _Project(NamedTuple):
+    document: str
+    definition: api.SchemaDefinition
+    source: str
+    edges: list[api.EdgeInstance]
+
+
+class _View(Generic[_E]):
+    def __init__(self, checked: Checked[api.Graph | api.Dag | api.Multigraph] | _Project,
                  selection: list[int] | None = None) -> None:
         self._checked = checked
         self._selection = selection
 
-    def select(self, keep: list[int] | Callable[[api.Edge | api.StructuralEdge], bool]) -> api.Analysis:
+    def select(self, keep: list[int] | Callable[[_E], bool]) -> api.Analysis[_E]:
         """Narrow this view by predicate or original edge positions. An empty list keeps none."""
-        edges = self._checked._graph["edges"]
+        c = self._checked
+        edges = c.edges if isinstance(c, _Project) else c._graph["edges"]
+        positions = range(len(edges))
         previous = self._selection
         if callable(keep):
-            candidates = self._checked.edge_indices() if previous is None else previous
-            selected = [i for i in candidates if keep(deepcopy(edges[i]))]
+            candidates = positions if previous is None else previous
+            selected = [i for i in candidates if keep(cast(_E, deepcopy(edges[i])))]
         else:
             for offset, index in enumerate(keep):
-                if type(index) is not int or index not in self._checked.edge_indices():
-                    raise GraafError(self._checked._document, f"selection[{offset}]", "unknown edge position")
+                if type(index) is not int or index not in positions:
+                    document = c.document if isinstance(c, _Project) else c._document
+                    raise GraafError(document, f"selection[{offset}]", "unknown edge position")
             wanted = set(keep)
             selected = sorted(wanted) if previous is None else [i for i in previous if i in wanted]
         return api.Analysis(self._checked, selected)
 
     def _query(self, op: str, _paths: list[list[str]] | None = None, **args: object) -> object:
         c = self._checked
-        result = _call(op, graph=c._graph, schema=c._schema, document=c._document,
-                     selection=self._selection, **args)
+        if isinstance(c, _Project):
+            result = _call("schema_analysis", schema=None, document=c.document, source=c.source,
+                           definition=c.definition, query=op, selection=self._selection, **args)
+        else:
+            result = _call(op, graph=c._graph, schema=c._schema, document=c._document,
+                           selection=self._selection, **args)
         for fields in _paths or ():
             result = _as_path(result, fields)
         return result

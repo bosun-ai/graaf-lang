@@ -98,6 +98,31 @@ impl<'s> GraphInstance<'s> {
         .map(|(checked, spans, _)| (Self(checked), spans))
     }
 
+    /// Borrow the checked graph for structural queries.
+    ///
+    /// The view shares the nodes, arrows and adjacency of this instance.
+    /// Read the graph name from [`Self::name`] and select arrows by
+    /// [`EdgeInstance::kind`]. A file schema describes relationships,
+    /// so a name such as `pass` does not declare an execution outcome.
+    ///
+    /// ```
+    /// use graaf_format::Schema;
+    ///
+    /// let schema = Schema::from_str_at("map.schema.graaf",
+    ///     r#"Schema { name: "Map" Town: Unit Town -edge("road")-> Town }"#)?;
+    /// let map = schema.parse("map.graaf", "Map { a: Town b: Town a -road-> b }")?;
+    /// let graph = map.checked();
+    /// let first = graph.node_at(0).unwrap();
+    /// assert_eq!(graph.links_from(first), map.outgoing(0));
+    /// # Ok::<(), graaf_format::Error>(())
+    /// ```
+    #[must_use]
+    pub fn checked(
+        &self,
+    ) -> &Checked<impl GraphSchema<Node = NodeInstance<'s>, Edge = EdgeInstance<'s>> + 's> {
+        &self.0
+    }
+
     /// The graph type that appears at the start of the document.
     #[must_use]
     pub fn name(&self) -> &'s str {

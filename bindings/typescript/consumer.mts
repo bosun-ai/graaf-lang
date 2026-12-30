@@ -105,6 +105,7 @@ new graaf.Checked(graph, options);
 checked.analysis().query("schemas");
 
 const library = await graaf.Schema.load("library.schema.graaf");
+library.analysis("library.graaf", "Library {}").select(edge => edge.kind === "owns");
 const definition: graaf.SchemaDefinition = library.definition;
 definition.kinds.push({name: "Page", definition: {Node: "u32"}});
 // @ts-expect-error Schema definitions also have a typed scalar vocabulary.

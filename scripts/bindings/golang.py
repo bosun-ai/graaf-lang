@@ -137,7 +137,7 @@ class Go(Types):
         public = {"schemas", "format", "expected", "requirement"}
         checked = op.owner in ("Checked", "GraphSchema") and op.method != "new"
         if op.owner == "Analysis":
-            name, receiver = exported(op.method), "v Analysis"
+            name, receiver = exported(op.method), "v View[E]"
         elif checked:
             name, receiver, engine = exported(op.method), "c *Checked", "c.engine"
             request += ["Options: c.options", "Graph: &c.graph"]

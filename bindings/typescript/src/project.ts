@@ -1,4 +1,5 @@
 import * as api from "./codegen/api.js";
+import { read } from "./graph.js";
 import { readText, type SourceFile } from "./io.js";
 import { failure } from "./runtime.js";
 
@@ -40,6 +41,14 @@ export class Schema {
     /** Return checked data, including outgoing links for each node position. */
     parse(document: string, source: string): api.GraphInstance {
         return api.schemaParse(this.#definition, source, document);
+    }
+
+    /** Check a project file and query its connections by their original positions. */
+    analysis(document: string, source: string): api.Analysis<null> {
+        return new api.Analysis<null>({
+            [read]: true, graph: {edges: this.parse(document, source).edges}, options: {schema: null, document},
+            definition: this.#definition, source,
+        });
     }
 
     /** Return the graph and byte ranges of its fields in this source. */

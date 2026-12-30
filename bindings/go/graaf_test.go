@@ -49,6 +49,20 @@ func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
 	if !slices.Equal(graph.Outgoing[0], []graaf.IndexedLink{{Node: 1, Edge: 0}}) {
 		t.Fatalf("outgoing: %v", graph.Outgoing)
 	}
+	view, err := schema.Analysis(ctx, "library.graaf", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned := view.SelectFunc(func(e graaf.EdgeInstance) bool { return e.Kind == "owns" && e.From == "press" })
+	if path, err := owned.ShortestPath(ctx, "press", "first"); err != nil || path == nil || !slices.Equal(path.Edges, []int{1}) {
+		t.Fatal(path, err)
+	}
+	if path, err := owned.Select([]int{}).ShortestPath(ctx, "press", "first"); err != nil || path != nil {
+		t.Fatal(path, err)
+	}
+	if ids, err := view.ReachableFrom(ctx, "writer"); err != nil || !slices.Equal(ids, []string{"writer", "book"}) {
+		t.Fatal(ids, err)
+	}
 	doc, err := schema.ParseWithSpans(ctx, "library.graaf", text)
 	if err != nil {
 		t.Fatal(err)

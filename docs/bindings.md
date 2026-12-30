@@ -17,7 +17,7 @@ The packages include these guides for offline reading. Look in `graaf_lang/guide
 | Go | `engine.Schema().Load(ctx, path)` | `schema.Parse(ctx, file, text)` |
 | Ruby | `Graaf::Schema.load(path)` | `schema.parse(file, text)` |
 
-Use `Schema` to load a file. Use `SchemaInfo` to inspect a registered graph. A project graph exposes checked rows, outgoing links, source locations, formatting and completion. Use a built-in or registered graph for the analysis, edit and comparison operations below.
+Use `Schema` to load a file. Use `SchemaInfo` to inspect a registered graph. A project graph exposes checked rows, outgoing links, source locations, formatting and completion. Start [structural queries](analysis.md) with `schema.analysis(document, source)` or `schema.Analysis(ctx, document, source)` in Go. The same selections and path methods work with your edge kinds. Use a built-in or registered graph for arrival policies, source edits and comparisons.
 
 ## The shipped graphs
 

@@ -1591,7 +1591,7 @@ export function schemaToString(definition: SchemaDefinition, document: string = 
 export const Requirements = { fromStr: requirements };
 
 /** Ask questions about a checked graph or a selection of its arrows. */
-export class Analysis<S extends SchemaName = SchemaName> extends View<S> {
+export class Analysis<S extends SchemaName | null = SchemaName> extends View<S> {
     /** Look up the zero-based declaration position of a node ID. */
     node(id: string): number {
         return this[query]("node", { id });

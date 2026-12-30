@@ -10,6 +10,24 @@ let route = view.shortest_path(start, item);
 let dependencies = view.select(|link| matches!(link.relation, Relation::Contains));
 ```
 
+For a [project schema](schema-files.md), borrow the same view from the checked instance. Select edges by the names in your schema. No nodes, edges or outgoing links are copied.
+
+```rust
+use graaf::{Analyze, Schema};
+
+let schema = Schema::load("examples/schema/codebase.schema.graaf")?;
+let source = std::fs::read_to_string("examples/schema/example.graaf")?;
+let graph = schema.parse("example.graaf", &source)?;
+let view = graph.checked().analysis();
+let links = view.select(|edge| edge.kind == "declares");
+let path = links.shortest_path(view.node("util")?, view.node("parse")?).unwrap();
+assert_eq!(path.edges()[0].index(), 1);
+```
+
+In the language packages, call `schema.analysis(document, source)` or Go's `schema.Analysis(ctx, document, source)`. Each query sends the original text and definition to Rust for checking. Edits to a returned snapshot cannot change a query. Use the borrowed Rust view for repeated traversals of a large graph.
+
+Project schemas describe relationships. Reachability, checkpoints and cycle checks work on those connections. An arrow named `pass` does not declare an outcome. Arrival queries need a registered type with an outcome model.
+
 A checked graph has one ordered list of outgoing links per vertex. A `NodeIndex` or `EdgeIndex` is a compact position in **one graph**. Resolve persistent IDs again after any edit. Use `checked.links_from(node)` to traverse without another index. `Link::node` is the neighbor and `Link::edge` selects the original payload, even when several edges share the same endpoints.
 
 Ordinary topology includes every edge. `select` keeps every vertex and restricts all subsequent queries on that view to the selected relationships. Successive selections intersect. Selection does not reinterpret outcomes or scheduling.
