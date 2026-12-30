@@ -5,8 +5,8 @@ use crate::{
 };
 use graaf_core::Checked;
 use graaf_schema::{
-    CompiledSchema, Endpoints, FieldSet, GraphSchema, KindDefinition, RelationDefinition, Rules,
-    SchemaInfo, Tag, Violation, Vocabulary,
+    CompiledSchema, FieldSet, GraphSchema, KindDefinition, RelationDefinition, Rules, SchemaInfo,
+    Tag, Violation, Vocabulary,
 };
 use serde::{Serialize, Serializer};
 /// A checked instance of a [`Schema`](crate::Schema). Serialize it as data or call
@@ -35,7 +35,8 @@ pub struct NodeInstance<'s> {
 }
 
 /// One checked arrow in document order.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
+#[non_exhaustive]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct EdgeInstance<'s> {
     /// Source node ID.
@@ -47,33 +48,9 @@ pub struct EdgeInstance<'s> {
     /// Data supplied on this arrow only.
     #[cfg_attr(feature = "schemars", schemars(with = "serde_json::Value"))]
     pub payload: PayloadValue<'s>,
-    #[serde(skip)]
-    endpoints: &'s Endpoints,
 }
 
-// The endpoint index belongs to the schema. Neither its contents nor the
-// order of declarations is part of the arrow's value.
-impl PartialEq for EdgeInstance<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        self.from == other.from
-            && self.to == other.to
-            && self.kind == other.kind
-            && self.payload == other.payload
-    }
-}
-
-impl std::fmt::Debug for EdgeInstance<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EdgeInstance")
-            .field("from", &self.from)
-            .field("to", &self.to)
-            .field("kind", &self.kind)
-            .field("payload", &self.payload)
-            .finish_non_exhaustive()
-    }
-}
-
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub(super) struct Records<'s> {
     pub name: &'s str,
@@ -81,7 +58,7 @@ pub(super) struct Records<'s> {
     pub nodes: Box<[NodeInstance<'s>]>,
     pub edges: Box<[EdgeInstance<'s>]>,
     #[serde(skip)]
-    rules: Rules,
+    schema: &'s CompiledSchema,
 }
 
 impl<'s> GraphInstance<'s> {
@@ -139,6 +116,18 @@ impl Serialize for GraphInstance<'_> {
     }
 }
 
+// Show the document without repeating the schema and its lookup tables.
+impl std::fmt::Debug for Records<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Records")
+            .field("name", &self.name)
+            .field("entry", &self.entry)
+            .field("nodes", &self.nodes)
+            .field("edges", &self.edges)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'s> Records<'s> {
     fn decode(
         schema: &'s CompiledSchema,
@@ -150,7 +139,7 @@ impl<'s> Records<'s> {
             entry: document.entry,
             nodes: document.nodes.into_boxed_slice(),
             edges: document.edges.into_boxed_slice(),
-            rules: (&schema.definition().rules).into(),
+            schema,
         })
     }
 }
@@ -225,20 +214,24 @@ impl<'s> GraphSchema for Records<'s> {
         self.entry
     }
     fn rules(&self) -> Rules {
-        self.rules
+        (&self.schema.definition().rules).into()
     }
 
-    fn check_edge(
-        i: usize,
+    fn check_endpoints(
+        &self,
         from: &Self::Node,
         edge: &Self::Edge,
         to: &Self::Node,
     ) -> Result<(), Violation> {
-        if edge.endpoints.accepts(Some(from.kind), Some(to.kind)) {
+        if self
+            .schema
+            .endpoints(edge.kind)
+            .is_some_and(|pairs| pairs.accepts(Some(from.kind), Some(to.kind)))
+        {
             return Ok(());
         }
         Err(Violation::at(
-            format!("edges[{i}].relation"),
+            "relation",
             format!(
                 "'{}' cannot connect {} to {}",
                 edge.kind, from.kind, to.kind
@@ -290,9 +283,6 @@ impl Decode for CompiledSchema {
             from: row.from,
             to: row.to,
             kind: relation.name(),
-            endpoints: self
-                .endpoints(relation.name())
-                .expect("the reader looked up this relation"),
             payload,
         })
     }

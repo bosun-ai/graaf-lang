@@ -44,7 +44,11 @@ A target satisfies the requirement exactly when it can be reached with the flag 
 
 ## Memory and performance
 
-Edge kinds, allowed endpoints and roles live in the static schema. The original host edge owns its enum and any payload. A larger enum can still increase the size of the host’s edge array. The adjacency index keeps the same two integers per edge.
+For a Rust graph, the derived schema describes the edge kinds, allowed endpoints and roles. The host edge owns its enum and any payload. A larger enum can increase the size of the host’s edge array.
+
+For a project schema, the graph borrows the compiled schema once. An arrow stores its source ID, target ID, kind name and payload. The [heap comparison](benchmarks.md#sharing-endpoint-rules) measures the savings. Both readers keep the same two integers per edge in the adjacency index.
+
+Graaf resolves the two IDs and checks uniqueness before calling `GraphSchema::check_endpoints` for the allowed pair. A derived graph uses its enum declarations and default kind. A project graph looks up the pair in the compiled schema. Any host `check_edge` rule runs last, with the original edge position.
 
 Checked construction uses a temporary map from borrowed IDs to dense 32-bit positions and a temporary vector of resolved pairs. Counting outgoing edges and filling the destination slices backwards preserves the original order of each source's transitions. The maps and temporary pairs are dropped after construction.
 

@@ -557,6 +557,51 @@ fn formatting_preserves_floats_on_nodes_and_arrows() {
 }
 
 #[test]
+fn arrows_only_store_their_names_and_payload() {
+    let schema = Schema::from_str_at("index.schema.graaf", SCHEMA).unwrap();
+    let index = schema.parse("index.graaf", SOURCE).unwrap();
+    assert_eq!(index.edges().len(), 2);
+    assert_eq!(index.edges()[1].payload.get("line"), Some(&42.into()));
+    assert_eq!(
+        size_of_val(index.edges()),
+        index.edges().len() * size_of::<(&str, &str, &str, PayloadValue)>()
+    );
+    assert!(!format!("{index:?}").contains("CompiledSchema"));
+}
+
+#[test]
+fn the_first_invalid_arrow_wins_and_duplicate_pairs_precede_kind_checks() {
+    let schema = Schema::from_str_at(
+        "index.schema.graaf",
+        &SCHEMA.replace("acyclic: true", "unique_edges: true"),
+    )
+    .unwrap();
+    let file = "src/index.graaf";
+    for (tail, path, token) in [
+        (
+            "lib -imports-> parse -imports-> missing",
+            "edges[1].relation",
+            "imports",
+        ),
+        ("lib -declares { line: 42 }-> util", "edges[1].to", "util"),
+        ("parse -imports-> missing", "edges[1].to", "missing"),
+    ] {
+        let text = SOURCE.replace("-declares { line: 42 }-> parse", tail);
+        let error = schema.parse(file, &text).unwrap_err();
+        assert_eq!(error.document(), Path::new(file));
+        assert_eq!(error.path(), path);
+        let offset = text.find(tail).unwrap() + tail.find(token).unwrap();
+        assert_eq!(error.span(), offset..offset + token.len());
+        if token == "util" {
+            let (path, first) = error.conflict().unwrap();
+            assert_eq!(path, "edges[0].to");
+            assert!(first.end < offset);
+            assert_eq!(&text[first], token);
+        }
+    }
+}
+
+#[test]
 fn reordering_declarations_does_not_change_the_edges_of_a_graph() {
     let read_schema = |edges| {
         Schema::from_str_at(

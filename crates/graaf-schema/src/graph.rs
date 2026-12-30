@@ -171,6 +171,46 @@ pub trait GraphSchema {
         edge.port()
     }
 
+    /// Check whether an edge kind can connect these two kinds of node.
+    ///
+    /// Derived graphs use the declarations on the edge enum, including its
+    /// default. A graph with a schema loaded from a file can look up the
+    /// permitted pairs on the graph itself. Graaf resolves both IDs and checks
+    /// uniqueness before calling this method, then runs [`Self::check_edge`].
+    ///
+    /// # Errors
+    ///
+    /// Return a [`Violation`] relative to the edge for a missing kind or a
+    /// disallowed pair. Graaf adds the collection and edge position.
+    ///
+    /// ```
+    /// use graaf::GraphSchema;
+    ///
+    /// fn fits<G: GraphSchema>(g: &G, from: &G::Node, edge: &G::Edge, to: &G::Node) -> bool {
+    ///     g.check_endpoints(from, edge, to).is_ok()
+    /// }
+    /// ```
+    fn check_endpoints(
+        &self,
+        from: &Self::Node,
+        edge: &Self::Edge,
+        to: &Self::Node,
+    ) -> Result<(), Violation> {
+        let Some(field) = Self::SCHEMA.port else {
+            return Ok(());
+        };
+        if let Some(kind) = edge.variant() {
+            kind.check(from.kind_name(), to.kind_name(), field)
+        } else if edge.missing_kind() {
+            Err(Violation::at(
+                crate::Segment::path(&[crate::Segment::Field(field)]),
+                "expected an edge kind",
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
     /// Check a domain rule on an edge after resolving both of its nodes.
     ///
     /// The first argument is the position in [`Self::edges`]. A derived
@@ -239,6 +279,15 @@ impl<G: GraphSchema> GraphSchema for &G {
     fn outcomes(&self) -> Result<Vec<Outcomes>, Violation> {
         G::outcomes(self)
     }
+    fn check_endpoints(
+        &self,
+        from: &Self::Node,
+        edge: &Self::Edge,
+        to: &Self::Node,
+    ) -> Result<(), Violation> {
+        G::check_endpoints(self, from, edge, to)
+    }
+
     fn check_edge(
         index: usize,
         from: &Self::Node,
