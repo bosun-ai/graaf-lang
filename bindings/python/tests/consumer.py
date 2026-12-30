@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
     library = graaf.Schema.load("library.schema.graaf")
     definition: graaf.SchemaDefinition = library.definition
+    definition["kinds"].append({"name": "Mode", "definition": {"Node": {"enum": ["bus", "rail"]}}})
     definition["kinds"].append({"name": "Page", "definition": {"Node": "u32"}})
     definition["kinds"].append({"name": "Bad", "definition": {"Node": "typo"}})  # type: ignore[typeddict-item]
     novel: graaf.GraphInstance = library.parse("novel.graaf", "Library {}")

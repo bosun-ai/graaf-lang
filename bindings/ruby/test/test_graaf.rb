@@ -9,6 +9,17 @@ class GraafTest < Minitest::Test
   SOURCE = File.read("#{FIXTURES}/publish.graaf", encoding: "UTF-8")
   DAG = {schema: "Dag", document: "paths/ship.graaf"}.freeze
 
+  def test_string_choices_survive_a_definition_round_trip
+    schema = Graaf::Schema.load("#{FIXTURES}/transit.schema.graaf")
+    copy = Graaf::Schema.from_json_at("copy.json", schema.definition)
+    text = 'Transit { a: Stop b: Stop a -ride { by: "rail" }-> b }'
+    assert_equal({"enum" => %w[bus rail]}, copy.definition.dig("relations", 0, "fields", "by"))
+    assert_equal "rail", copy.parse("map.graaf", text).dig("edges", 0, "payload", "by")
+    error = assert_raises(Graaf::Error) { copy.parse("map.graaf", text.sub("rail", "riel")) }
+    assert_equal "map.graaf", error.document
+    assert_equal "edges[0].relation.ride.by", error.path
+  end
+
   def test_a_checked_schema_file_supplies_typed_graphs_and_editor_hints
     schema = Graaf::Schema.load("#{FIXTURES}/library.schema.graaf")
     text = File.read("#{FIXTURES}/library.graaf", encoding: "UTF-8")

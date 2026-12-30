@@ -152,6 +152,22 @@ TypeScript's `parse`, `parseWithSpans` and `Document.parse` return JavaScript nu
 
 You can repeat an arrow name with the **same payload** on different pairs. The [library schema](../bindings/fixtures/library.schema.graaf) allows `Author -owns-> Book` and `Publisher -owns-> Edition`. It rejects `Author -owns-> Edition`. A duplicate of the same declaration reports both locations.
 
+### Choose allowed strings
+
+Use `{ enum: ["bus", "rail"] }` in place of `"String"` when a value has a fixed vocabulary. The [transit schema](../bindings/fixtures/transit.schema.graaf) puts one on a connection.
+
+```graaf
+Schema {
+    name: "Transit"
+    Stop: Unit
+    Stop -edge("ride")-> Stop { fields: { by: { enum: ["bus", "rail"] } } }
+}
+```
+
+In a `Transit` graph, `a -ride { by: "rail" }-> b` passes. Graaf points to `"Rail"` if the case is wrong. Use at least one distinct string and list each choice once. When repeating the relation for another pair of kinds, keep the same list in the same order.
+
+Choices also work in node records, `Node({ enum: ["city", "town"] })` and an arrow's `value`. JSON uses `{"enum":["bus","rail"]}`. In Go, use `graaf.Enum("bus", "rail")` to make a field and `field.Choices()` to read a copy of the list.
+
 ### Select graph rules
 
 Every read checks IDs, endpoint references, arrow directions and data. A document may also name an `entry` node. Choose any combination of the following rules in the schema. Each defaults to `false`.

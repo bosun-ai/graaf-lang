@@ -75,6 +75,10 @@ func (s *Schema) Definition() SchemaDefinition {
 	value.Relations = slices.Clone(value.Relations)
 	for i, relation := range value.Relations {
 		value.Relations[i].Fields = maps.Clone(relation.Fields)
+		if relation.Value != nil {
+			scalar := *relation.Value
+			value.Relations[i].Value = &scalar
+		}
 	}
 	return value
 }
@@ -117,11 +121,11 @@ type NodeShape struct {
 
 // MarshalJSON preserves empty records and the bare Unit spelling.
 func (s NodeShape) MarshalJSON() ([]byte, error) {
-	if s.Record == nil && s.Node == "" {
+	if s.Record == nil && s.Node.empty() {
 		return []byte(`"Unit"`), nil
 	}
 	return json.Marshal(struct {
-		Node   Scalar            `json:"Node,omitempty"`
+		Node   Scalar            `json:"Node,omitzero"`
 		Record map[string]Scalar `json:"Record,omitzero"`
 	}{s.Node, s.Record})
 }
@@ -137,7 +141,7 @@ func (s *NodeShape) UnmarshalJSON(input []byte) error {
 	if err := json.Unmarshal(input, &value); err != nil {
 		return fmt.Errorf("definition: %w", err)
 	}
-	if (value.Node == "") == (value.Record == nil) {
+	if value.Node.empty() == (value.Record == nil) {
 		return fmt.Errorf("definition: expected Unit, Node or Record")
 	}
 	*s = NodeShape(value)

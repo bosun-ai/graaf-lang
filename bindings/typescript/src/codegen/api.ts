@@ -525,7 +525,13 @@ export type Scalar =
     /**
      * A value decoded as `f64`.
      */
-    | "f64";
+    | "f64"
+    /**
+     * One of the listed strings. A schema requires at least one choice and no repeats.
+     */
+    | {
+          enum: string[];
+      };
 /**
  * Either every node in topological order or a cycle that prevents such an order.
  */

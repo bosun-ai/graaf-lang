@@ -453,9 +453,28 @@ class Rules(TypedDict):
     outcome_rule: NotRequired[str]
 
 
-Scalar: TypeAlias = Literal[
-    'String', 'bool', 'u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f64'
-]
+class ScalarEnum(TypedDict):
+    """
+    One of the listed strings. A schema requires at least one choice and no repeats.
+    """
+
+    enum: list[str]
+
+
+Scalar: TypeAlias = (
+    Literal['String']
+    | Literal['bool']
+    | Literal['u8']
+    | Literal['u16']
+    | Literal['u32']
+    | Literal['u64']
+    | Literal['i8']
+    | Literal['i16']
+    | Literal['i32']
+    | Literal['i64']
+    | Literal['f64']
+    | ScalarEnum
+)
 
 
 class SchemaRules(TypedDict):

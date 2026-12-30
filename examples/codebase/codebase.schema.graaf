@@ -9,5 +9,10 @@ Schema {
     Directory -edge("contains")-> File
     File -edge("declares")-> Symbol { fields: { line: "u32" } }
     File -edge("references")-> Symbol { value: "u32" }
-    Symbol -edge("uses")-> Symbol { fields: { kind: "String", site_count: "u32" } }
+    Symbol -edge("uses")-> Symbol {
+        fields: {
+            kind: { enum: ["call", "type", "inherit", "reference"] }
+            site_count: "u32"
+        }
+    }
 }

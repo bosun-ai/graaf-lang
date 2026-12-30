@@ -8,6 +8,16 @@ const source = readFileSync(new URL("../fixtures/publish.graaf", import.meta.url
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/publish.json", import.meta.url), "utf8"));
 const options = { schema: "Dag", document: "paths/ship.graaf" };
 
+test("a project enum survives a definition round trip and rejects a typo", async () => {
+    const schema = await graaf.Schema.load(new URL("../fixtures/transit.schema.graaf", import.meta.url));
+    const copy = graaf.Schema.fromJsonAt("copy.json", schema.definition);
+    const source = 'Transit { a: Stop b: Stop a -ride { by: "rail" }-> b }';
+    assert.deepEqual(copy.definition.relations[0].fields.by, {enum: ["bus", "rail"]});
+    assert.equal(copy.parse("map.graaf", source).edges[0].payload.by, "rail");
+    assert.throws(() => copy.parse("map.graaf", source.replace("rail", "riel")),
+        {document: "map.graaf", path: "edges[0].relation.ride.by"});
+});
+
 test("a schema file supplies typed nodes, exact endpoint pairs and editor hints", async () => {
     const file = new URL("../fixtures/library.schema.graaf", import.meta.url);
     const schema = await graaf.Schema.load(file);

@@ -93,6 +93,16 @@ class Go(Types):
                 continue
             if name in ("NodeKind", "NodeShape", "Requirements", "Segment"):
                 continue  # These untagged unions use Go JSON codecs.
+            if name == "Scalar":
+                # The Go codec stores either a primitive name or a list of strings.
+                for variant in alternatives(node):
+                    if "const" in variant:
+                        value = variant["const"]
+                        yield f'var Scalar{pascal(value)} = Scalar{{name: "{value}"}}'
+                    elif list(variant.get("properties", {})) != ["enum"]:
+                        raise ValueError(f"unhandled scalar: {variant}")
+                yield ""
+                continue
             # A field required only by some schemas is optional on the shared record.
             records = api.families[name].values() if name in api.families else [name]
             variants = [variant for item in dict.fromkeys(records)

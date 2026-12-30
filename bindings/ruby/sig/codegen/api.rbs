@@ -168,6 +168,7 @@ module Graaf
     | "i32"
     | "i64"
     | "f64"
+    | { "enum" => Array[String] }
 
   # Editable data describing node kinds, allowed connections and graph rules.
   type schema_definition = { "name" => String, "kinds" => Array[kind_definition], "relations" => Array[relation_definition], ?"rules" => schema_rules }

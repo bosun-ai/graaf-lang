@@ -18,6 +18,104 @@ import (
 // Compile the reader once, as a service using the package would.
 var reader *graaf.Engine
 
+func TestStringChoicesSurviveADefinitionRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	schema, err := reader.Schema().Load(ctx, "testdata/transit.schema.graaf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := schema.Definition()
+	modes := edited.Relations[0].Fields["by"].Choices()
+	if !slices.Equal(modes, []string{"bus", "rail"}) {
+		t.Fatal(modes)
+	}
+	modes[1] = "boat"
+	edited.Relations[0].Fields["by"] = graaf.Enum(modes...)
+	modes[1] = "air"
+	source := `Transit { a: Stop b: Stop a -ride { by: "rail" }-> b }`
+	if _, err := schema.Parse(ctx, "map.graaf", source); err != nil {
+		t.Fatal(err)
+	}
+	copy, err := reader.Schema().FromDefinition(ctx, "copy.json", edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := copy.Parse(ctx, "map.graaf", strings.Replace(source, "rail", "boat", 1)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = copy.Parse(ctx, "map.graaf", source)
+	var failure *graaf.Error
+	if !errors.As(err, &failure) || failure.Document != "map.graaf" || failure.Path != "edges[0].relation.ride.by" {
+		t.Fatal(err)
+	}
+	edited.Relations[0].Fields["by"] = graaf.Enum()
+	if _, err := reader.Schema().FromDefinition(ctx, "empty.json", edited); !errors.As(err, &failure) || failure.Path != "relations[0].fields.by.enum" {
+		t.Fatal(err)
+	}
+}
+
+func TestScalarDescribesEitherANamedTypeOrChoices(t *testing.T) {
+	value := graaf.ScalarString
+	for _, invalid := range []string{`{}`, `null`, `{"enum":null}`, `{"enum":["a"],"unknown":0}`} {
+		if err := json.Unmarshal([]byte(invalid), &value); err == nil || value.Name() != "String" || value.Choices() != nil {
+			t.Fatal(invalid, value)
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"enum":["a"]}`), &value); err != nil || value.Name() != "enum" {
+		t.Fatal(value, err)
+	}
+}
+
+func TestTypedJSONKeepsOnlyArrowValuesOptional(t *testing.T) {
+	ctx := t.Context()
+	raw := `{"name":"Map","kinds":[{"name":"Town","definition":"Unit"}],"relations":[{"from":"Town","to":"Town","definition":{"edge":"road"},"value":null}]}`
+	var definition graaf.SchemaDefinition
+	if err := json.Unmarshal([]byte(raw), &definition); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := reader.Schema().FromDefinition(ctx, "map.json", definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schema.Parse(ctx, "map.graaf", "Map { a: Town b: Town a -road-> b }"); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{`{"Node":null}`, `{"Record":{"name":null}}`} {
+		var shape graaf.NodeShape
+		if err := json.Unmarshal([]byte(invalid), &shape); err == nil {
+			t.Fatal(invalid)
+		}
+	}
+}
+
+func TestTypedJSONRejectsNullInChoicesAndPreservesEmptyStrings(t *testing.T) {
+	for _, data := range []string{`{"enum":[null,"rail"]}`, `{"Enum":["rail"]}`, `{"enum":[1]}`} {
+		var value graaf.Scalar
+		if err := json.Unmarshal([]byte(data), &value); err == nil {
+			t.Fatal("unexpected choices", data, value.Choices())
+		}
+	}
+	var value graaf.Scalar
+	if err := json.Unmarshal([]byte(`{"enum":["","rail"]}`), &value); err != nil || !slices.Equal(value.Choices(), []string{"", "rail"}) {
+		t.Fatal(value.Choices(), err)
+	}
+}
+
+func TestEditingAnArrowTypeLeavesTheOriginalSchemaIntact(t *testing.T) {
+	ctx := t.Context()
+	schema, err := reader.Schema().FromStrAt(ctx, "map.graaf", `Schema { name: "Map" Town: Unit Town -edge("road")-> Town { value: {enum: ["rail"]} } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := schema.Definition()
+	if err := json.Unmarshal([]byte(`{"enum":["boat"]}`), &edited.Relations[0].Value); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schema.Parse(ctx, "map.graaf", `Map { a: Town b: Town a -road("rail")-> b }`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
 	ctx := context.Background()
 	schema, err := reader.Schema().Load(ctx, "testdata/library.schema.graaf")
