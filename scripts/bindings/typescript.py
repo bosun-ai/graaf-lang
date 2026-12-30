@@ -159,7 +159,7 @@ def methods(api):
 def exports(api):
     """Only re-export actual Graaf concepts. Raw calls belong to the transport."""
     yield f"// {GENERATED}"
-    yield 'export { Analysis, Edit, Requirements, schemas, expected, format as toString } from "./api.js";'
+    yield 'export { Analysis, Edit, Requirements, schemas, expected, complete, format as toString } from "./api.js";'
     yield "export type {"
     names = [name for name in api.exported if name != "Path"]
     for name in sorted([*names, "Json", "Options", *(f"{name}For" for name in api.families if name in names)]):

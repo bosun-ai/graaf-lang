@@ -92,6 +92,30 @@ type Comparison struct {
 	IsEmpty  bool     `json:"is_empty"`
 }
 
+// Completion — One suggestion for the word at the cursor. The host can filter partial words.
+type Completion struct {
+	// Name to display without Graaf string delimiters.
+	Label string `json:"label"`
+	// Text to insert, including quotes when needed. The editor supplies punctuation.
+	InsertText string `json:"insert_text"`
+	// Role of the suggestion in this document.
+	Kind CompletionKind `json:"kind"`
+	// Type or title when available.
+	Detail *string `json:"detail"`
+	// Field description from the host schema.
+	Documentation *string `json:"documentation"`
+}
+
+// CompletionKind — What the suggested text means at this cursor.
+type CompletionKind string
+
+const CompletionKindField CompletionKind = "field"
+const CompletionKindValue CompletionKind = "value"
+const CompletionKindFieldType CompletionKind = "field_type"
+const CompletionKindNode CompletionKind = "node"
+const CompletionKindNodeKind CompletionKind = "node_kind"
+const CompletionKindEdgeKind CompletionKind = "edge_kind"
+
 // Conflict — The first occurrence of a duplicate, with its path and byte range when known.
 type Conflict struct {
 	Path string `json:"path"`
@@ -662,6 +686,11 @@ func (e *Engine) Expected(ctx context.Context, source string, options Options) (
 	return call[*Expected](ctx, e, request{Op: "expected", Source: &source, Options: options})
 }
 
+// Complete suggests names, fields and literal values for the text up to the cursor.
+func (e *Engine) Complete(ctx context.Context, source string, options Options) ([]Completion, error) {
+	return call[[]Completion](ctx, e, request{Op: "complete", Source: &source, Options: options})
+}
+
 func (e *Engine) parse(ctx context.Context, source string, options Options) (Graph, error) {
 	return call[Graph](ctx, e, request{Op: "parse", Source: &source, Options: options})
 }
@@ -839,6 +868,10 @@ func (e *Engine) schemaParseWithSpans(ctx context.Context, definition SchemaDefi
 
 func (e *Engine) schemaExpected(ctx context.Context, definition SchemaDefinition, source string, document string) (*Expected, error) {
 	return call[*Expected](ctx, e, request{Op: "schema_expected", Source: &source, Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
+}
+
+func (e *Engine) schemaComplete(ctx context.Context, definition SchemaDefinition, source string, document string) ([]Completion, error) {
+	return call[[]Completion](ctx, e, request{Op: "schema_complete", Source: &source, Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"definition": definition}})
 }
 
 func (e *Engine) schemaFormat(ctx context.Context, definition SchemaDefinition, source string, document string) (string, error) {

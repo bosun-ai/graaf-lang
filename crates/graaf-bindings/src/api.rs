@@ -149,6 +149,10 @@ operations! {
     graaf::expected(source: String) -> Option<Expected<'_>> {
         graaf::expected::<G>(&source).map(Into::into)
     }
+    /// Suggest names, fields and literal values for the text up to the cursor.
+    graaf::complete(source: String) -> Vec<graaf::Completion> {
+        graaf::complete::<G>(&source, &json_schema.map_or(Value::Null, |export| export()))
+    }
     /// Read a graph with reference and policy checks. The selected schema must match the header.
     graaf::from_str as parse(source: String) -> G {
         graaf::from_str_at::<G>(file, &source).map_err(|error| Diagnostic::syntax(file, error))?.into_inner()

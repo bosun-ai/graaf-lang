@@ -70,6 +70,16 @@ func TestSchemaFileSuppliesCheckedGraphsAndEditorHints(t *testing.T) {
 		t.Fatal(err)
 	}
 	prefix, _, _ := strings.Cut(text, "-> book")
+	items, err := schema.Complete(ctx, `Library { book: Book { title: "Dune", `)
+	if err != nil || len(items) != 1 || items[0].Label != "year" || items[0].Detail == nil || *items[0].Detail != "u32" {
+		t.Fatal(items, err)
+	}
+	items, err = reader.Complete(ctx, "Graph { a: Node with { ", graaf.Options{})
+	if err != nil || !slices.ContainsFunc(items, func(item graaf.Completion) bool {
+		return item.Label == "label" && item.Documentation != nil && *item.Documentation == "Optional display name."
+	}) {
+		t.Fatal(items, err)
+	}
 	hint, err := schema.Expected(ctx, prefix+"-> ")
 	if err != nil || hint == nil || !slices.Equal(hint.Nodes, []string{"book"}) {
 		t.Fatalf("%v %v", hint, err)

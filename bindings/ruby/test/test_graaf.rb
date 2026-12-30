@@ -29,6 +29,10 @@ class GraafTest < Minitest::Test
     assert_equal 1968, graph.dig("nodes", 1, "payload", "year")
     assert_equal 1971, graph.dig("edges", 1, "payload", "since")
     assert_equal({"kind" => "edgeTarget", "nodes" => ["book"]}, schema.expected(text.split("-> book").first + "-> "))
+    year = schema.complete('Library { book: Book { title: "Dune", ').fetch(0)
+    assert_equal %w[year u32], year.values_at("label", "detail")
+    label = Graaf.complete("Graph { a: Node with { ").find { |item| item["label"] == "label" }
+    assert_equal "Optional display name.", label.fetch("documentation")
     copy = Graaf::Schema.from_json_at("copy.json", JSON.generate(schema.definition))
     assert_equal graph, copy.parse("copy.graaf", schema.format("library.graaf", text))
     assert_equal "Library", Graaf::Schema.from_str_at("copy.schema.graaf", copy.to_s).name

@@ -543,9 +543,20 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
             if SYNTAX {
                 self.syntax.keys.push((pos, kind_span));
             }
-            let data = self
-                .object(&field, 0, Fields::Data)
-                .map_err(|e| e.at(&field))?;
+            let data = self.object(&field, 0, Fields::Data);
+            // An alias supplies the same field as the positional spelling.
+            // Only apply it to this payload, never to a nested record.
+            if COMPLETE
+                && let Some(Expected::Key { path, excluded }) = &mut self.expected
+                && path == &field
+                && let Some(arg) = kind.positional()
+                && excluded
+                    .iter()
+                    .any(|key| arg.aliases.contains(&key.as_str()))
+            {
+                excluded.push(arg.field.to_owned());
+            }
+            let data = data.map_err(|e| e.at(&field))?;
             self.record(field, pos..self.at);
             Some(Value::Object(data))
         };

@@ -231,6 +231,11 @@ def expected(prefix: str, *, schema: SchemaName = "Graph", document: str = "<mem
     return cast(Expected | None, _call("expected", schema=schema, document=document, source=prefix))
 
 
+def complete(prefix: str, *, schema: SchemaName = "Graph", document: str = "<memory>") -> list[Completion]:
+    """Suggest names, fields and literal values for the text up to the cursor."""
+    return cast(list[Completion], _call("complete", schema=schema, document=document, source=prefix))
+
+
 def parse(source: str, *, schema: SchemaName = "Graph", document: str = "<memory>") -> Graph | Dag | Multigraph:
     """Read a graph with reference and policy checks. The selected schema must match the header."""
     return cast(Graph | Dag | Multigraph, _call("parse", schema=schema, document=document, source=source))
@@ -364,6 +369,11 @@ def schema_parse_with_spans(definition: SchemaDefinition, source: str, *, docume
 def schema_expected(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> Expected | None:
     """Suggest compatible arrows or target IDs at the cursor."""
     return cast(Expected | None, _call("schema_expected", schema=None, document=document, definition=definition, source=source))
+
+
+def schema_complete(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> list[Completion]:
+    """Suggest names, fields and literal values for the text up to the cursor."""
+    return cast(list[Completion], _call("schema_complete", schema=None, document=document, definition=definition, source=source))
 
 
 def schema_format(definition: SchemaDefinition, source: str, *, document: str = "<memory>") -> str:
@@ -566,6 +576,8 @@ __all__ = [
     "ClaimArrival",
     "ClaimCheckpoint",
     "ClaimReachable",
+    "Completion",
+    "CompletionKind",
     "Conflict",
     "Dag",
     "Data",
@@ -629,6 +641,7 @@ __all__ = [
     "VerdictProven",
     "VerdictUnreachable",
     "VerdictUnsupported",
+    "complete",
     "expected",
     "from_file",
     "from_str",

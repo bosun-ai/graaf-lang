@@ -322,6 +322,34 @@ export type Status =
           reason: string;
       };
 /**
+ * What the suggested text means at this cursor.
+ */
+export type CompletionKind =
+    /**
+     * A property on this record.
+     */
+    | "field"
+    /**
+     * A literal, such as a boolean or a string from an enum.
+     */
+    | "value"
+    /**
+     * A type name in a compact declaration.
+     */
+    | "field_type"
+    /**
+     * The ID of a node already in the document.
+     */
+    | "node"
+    /**
+     * A declared kind for a new node.
+     */
+    | "node_kind"
+    /**
+     * A relationship, route or outcome.
+     */
+    | "edge_kind";
+/**
  * The execution arrow kinds accepted by Graph and Dag.
  */
 export type EdgeKind =
@@ -821,6 +849,31 @@ export interface Policy {
      * Result in the later revision.
      */
     after: Status;
+}
+/**
+ * One suggestion for the word at the cursor. The host can filter partial words.
+ */
+export interface Completion {
+    /**
+     * Name to display without Graaf string delimiters.
+     */
+    label: string;
+    /**
+     * Text to insert, including quotes when needed. The editor supplies punctuation.
+     */
+    insert_text: string;
+    /**
+     * Role of the suggestion in this document.
+     */
+    kind: CompletionKind;
+    /**
+     * Type or title when available.
+     */
+    detail: string | null;
+    /**
+     * Field description from the host schema.
+     */
+    documentation: string | null;
 }
 /**
  * The first occurrence of a duplicate, with its path and byte range when known.
@@ -1395,6 +1448,11 @@ export function expected(source: string, options: Options<SchemaName> = {}): Exp
     return call("expected", options, { source });
 }
 
+/** Suggest names, fields and literal values for the text up to the cursor. */
+export function complete(source: string, options: Options<SchemaName> = {}): Completion[] {
+    return call("complete", options, { source });
+}
+
 /** Read a graph with reference and policy checks. The selected schema must match the header. */
 export function parse<S extends SchemaName>(source: string, options: Options<S> & { schema: S }): GraphFor<S>;
 /** Read a graph with reference and policy checks. The selected schema must match the header. */
@@ -1570,6 +1628,11 @@ export function schemaParseWithSpans(definition: SchemaDefinition, source: strin
 /** Suggest compatible arrows or target IDs at the cursor. */
 export function schemaExpected(definition: SchemaDefinition, source: string, document: string = "<memory>"): Expected | null {
     return call("schema_expected", {schema: null, document}, { source, args: { definition: definition } });
+}
+
+/** Suggest names, fields and literal values for the text up to the cursor. */
+export function schemaComplete(definition: SchemaDefinition, source: string, document: string = "<memory>"): Completion[] {
+    return call("schema_complete", {schema: null, document}, { source, args: { definition: definition } });
 }
 
 /** Check a graph before formatting it as Graaf text. */

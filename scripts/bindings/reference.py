@@ -64,6 +64,7 @@ ARGS = {
     "Schema::parse_with_spans": ["document", "source"],
     "Schema::parse": ["document", "source"], "Schema::format": ["document", "source"],
     "Schema::to_string": [], "Schema::suggest_edges": [], "Schema::expected": ["prefix"],
+    "graaf::complete": ["prefix"], "Schema::complete": ["prefix"],
     "graaf::schema_for": ["name"], "graaf_schemars::schema_for": ["name"],
     "graaf::expected": ["prefix"], "graaf_format::with_syntax": ["source"],
     "Checked::links_from": ["position"], "Path::edge_spans": ["doc"],

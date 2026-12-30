@@ -108,7 +108,7 @@ def owners(api, signatures):
         constructor = op.method.startswith("from_")
         name = "self." + op.method if constructor else {"to_string": "to_s"}.get(op.method, op.method)
         args, data = [], []
-        if op.method not in ("expected", "suggest_edges", "to_string"):
+        if op.method not in ("expected", "complete", "suggest_edges", "to_string"):
             args.append(("document", "String document", ""))
             data.append("document: document")
         for key, ty, param in params(api, op):

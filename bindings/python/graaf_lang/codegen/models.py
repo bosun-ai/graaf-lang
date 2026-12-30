@@ -172,6 +172,11 @@ class ClaimAcyclic(TypedDict):
     kind: Literal['acyclic']
 
 
+CompletionKind: TypeAlias = Literal[
+    'field', 'value', 'field_type', 'node', 'node_kind', 'edge_kind'
+]
+
+
 class Conflict(TypedDict):
     """
     The first occurrence of a duplicate, with its path and byte range when known.
@@ -586,6 +591,18 @@ class ClaimArrival(TypedDict):
 
 
 Claim: TypeAlias = ClaimReachable | ClaimCheckpoint | ClaimAcyclic | ClaimArrival
+
+
+class Completion(TypedDict):
+    """
+    One suggestion for the word at the cursor. The host can filter partial words.
+    """
+
+    label: str
+    insert_text: str
+    kind: CompletionKind
+    detail: str | None
+    documentation: str | None
 
 
 Edge = TypedDict(

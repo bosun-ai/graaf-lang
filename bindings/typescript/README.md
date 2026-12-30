@@ -125,6 +125,7 @@ Positions in paths still refer to the original graph.
 
 | Rust | Package | What it does |
 | --- | --- | --- |
+| `graaf::complete` | `graaf.complete(prefix, options?)` | Suggest names, fields and literal values for the text up to the cursor. |
 | `graaf::expected` | `graaf.expected(prefix, options?)` | Suggest what can follow the text up to the cursor. An absent result means no suggestion. |
 | `graaf::from_file` | `await graaf.fromFile(file, options?)` | Read a UTF-8 file and check it against the graph schema. |
 | `graaf::from_str` | `graaf.fromStr(source, options?)` | Read a graph with reference and policy checks. The selected schema must match the header. |
@@ -145,6 +146,7 @@ Positions in paths still refer to the original graph.
 
 | Rust | Package | What it does |
 | --- | --- | --- |
+| `Schema::complete` | `schema.complete(prefix)` | Suggest names, fields and literal values for the text up to the cursor. |
 | `Schema::definition` | `schema.definition` | Get an editable copy of the kinds, relations and rules. |
 | `Schema::expected` | `schema.expected(prefix)` | Suggest compatible arrows or target IDs at the cursor. |
 | `Schema::format` | `schema.format(document, source)` | Check a graph before formatting it as Graaf text. |

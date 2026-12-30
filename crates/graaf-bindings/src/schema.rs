@@ -96,6 +96,10 @@ methods! {
     expected(definition: Schema, source: String) -> Option<Expected<'_>> {
         definition.expected(&source).map(Into::into)
     }
+    /// Suggest names, fields and literal values for the text up to the cursor.
+    complete(definition: Schema, source: String) -> Vec<graaf::Completion> {
+        definition.complete(&source)
+    }
     /// Check a graph before formatting it as Graaf text.
     format(definition: Schema, source: String) -> String {
         definition.format(file, &source).map_err(|e| Diagnostic::syntax(file, e))?

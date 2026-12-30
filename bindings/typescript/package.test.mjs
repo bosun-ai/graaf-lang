@@ -29,6 +29,10 @@ test("a schema file supplies typed nodes, exact endpoint pairs and editor hints"
     assert.equal(graph.nodes[1].payload.year, 1968);
     assert.equal(graph.edges[1].payload.since, 1971);
     assert.deepEqual(schema.expected(text.split("-> book")[0] + "-> "), {kind:"edgeTarget", nodes:["book"]});
+    const [year] = schema.complete('Library { book: Book { title: "Dune", ');
+    assert.deepEqual([year.label, year.detail], ["year", "u32"]);
+    const label = graaf.complete("Graph { a: Node with { ").find(item => item.label === "label");
+    assert.equal(label.documentation, "Optional display name.");
     const copy = graaf.Schema.fromJsonAt("copy.json", JSON.stringify(schema.definition));
     assert.deepEqual(copy.parse("copy.graaf", schema.format("library.graaf", text)), graph);
     assert.equal(graaf.Schema.fromStrAt("copy.schema.graaf", copy.toString()).name, "Library");

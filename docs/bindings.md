@@ -262,6 +262,7 @@ puts checked.analysis.shortest_path("a", "b").nodes.join(" -> ")
 | Enumerate compiled schemas | `schemas()` | `schemas()` | `engine.Schemas(ctx)` | `Graaf.schemas` |
 | Read vocabulary and rules | `schema_for("Dag")` | `schemaFor("Dag")` | `engine.SchemaFor(ctx, "Dag")` | `Graaf.schema_for("Dag")` |
 | Ask what goes at the cursor | `expected(prefix, schema="Dag")` | `expected(prefix, options)` | `engine.Expected(ctx, prefix, opts)` | `Graaf.expected(prefix, schema: "Dag")` |
+| Get names and literal values | `complete(prefix, schema="Dag")` | `complete(prefix, options)` | `engine.Complete(ctx, prefix, opts)` | `Graaf.complete(prefix, schema: "Dag")` |
 
 For `Graph { a: Node b: Node a -fail-> b`, the hint is `{"kind":"edgeTarget","nodes":["a","b"]}`. These IDs match the endpoint rules for the last arrow. Filter them with the partial ID under the cursor.
 

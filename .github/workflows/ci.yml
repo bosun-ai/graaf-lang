@@ -33,7 +33,7 @@ jobs:
           cargo +stable build --locked --example codebase
           "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --headless -u NONE -i NONE -n -l scripts/check-completion.lua > "$RUNNER_TEMP/completion.txt"
           {
-            echo '### Edge destinations before and after typing pa'
+            echo '### Edge destinations, remaining fields and string choices in Neovim'
             echo '```text'
             cat "$RUNNER_TEMP/completion.txt"
             echo '```'

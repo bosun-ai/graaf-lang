@@ -171,6 +171,7 @@ Rust borrows IDs from the document and kind names from the schema. Keep both ali
 - `schema.parse_with_spans` keeps half-open UTF-8 byte ranges for field paths. In the example, `nodes[0].kind` covers `File` and `nodes[0].kind.File` covers `"lib.rs"`. Slice the original bytes, especially when earlier text includes non-ASCII characters.
 - `schema.suggest_edges(Some("File"), Some("Symbol"))` yields `declares` in Rust. Leave either end open to see every matching name. A name appears once even if it applies to several pairs.
 - `schema.expected(prefix)` suggests what can follow unfinished text. It uses the actual source kind to filter arrow names and target IDs.
+- `schema.complete(prefix)` returns [ready-to-insert suggestions](format.md#completing-a-document). In `Library { book: Book { title: "Dune", ` the remaining field is `year` with type `u32`.
 - `schema.format(path, source)` checks the graph and writes it with consistent spacing. It drops comments. `schema.to_string()` writes the schema itself. Use the spelling in your package's API reference.
 
 In TypeScript, Python and Ruby, `Document.parse` also accepts a project schema. Its read-only `SchemaDocument` keeps the original text, graph and ranges. Its checked value is a data snapshot. Use a built-in or registered graph for analysis, editing and comparisons. In TypeScript, the following code uses the same `schema` and `source` as above.

@@ -13,6 +13,11 @@ module Graaf
     Host.request("expected", source: source, schema: schema, document: document)
   end
 
+  # Suggest names, fields and literal values for the text up to the cursor.
+  def self.complete(source, schema: "Graph", document: "<memory>")
+    Host.request("complete", source: source, schema: schema, document: document)
+  end
+
   # Write formatted Graaf text after checking the graph. Use an edit to keep comments.
   def self.to_string(graph, schema: "Graph", document: "<memory>")
     Host.request("format", graph: graph, schema: schema, document: document)
@@ -205,6 +210,11 @@ module Graaf
     # Suggest compatible arrows or target IDs at the cursor.
     def expected(source)
       Host.request("schema_expected", schema: nil, definition: @definition, source: source)
+    end
+
+    # Suggest names, fields and literal values for the text up to the cursor.
+    def complete(source)
+      Host.request("schema_complete", schema: nil, definition: @definition, source: source)
     end
 
     # Check a graph before formatting it as Graaf text.

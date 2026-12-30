@@ -59,7 +59,7 @@ def request(op, default):
         call = f'_call("{name}", schema=name)'
     else:
         def param(key):
-            return "prefix" if name == "expected" and key == "source" else key
+            return "prefix" if name in ("expected", "complete") and key == "source" else key
 
         required = [f"{param(k)}: {types.render(v)}" for k, v in op.required]
         optional = [f"{k}: {types.render(v)} | None = None" for k, v in op.optional]
@@ -199,7 +199,7 @@ def generate(api):
             yield "\n"
     yield from methods(api)
 
-    exports = ["Json", "Analysis", "Document", "Edit", "SourceMap", "schemas", "expected",
+    exports = ["Json", "Analysis", "Document", "Edit", "SourceMap", "schemas", "expected", "complete",
                "from_str", "from_str_at", "from_file", "from_str_with_spans"]
     for name, node in api.exported.items():
         exports.append(name)
