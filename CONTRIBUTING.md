@@ -6,7 +6,20 @@ Start with a graph that shows the behavior you want. A small transit map or a ca
 2. Add a failing test in [tests](tests/) using the API a caller would use. Include the document name, field path and byte range for a rejected input. Exercise at least one host outside the motivating domain.
 3. Put decisions in the module that owns the relevant data. Host-specific behavior belongs in typed schemas, callbacks and adapters. Keep `lib.rs` and `mod.rs` for exports. See the [design principles](AGENTS.md).
 4. Update an executable [example](examples/) and the [guide](docs/format.md) when a public contract changes. Document how old input reads and how new output looks. Mark experimental behavior and explain the cost.
-5. Run the [same checks as CI](AGENTS.md#performance-and-delivery). Use Conventional Commits and include the failing example and results in the pull request. Never include private fixtures, access tokens or user documents.
+5. Run the [same checks as CI](AGENTS.md#performance-and-delivery). Include the failing example and results in the pull request. Never include private fixtures, access tokens or user documents.
+
+## Commits and pull requests
+
+Use `type(component): summary` for commits and pull request titles. Choose
+the component that owns the change. For a Rust crate, drop `graaf-` from its
+package name. For example, a change to `graaf-edit` might be
+`fix(edit): preserve comments after a rename`. For other work, name the
+component directly, as in `test(tree-sitter): cover unfinished strings`.
+
+Start the description with the primary component and list any others the
+reader should know about. For example, a formatter change exposed through
+the bindings could start with **Components** · `edit` · `format` · `bindings`.
+Keep the scoped title when squash merging.
 
 ## Rust documentation
 

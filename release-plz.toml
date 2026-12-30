@@ -1,4 +1,5 @@
 [workspace]
+pr_name = "chore(release): prepare v{{ version }}"
 release_always = false
 # Track every member against the same published GitHub tag. Registry uploads run later.
 git_only = true

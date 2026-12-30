@@ -1,0 +1,21 @@
+name: Check pull request title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a component in the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^[a-z]+\(([a-z0-9]+(-[a-z0-9]+)*)\)!?:[[:space:]]+[^[:space:]]'
+          if [[ ! $TITLE =~ $pattern || ${BASH_REMATCH[1]} == graaf-* ]]; then
+            echo '::error::Use type(component): summary. For example, fix(format): preserve quoted keys. Drop the graaf- prefix.'
+            exit 1
+          fi
