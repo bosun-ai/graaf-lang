@@ -25,7 +25,7 @@ module.exports = grammar({
     entry: $ => seq('entry', ':', field('target', $.identifier)),
     node: $ => seq(
       optional('node'), field('id', $.identifier), ':', field('kind', $.kind),
-      optional(choice($.argument, $.record)), optional($.requirement), optional($.metadata),
+      optional($.argument), optional($.record), optional($.requirement), optional($.metadata),
     ),
     kind: _ => seq(/[A-Z][a-zA-Z0-9_]*(-+[a-zA-Z0-9_]+)*/, repeat(token.immediate('-'))),
     requirement: $ => seq('requires', choice($.fact, seq('[', list($.fact), ']'))),

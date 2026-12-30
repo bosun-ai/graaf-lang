@@ -33,19 +33,7 @@ impl<'a> Roles<'a> {
                         return Err(meta.error("each field must have a single graph role"));
                     }
                     assigned = true;
-                    if field.attrs.skip_serializing() || field.attrs.skip_deserializing() {
-                        return Err(meta.error(
-                            "a graph field must support serialization and deserialization",
-                        ));
-                    }
-                    let name = field.attrs.name();
-                    if name.serialize_name() != name.deserialize_name()
-                        && !field.attrs.aliases().contains(name.serialize_name())
-                    {
-                        return Err(
-                            meta.error("serialized field needs a matching name or alias on input")
-                        );
-                    }
+                    check_wire_name(field)?;
                     let role = meta.path.require_ident()?.to_string();
                     if !allowed.contains(&role.as_str()) {
                         return Err(meta.error("unexpected graph role"));
@@ -85,4 +73,23 @@ impl<'a> Roles<'a> {
             )
         })
     }
+}
+
+pub(super) fn check_wire_name(field: &Field) -> Result<()> {
+    if field.attrs.skip_serializing() || field.attrs.skip_deserializing() {
+        return Err(Error::new_spanned(
+            &field.member,
+            "a graph field must support serialization and deserialization",
+        ));
+    }
+    let name = field.attrs.name();
+    if name.serialize_name() != name.deserialize_name()
+        && !field.attrs.aliases().contains(name.serialize_name())
+    {
+        return Err(Error::new_spanned(
+            &field.member,
+            "serialized field needs a matching name or alias on input",
+        ));
+    }
+    Ok(())
 }

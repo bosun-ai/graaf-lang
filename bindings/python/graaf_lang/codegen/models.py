@@ -355,6 +355,15 @@ class TopologicalOrder(TypedDict):
 Payload: TypeAlias = Literal['unit', 'newtype', 'record']
 
 
+class Positional(TypedDict):
+    """
+    The field that can precede a record in parentheses.
+    """
+
+    field: str
+    aliases: list[str]
+
+
 class Preview(TypedDict):
     """
     A checked candidate document. Review a rewrite before saving it.
@@ -605,6 +614,7 @@ class Kind(TypedDict):
     payload: Payload
     aliases: NotRequired[list[str]]
     description: NotRequired[str]
+    positional: NotRequired[Positional]
     route_only: NotRequired[bool]
 
 

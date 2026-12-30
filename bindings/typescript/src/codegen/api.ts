@@ -603,10 +603,24 @@ export interface Kind {
      * Help text taken from the Rust variant’s documentation.
      */
     description?: string;
+    positional?: Positional;
     /**
      * Compatibility flag. A derived node kind always sets this to `false`.
      */
     route_only?: boolean;
+}
+/**
+ * The field that can precede a record in parentheses.
+ */
+export interface Positional {
+    /**
+     * Serialized field name.
+     */
+    field: string;
+    /**
+     * Other spellings accepted on input.
+     */
+    aliases: string[];
 }
 /**
  * One enum variant. Empty endpoint lists allow any kind on that side.

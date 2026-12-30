@@ -553,6 +553,7 @@ __all__ = [
     "OrderCycle",
     "Path",
     "Payload",
+    "Positional",
     "Relation",
     "Rules",
     "SchemaName",

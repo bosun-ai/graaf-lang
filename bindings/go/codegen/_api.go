@@ -258,6 +258,8 @@ type Kind struct {
 	Aliases []string `json:"aliases,omitempty"`
 	// Help text taken from the Rust variant’s documentation.
 	Description string `json:"description,omitempty"`
+	// Field supplied between parentheses before a record.
+	Positional *Positional `json:"positional,omitempty"`
 	// Compatibility flag. A derived node kind always sets this to `false`.
 	RouteOnly bool `json:"route_only,omitempty"`
 }
@@ -328,6 +330,14 @@ type Policy struct {
 	Before Status `json:"before"`
 	// Result in the later revision.
 	After Status `json:"after"`
+}
+
+// Positional — The field that can precede a record in parentheses.
+type Positional struct {
+	// Serialized field name.
+	Field string `json:"field"`
+	// Other spellings accepted on input.
+	Aliases []string `json:"aliases"`
 }
 
 // preview — A checked candidate document. Review a rewrite before saving it.

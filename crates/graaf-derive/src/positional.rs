@@ -5,7 +5,7 @@ use serde_derive_internals::ast::{Container, Field, Style, Variant};
 use syn::{Error, Result};
 
 fn mapping(field: &Field) -> Result<TokenStream> {
-    if field.attrs.flatten() || field.attrs.skip_serializing() || field.attrs.skip_deserializing() {
+    if field.attrs.flatten() {
         return Err(Error::new_spanned(
             &field.member,
             "expected a serialized named field",
@@ -40,7 +40,10 @@ pub(super) fn argument(variant: &Variant) -> Result<TokenStream> {
                     return Err(meta.error("only one positional argument is allowed"));
                 }
                 result = Some(match variant.style {
-                    Style::Struct if meta.path.is_ident("positional") => mapping(field)?,
+                    Style::Struct if meta.path.is_ident("positional") => {
+                        crate::roles::check_wire_name(field)?;
+                        mapping(field)?
+                    }
                     Style::Newtype if meta.path.is_ident("record") => {
                         let ty = field.ty;
                         quote!(<#ty as ::graaf::Record>::POSITIONAL)
@@ -55,4 +58,22 @@ pub(super) fn argument(variant: &Variant) -> Result<TokenStream> {
         }
     }
     Ok(result.map_or_else(|| quote!(None), |arg| quote!(Some(#arg))))
+}
+
+#[test]
+fn inline_fields_must_accept_their_serialized_name() {
+    let item = syn::parse_quote! {
+        enum Action {
+            Container {
+                #[graaf(positional)]
+                #[serde(rename(serialize = "image", deserialize = "tag"))]
+                source: String,
+            }
+        }
+    };
+    let error = crate::expansion::expand(&item, crate::vocabulary::kinds).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "serialized field needs a matching name or alias on input"
+    );
 }

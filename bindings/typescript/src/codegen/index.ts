@@ -24,6 +24,7 @@ export type {
     Options,
     Order,
     Payload,
+    Positional,
     Relation,
     Rules,
     SchemaName,
