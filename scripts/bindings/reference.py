@@ -35,6 +35,7 @@ Checked::to_petgraph GraphSchema::check_edge GraphSchema::edge_key
 Edge::missing_kind Edge::variant Edge::port EdgeKind::missing EdgeKind::port EdgeKind::variant
 Node::kind_name NodeKind::kind_name EdgeVariant::described EdgeVariant::new
 FieldSet::named SchemaInfo::check_kinds GraphType::described GraphType::of Registry::new
+Registry::run_cli graaf::graph_name_span
 Registry::call Registry::contract Error::in_document Violation::at Violation::conflict
 Violation::node Violation::node_issue Violation::route Violation::under
 Violation::with_conflict Violation::with_route

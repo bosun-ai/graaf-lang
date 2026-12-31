@@ -53,12 +53,17 @@ macro_rules! graphs {
     };
 }
 
+type Export = fn() -> serde_json::Value;
+
 /// A host-supplied decoder, selected by its Graaf schema name.
 pub struct GraphType {
     name: &'static str,
     #[cfg(feature = "generate")]
     describe: Option<fn(&mut schemars::SchemaGenerator) -> serde_json::Value>,
-    run: fn(Request<'_>) -> Result<String, Diagnostic>,
+    run: fn(Request<'_>, Option<Export>) -> Result<String, Diagnostic>,
+    pub(super) export: Option<Export>,
+    #[cfg(feature = "cli")]
+    pub(super) check: fn(&str, &str) -> Result<(), graaf::Error>,
 }
 
 impl GraphType {
@@ -75,7 +80,10 @@ impl GraphType {
     {
         Self {
             name: G::SCHEMA.name,
-            run: |request| request.execute::<G>(None),
+            run: |request, schema| request.execute::<G>(schema),
+            export: None,
+            #[cfg(feature = "cli")]
+            check: |file, source| graaf::from_str_at::<G>(file, source).map(drop),
             #[cfg(feature = "generate")]
             describe: None,
         }
@@ -94,10 +102,10 @@ impl GraphType {
         G::Edge: Serialize + DeserializeOwned + schemars::JsonSchema,
     {
         Self {
-            name: G::SCHEMA.name,
-            run: |request| request.execute::<G>(Some(|| graaf_schemars::schema_for::<G>().into())),
+            export: Some(|| graaf_schemars::schema_for::<G>().into()),
             #[cfg(feature = "generate")]
             describe: Some(crate::api::describe::<G>),
+            ..Self::of::<G>()
         }
     }
 }
@@ -105,7 +113,7 @@ impl GraphType {
 /// A fixed catalog. Only the host can select types or install graph policy.
 pub struct Registry<const N: usize> {
     types: [GraphType; N],
-    schema_files: bool,
+    pub(super) schema_files: bool,
 }
 
 impl<const N: usize> Registry<N> {
@@ -218,16 +226,26 @@ impl<const N: usize> Registry<N> {
         if self.schema_files && request.schema.is_none() && request.op.starts_with("schema_") {
             return crate::schema::call(request);
         }
-        let mut matches = self
-            .types
-            .iter()
-            .filter(|g| Some(g.name) == request.schema.as_deref());
+        let graph = self.resolve(request.document(), request.schema.as_deref())?;
+        (graph.run)(request, graph.export)
+    }
+
+    pub(super) fn resolve(
+        &self,
+        document: &str,
+        name: Option<&str>,
+    ) -> Result<&GraphType, Diagnostic> {
+        let mut matches = self.types.iter().filter(|g| Some(g.name) == name);
         let Some(graph) = matches.next() else {
-            return Err(request.invalid("schema", "expected a registered graph type"));
+            return Err(Diagnostic::new(
+                document,
+                "schema",
+                "expected a registered graph type",
+            ));
         };
         if matches.next().is_some() {
-            return Err(request.invalid("schema", "ambiguous graph type"));
+            return Err(Diagnostic::new(document, "schema", "ambiguous graph type"));
         }
-        (graph.run)(request)
+        Ok(graph)
     }
 }

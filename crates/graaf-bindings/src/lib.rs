@@ -7,6 +7,8 @@
 //! Send a request with [`Registry::call`]. All processing happens in memory.
 
 mod api;
+#[cfg(feature = "cli")]
+mod cli;
 mod comparison;
 mod diagnostic;
 mod document;

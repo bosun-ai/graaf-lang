@@ -109,13 +109,26 @@ pub(super) fn parse<'s, const MAP: bool, const SYNTAX: bool, V: Decode>(
     Ok((value, parser.spans, parser.syntax))
 }
 
-struct Parser<
-    's,
-    V: Decode,
-    const MAP: bool,
-    const SYNTAX: bool = false,
-    const COMPLETE: bool = false,
-> {
+/// Locate the graph type so a host can select a registered schema.
+///
+/// Skip the optional byte order mark, whitespace and line comments. The
+/// returned range addresses UTF-8 bytes. The rest of the file is unchecked.
+///
+/// ```
+/// let source = "// network\n  City {";
+/// let name = graaf::graph_name_span(source)?;
+/// assert_eq!(&source[name], "City");
+/// # Ok::<(), graaf::Error>(())
+/// ```
+///
+/// # Errors
+///
+/// Return an [`Error`] at the first missing or invalid identifier.
+pub fn graph_name_span(source: &str) -> Result<Range<usize>, Error> {
+    Parser::<(), false>::new(source, &()).graph_name_span()
+}
+
+struct Parser<'s, V, const MAP: bool, const SYNTAX: bool = false, const COMPLETE: bool = false> {
     syntax: crate::syntax::Syntax,
     source: &'s str,
     at: usize,
@@ -125,7 +138,7 @@ struct Parser<
     in_comment: bool,
 }
 
-impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
+impl<'s, V, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
     Parser<'s, V, MAP, SYNTAX, COMPLETE>
 {
     fn new(source: &'s str, schema: &'s V) -> Self {
@@ -262,6 +275,16 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
         Ok(&self.source[start..self.at])
     }
 
+    fn graph_name_span(&mut self) -> Result<Range<usize>, Error> {
+        self.take("\u{feff}");
+        let ty = self.identifier()?;
+        Ok(self.at - ty.len()..self.at)
+    }
+}
+
+impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
+    Parser<'s, V, MAP, SYNTAX, COMPLETE>
+{
     fn string(&mut self) -> Result<String, Error> {
         self.trivia();
         let folded = self.rest().starts_with(">\"\"\"");
@@ -318,15 +341,11 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
 
     fn header(&mut self) -> Result<(), Error> {
         let name = self.schema.name();
-        self.take("\u{feff}");
-        let ty = self.identifier()?;
-        if ty != name {
-            return Err(Error::new(
-                self.at - ty.len()..self.at,
-                format!("expected graph type '{name}'"),
-            ));
+        let range = self.graph_name_span()?;
+        if &self.source[range.clone()] != name {
+            return Err(Error::new(range, format!("expected graph type '{name}'")));
         }
-        self.record("$", self.at - ty.len()..self.at);
+        self.record("$", range);
         self.expect("{")
     }
 
