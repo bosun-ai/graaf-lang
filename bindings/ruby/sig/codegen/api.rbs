@@ -41,6 +41,15 @@ module Graaf
   # The serialized members represented by the three parts of a declaration.
   type declaration = { "type" => String, "required" => String, "default" => String }
 
+  # A graph error with a document, field path and any known UTF-8 byte ranges.
+  type diagnostic = { "document" => String, "path" => String, "message" => String, "span" => (span)?, "route" => Array[span], ?"conflict" => conflict }
+
+  # A missing diagnostic means the read succeeded under that schema.
+  type document_check = { "document" => String, ?"after" => diagnostic, ?"before" => diagnostic }
+
+  # One named Graaf document to check under both schemas.
+  type document_source = { "document" => String, "source" => String }
+
   # One checked arrow in document order.
   type edge_instance = { "from" => String, "to" => String, "kind" => String, "payload" => json }
 
@@ -169,14 +178,28 @@ module Graaf
     | "i64"
     | "f64"
 
+  # One change to a kind, relationship or graph field.
+  type schema_change = { "change" => "added", "subject" => String, "after" => schema_value }
+    | { "change" => "removed", "subject" => String, "before" => schema_value }
+    | { "change" => "updated", "subject" => String, "before" => schema_value, "after" => schema_value }
+
+  # Declaration changes and both reads of each supplied document.
+  type schema_comparison = { "changes" => Array[schema_change], "documents" => Array[document_check] }
+
   # Editable data describing node kinds, allowed connections and graph rules.
   type schema_definition = { "name" => String, "kinds" => Array[kind_definition], "relations" => Array[relation_definition], ?"rules" => schema_rules }
 
   # The field names, allowed variants and rules of one graph type.
   type schema_info = { "name" => schema_name, "entry" => (String)?, "nodes" => String, "edges" => String, "id" => String, "action" => (String)?, "kinds" => Array[kind], "from" => String, "to" => String, "port" => (String)?, "ports" => Array[edge_variant], "kind_required" => bool, "rules" => rules, "header" => Array[String], "footer" => Array[String], "fields" => Hash[String, declaration], ?"allows_custom" => bool, ?"default_port" => String, ?"requires" => String }
 
+  # A checked schema and the UTF-8 byte ranges of its declarations.
+  type schema_read = { "definition" => schema_definition, "locations" => Hash[String, span] }
+
   # Structural rules for graph instances. Each defaults to false.
   type schema_rules = { ?"acyclic" => bool, ?"reachable" => bool, ?"unique_edges" => bool }
+
+  # A declaration or field in one revision of a schema.
+  type schema_value = { "path" => String, "value" => json }
 
   # A literal field or key, or a zero-based list index.
   type segment = String
@@ -324,6 +347,9 @@ module Graaf
   class Schema
     # Check a Schema document and keep the path on every error.
     def self.from_str_at: (String document, String source) -> Schema
+
+    # Check a schema and locate its declarations in the same read.
+    def self.from_str_with_spans: (String document, String source) -> [Schema, source_map]
 
     # Read the JSON representation of a Graaf schema, including its endpoint pairs.
     def self.from_json_at: (String document, (String | schema_definition) source) -> Schema

@@ -114,6 +114,8 @@ module Graaf
   end
 
   module Diff
+    def self.compare_schemas: (Schema before, Schema after, Array[document_source] documents) -> schema_comparison
+
     class Policy < Data
       attr_reader claim: claim
       attr_reader before: status

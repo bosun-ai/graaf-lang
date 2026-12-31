@@ -368,3 +368,24 @@ test("unsafe integers keep their field and UTF-8 location when reading project d
     const both = source.replace("12", "9007199254740993").replace("-34", "-9007199254740992");
     assert.throws(() => schema.parse(file, both), {path: 'nodes[0].kind.Reading["peak.N"]'});
 });
+
+test("the changed field and a rejected book both point to the original bytes", () => {
+    const contract = readFileSync(new URL("../fixtures/library.schema.graaf", import.meta.url), "utf8");
+    const book = readFileSync(new URL("../fixtures/library.graaf", import.meta.url), "utf8").replace("Le Guin", "Lé Guin");
+    const narrow = contract.replace('year: "u32"', 'year: "u8"');
+    const before = graaf.Schema.fromStrAt("old.graaf", contract);
+    const [after, locations] = graaf.Schema.fromStrWithSpans("new.graaf", narrow);
+    const report = graaf.diff.compareSchemas(before, after, [
+        {document: "short.graaf", source: book.replace("year: 1968", "year: 68")},
+        {document: "book.graaf", source: book}
+    ]);
+    const [change] = report.changes;
+    assert.equal(change.subject, "Book");
+    assert.equal(change.after.path, "kinds[1].definition.Record.year");
+    assert.equal(Buffer.from(narrow).subarray(...locations[change.after.path]).toString(), '"u8"');
+    const [short, original] = report.documents;
+    assert.deepEqual(short, {document: "short.graaf"});
+    assert.equal(original.before, undefined);
+    assert.equal(original.after.path, "nodes[1].kind.Book.year");
+    assert.equal(Buffer.from(book).subarray(...original.after.span).toString(), "1968");
+});

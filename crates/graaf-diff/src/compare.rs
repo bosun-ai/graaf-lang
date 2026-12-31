@@ -166,7 +166,7 @@ pub fn compare_by<G: GraphSchema + Serialize>(
     })
 }
 
-fn compare_items<G: GraphSchema + Serialize>(
+pub(super) fn compare_items<G: GraphSchema + Serialize>(
     old: &G,
     new: &G,
     names: &Names<'_>,
@@ -251,7 +251,7 @@ impl Edit {
         }
     }
 
-    fn item<'a, T>(&self, old: &'a [T], new: &'a [T]) -> &'a T {
+    pub(super) fn item<'a, T>(&self, old: &'a [T], new: &'a [T]) -> &'a T {
         match *self {
             Self::Removed { index, .. } => &old[index],
             Self::Added { index, .. }

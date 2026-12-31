@@ -548,6 +548,56 @@ export type RelationShape =
         edge: string;
     };
 /**
+ * One change to a kind, relationship or graph field.
+ */
+export type SchemaChange =
+    /**
+     * A declaration or field appears only in the later schema.
+     */
+    | {
+          change: "added";
+          /**
+           * Kind, arrow or graph field being compared.
+           */
+          subject: string;
+          /**
+           * New value and its location.
+           */
+          after: SchemaValue;
+      }
+    /**
+     * A declaration or field appears only in the earlier schema.
+     */
+    | {
+          change: "removed";
+          /**
+           * Kind, arrow or graph field being compared.
+           */
+          subject: string;
+          /**
+           * Previous value and its location.
+           */
+          before: SchemaValue;
+      }
+    /**
+     * The same declaration has different data in each revision.
+     */
+    | {
+          change: "updated";
+          /**
+           * Kind, arrow or graph field being compared.
+           */
+          subject: string;
+          /**
+           * Previous value and its location.
+           */
+          before: SchemaValue;
+          /**
+           * New value and its location.
+           */
+          after: SchemaValue;
+      };
+/**
  * A literal field or key, or a zero-based list index.
  */
 export type Segment = string | number;
@@ -944,6 +994,21 @@ export interface Diagnostic {
     conflict?: Conflict;
 }
 /**
+ * A missing diagnostic means the read succeeded under that schema.
+ */
+export interface DocumentCheck {
+    document: string;
+    after?: Diagnostic;
+    before?: Diagnostic;
+}
+/**
+ * One named Graaf document to check under both schemas.
+ */
+export interface DocumentSource {
+    document: string;
+    source: string;
+}
+/**
  * One checked arrow in document order.
  */
 export interface EdgeInstance {
@@ -1265,6 +1330,23 @@ export interface RevisionMultigraph {
     located: LocatedMultigraph;
 }
 /**
+ * A declaration or field in one revision of a schema.
+ */
+export interface SchemaValue {
+    /**
+     * Field path in this revision's source map.
+     */
+    path: string;
+    value: Json;
+}
+/**
+ * Declaration changes and both reads of each supplied document.
+ */
+export interface SchemaComparison {
+    changes: SchemaChange[];
+    documents: DocumentCheck[];
+}
+/**
  * Editable data describing node kinds, allowed connections and graph rules.
  */
 export interface SchemaDefinition {
@@ -1301,6 +1383,15 @@ export interface SchemaRules {
      * Allow at most one edge per ordered pair of node IDs.
      */
     unique_edges?: boolean;
+}
+/**
+ * A checked schema and the UTF-8 byte ranges of its declarations.
+ */
+export interface SchemaRead {
+    definition: SchemaDefinition;
+    locations: {
+        [k: string]: Span;
+    };
 }
 /**
  * Source keys and compact declaration fields for a token at a specific byte offset.
@@ -1550,6 +1641,16 @@ export function compareBy(graph: GraphFor<SchemaName>, after: GraphFor<SchemaNam
 /** Check a Schema document and keep the path on every error. */
 export function schemaFromStrAt(source: string, document: string = "<memory>"): SchemaDefinition {
     return call("schema_from_str_at", {schema: null, document}, { source });
+}
+
+/** Check a schema and locate its declarations in the same read. */
+export function schemaFromStrWithSpans(source: string, document: string = "<memory>"): SchemaRead {
+    return call("schema_from_str_with_spans", {schema: null, document}, { source });
+}
+
+/** Compare declarations and check the supplied documents under both schemas. */
+export function schemaCompare(before: SchemaDefinition, after: SchemaDefinition, documents: DocumentSource[], document: string = "<memory>"): SchemaComparison {
+    return call("schema_compare", {schema: null, document}, { args: { before: before, after: after, documents: documents } });
 }
 
 /** Read the JSON representation of a Graaf schema, including its endpoint pairs. */

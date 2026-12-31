@@ -24,6 +24,11 @@ module Graaf
       def to_s = @summary
     end
 
+    # Compare declarations and check the supplied documents under both schemas.
+    def self.compare_schemas(before, after, documents)
+      Host.request("schema_compare", schema: nil, before: before.definition, after: after.definition, documents: documents)
+    end
+
     def self.compare(before, after, renames: nil, claims: nil)
       pair("compare", before, after, renames: renames, claims: claims)
     end

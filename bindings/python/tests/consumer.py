@@ -32,6 +32,14 @@ if TYPE_CHECKING:
     document.edit().set(path_parts, "Start")
 
     library = graaf.Schema.load("library.schema.graaf")
+    revised, declarations = graaf.Schema.from_str_with_spans("new.graaf", str(library))
+    report: graaf.diff.SchemaComparison = graaf.diff.compare_schemas(
+        library, revised, [{"document": "book.graaf", "source": "Library {}"}],
+    )
+    for edit in report["changes"]:
+        if edit["change"] == "updated":
+            span: graaf.Span = declarations[edit["after"]["path"]]
+    graaf.diff.compare_schemas(library, revised, [{"source": "Library {}"}])  # type: ignore[typeddict-item]
     definition: graaf.SchemaDefinition = library.definition
     definition["kinds"].append({"name": "Page", "definition": {"Node": "u32"}})
     definition["kinds"].append({"name": "Bad", "definition": {"Node": "typo"}})  # type: ignore[typeddict-item]

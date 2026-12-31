@@ -20,6 +20,12 @@ export class Schema {
         return new this(api.schemaFromStrAt(source, document));
     }
 
+    /** Check a schema and locate its declarations in the same read. */
+    static fromStrWithSpans(document: string, source: string): [Schema, Record<string, api.Span>] {
+        const read = api.schemaFromStrWithSpans(source, document);
+        return [new this(read.definition), read.locations];
+    }
+
     /** Check a JSON string or the typed data returned by definition. */
     static fromJsonAt(document: string, source: string | api.SchemaDefinition): Schema {
         let text: string;

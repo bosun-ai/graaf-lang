@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from .codegen import api
 from .codegen.api import Change as Change, Rename as Rename, Status as Status
+from .codegen.api import (
+    DocumentCheck as DocumentCheck, DocumentSource as DocumentSource,
+    SchemaChange as SchemaChange, SchemaComparison as SchemaComparison, SchemaValue as SchemaValue,
+)
 from ._graph import Checked, _G
+from ._project import Schema
 from ._runtime import GraafError
 
 
@@ -41,6 +46,11 @@ class Comparison:
 
     def __str__(self) -> str:
         return self._data["summary"]
+
+
+def compare_schemas(before: Schema, after: Schema, documents: list[DocumentSource]) -> SchemaComparison:
+    """Compare declarations and check the supplied documents under both schemas."""
+    return api.schema_compare(before._definition, after._definition, documents)
 
 
 def _same_schema(before: Checked[_G], after: Checked[_G]) -> None:

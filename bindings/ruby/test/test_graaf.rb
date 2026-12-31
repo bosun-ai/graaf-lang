@@ -310,4 +310,29 @@ class GraafTest < Minitest::Test
     assert_equal 3, doc.checked.graph["nodes"].size
     assert_equal 2, doc.checked.graph["edges"].size
   end
+
+  def test_a_changed_field_and_the_book_it_breaks_are_located_in_their_own_text
+    contract = File.read("#{FIXTURES}/library.schema.graaf", encoding: "UTF-8")
+    book = File.read("#{FIXTURES}/library.graaf", encoding: "UTF-8").sub("Le Guin", "Lé Guin")
+    narrow = contract.sub('year: "u32"', 'year: "u8"')
+    before = Graaf::Schema.from_str_at("old.graaf", contract)
+    after, locations = Graaf::Schema.from_str_with_spans("new.graaf", narrow)
+    report = Graaf::Diff.compare_schemas(before, after, [
+      {"document" => "short.graaf", "source" => book.sub("year: 1968", "year: 68")},
+      {"document" => "book.graaf", "source" => book}
+    ])
+    change = report.fetch("changes").fetch(0)
+    assert_equal "Book", change.fetch("subject")
+    path = change.fetch("after").fetch("path")
+    assert_equal "kinds[1].definition.Record.year", path
+    start, stop = locations.fetch(path)
+    assert_equal '"u8"', narrow.byteslice(start...stop)
+    short, original = report.fetch("documents")
+    assert_equal({"document" => "short.graaf"}, short)
+    refute original.key?("before")
+    failure = original.fetch("after")
+    assert_equal "nodes[1].kind.Book.year", failure.fetch("path")
+    start, stop = failure.fetch("span")
+    assert_equal "1968", book.byteslice(start...stop)
+  end
 end

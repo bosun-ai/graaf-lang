@@ -104,6 +104,20 @@ func validPosition(index int) bool {
 	return index >= 0 && uint64(index) <= math.MaxUint32
 }
 
+// encoding/json silently replaces invalid bytes, shifting source spans.
+func checkUTF8(document, source string) error {
+	for i, r := range source {
+		if r != utf8.RuneError {
+			continue
+		}
+		if _, size := utf8.DecodeRuneInString(source[i:]); size == 1 {
+			name := Options{Document: document}.defaults().Document
+			return &Error{Document: name, Path: "$", Message: "invalid UTF-8", Span: &Span{i, i + 1}}
+		}
+	}
+	return nil
+}
+
 func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
 	var zero T
 	req.Options = req.Options.defaults()
@@ -120,16 +134,9 @@ func call[T any](ctx context.Context, e *Engine, req request) (T, error) {
 		graph := normalize(*req.Graph)
 		req.Graph = &graph
 	}
-	// encoding/json silently replaces invalid bytes, shifting source spans.
 	if req.Source != nil {
-		source := *req.Source
-		for i, r := range source {
-			if r != utf8.RuneError {
-				continue
-			}
-			if _, size := utf8.DecodeRuneInString(source[i:]); size == 1 {
-				return zero, &Error{Document: req.Document, Path: "$", Message: "invalid UTF-8", Span: &Span{i, i + 1}}
-			}
+		if err := checkUTF8(req.Document, *req.Source); err != nil {
+			return zero, err
 		}
 	}
 	input, err := json.Marshal(req)

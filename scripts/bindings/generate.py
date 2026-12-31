@@ -58,6 +58,8 @@ def readme(api, language):
     if language == "typescript":
         yield "If an integer exceeds JavaScript’s safe range, `parse` and `parseWithSpans` report its field and byte range."
         yield "Use `format` to keep the value as text.\n"
+    yield "To [compare two project schemas](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#compare-project-schemas),"
+    yield "supply the same example files to both. The report locates changed declarations and any rejected values.\n"
     yield "## API reference\n"
     yield "For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data."
     yield "A document for a registered graph keeps its schema and path. Its checked graph creates an analysis view."

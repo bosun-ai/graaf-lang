@@ -40,7 +40,7 @@ class Go(Types):
                 if isinstance(node, dict) and "const" in node:
                     tags.setdefault(field, {})[node["const"]] = None
         for field, values in tags.items():
-            tag = name + ("Kind" if pascal(field) == name else pascal(field))
+            tag = name + ("Kind" if name.endswith(pascal(field)) else pascal(field))
             self.string_names.add(tag)
             yield field, tag, values
 
@@ -164,7 +164,7 @@ class Go(Types):
                     if not nullable(node) and self.render(node).startswith("[]"):
                         variable = f"list({variable})"
                     args.append(f'"{key}": {variable}')
-            if op.owner == "Schema":
+            if op.project_schema:
                 params.append("document string")
                 request.append("Options: Options{Document: document}")
                 request.append("schemaFile: true")

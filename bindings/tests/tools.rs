@@ -354,7 +354,11 @@ fn the_rust_public_api_places_methods_on_the_same_owners_in_every_package() {
             .unwrap()
             .strip_prefix("schema_")
             .unwrap();
-        assert_eq!(method["rust"], format!("Schema::{name}"));
+        let owner = match name {
+            "compare" => "diff::compare_schemas".to_owned(),
+            _ => format!("Schema::{name}"),
+        };
+        assert_eq!(method["rust"], owner);
     }
     for schema in contract["graphs"].as_array().unwrap() {
         let ops = schema["operations"].as_array().unwrap();

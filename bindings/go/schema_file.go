@@ -38,6 +38,15 @@ func (r Vocabulary) FromStrAt(ctx context.Context, document, source string) (*Sc
 	return &Schema{r.engine, document, data}, nil
 }
 
+// FromStrWithSpans checks a schema and locates its declarations in the same read.
+func (r Vocabulary) FromStrWithSpans(ctx context.Context, document, source string) (*Schema, SourceMap, error) {
+	read, err := r.engine.schemaFromStrWithSpans(ctx, source, document)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &Schema{r.engine, document, read.Definition}, read.Locations, nil
+}
+
 // FromJSONAt checks the JSON representation of a schema.
 func (r Vocabulary) FromJSONAt(ctx context.Context, document, source string) (*Schema, error) {
 	data, err := r.engine.schemaFromJsonAt(ctx, source, document)

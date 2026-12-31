@@ -60,6 +60,7 @@ RECEIVERS = {
 }
 # Use the public spelling for arguments that the transport moves into a value or receiver.
 ARGS = {
+    "Schema::from_str_with_spans": ["document", "source"],
     "Schema::from_str_at": ["document", "source"], "Schema::from_json_at": ["document", "source"],
     "Schema::parse_with_spans": ["document", "source"],
     "Schema::parse": ["document", "source"], "Schema::format": ["document", "source"],
@@ -122,7 +123,7 @@ def arguments(api, language, rust, op):
 def receiver(language, owner, method):
     """Choose modules and constructors before applying language-specific casing."""
     rust = f"{owner}::{method}"
-    if owner == "Schema" and method in ("load", "from_str_at", "from_json_at"):
+    if owner == "Schema" and (method == "load" or method.startswith("from_")):
         if language == "go":
             return "engine.Schema()", pascal(method).replace("Json", "JSON")
         if language == "ruby":

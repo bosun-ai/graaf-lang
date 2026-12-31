@@ -19,6 +19,25 @@ The packages include these guides for offline reading. Look in `graaf_lang/guide
 
 Use `Schema` to load a file. Use `SchemaInfo` to inspect a registered graph. A project graph exposes checked rows, outgoing links, source locations, formatting and completion. Use a built-in or registered graph for the analysis, edit and comparison operations below.
 
+## Compare project schemas
+
+Pass two checked schemas and the same list of documents to Rust. Each entry
+supplies `document` and `source`. The [worked example](differences.md#what-will-a-new-schema-break)
+shows which files still load after an integer type changes.
+
+| Package | Read a schema with locations | Compare both versions |
+| --- | --- | --- |
+| Python | `graaf.Schema.from_str_with_spans(file, text)` | `graaf.diff.compare_schemas(old, new, documents)` |
+| TypeScript | `graaf.Schema.fromStrWithSpans(file, text)` | `graaf.diff.compareSchemas(old, next, documents)` |
+| Go | `engine.Schema().FromStrWithSpans(ctx, file, text)` | `engine.Diff().CompareSchemas(ctx, old, next, documents)` |
+| Ruby | `Graaf::Schema.from_str_with_spans(file, text)` | `Graaf::Diff.compare_schemas(old, proposed, documents)` |
+
+The reader returns the schema and the map of UTF-8 byte ranges. Go returns
+an error as its last result. The report lists `changes` to declarations and
+one result for each entry in `documents`. A missing `before` or `after`
+diagnostic means that read succeeded. In Go, the corresponding error pointer
+is nil. Only the files supplied to this call were checked.
+
 ## The shipped graphs
 
 ```graaf

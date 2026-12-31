@@ -146,6 +146,19 @@ type Error struct {
 	Conflict *Conflict `json:"conflict,omitempty"`
 }
 
+// DocumentCheck — A missing diagnostic means the read succeeded under that schema.
+type DocumentCheck struct {
+	Document string `json:"document"`
+	After    *Error `json:"after,omitempty"`
+	Before   *Error `json:"before,omitempty"`
+}
+
+// DocumentSource — One named Graaf document to check under both schemas.
+type DocumentSource struct {
+	Document string `json:"document"`
+	Source   string `json:"source"`
+}
+
 // EdgeInstance — One checked arrow in document order.
 type EdgeInstance struct {
 	// Source node ID.
@@ -475,6 +488,30 @@ const ScalarI32 Scalar = "i32"
 const ScalarI64 Scalar = "i64"
 const ScalarF64 Scalar = "f64"
 
+// SchemaChangeKind identifies the change of a SchemaChange.
+type SchemaChangeKind string
+
+const SchemaChangeKindAdded SchemaChangeKind = "added"
+const SchemaChangeKindRemoved SchemaChangeKind = "removed"
+const SchemaChangeKindUpdated SchemaChangeKind = "updated"
+
+// SchemaChange — One change to a kind, relationship or graph field.
+type SchemaChange struct {
+	Change SchemaChangeKind `json:"change"`
+	// Kind, arrow or graph field being compared.
+	Subject string `json:"subject"`
+	// New value and its location.
+	After *SchemaValue `json:"after,omitempty"`
+	// Previous value and its location.
+	Before *SchemaValue `json:"before,omitempty"`
+}
+
+// SchemaComparison — Declaration changes and both reads of each supplied document.
+type SchemaComparison struct {
+	Changes   []SchemaChange  `json:"changes"`
+	Documents []DocumentCheck `json:"documents"`
+}
+
 // SchemaDefinition — Editable data describing node kinds, allowed connections and graph rules.
 type SchemaDefinition struct {
 	// Graph name before the opening brace in an instance.
@@ -530,6 +567,12 @@ type SchemaInfo struct {
 	Requires string `json:"requires,omitempty"`
 }
 
+// SchemaRead — A checked schema and the UTF-8 byte ranges of its declarations.
+type SchemaRead struct {
+	Definition SchemaDefinition `json:"definition"`
+	Locations  map[string]Span  `json:"locations"`
+}
+
 // SchemaRules — Structural rules for graph instances. Each defaults to false.
 type SchemaRules struct {
 	// Reject every directed cycle, including self-loops.
@@ -538,6 +581,14 @@ type SchemaRules struct {
 	Reachable bool `json:"reachable,omitempty"`
 	// Allow at most one edge per ordered pair of node IDs.
 	UniqueEdges bool `json:"unique_edges,omitempty"`
+}
+
+// SchemaValue — A declaration or field in one revision of a schema.
+type SchemaValue struct {
+	// Field path in this revision's source map.
+	Path string `json:"path"`
+	// The value in the Serde representation of the schema.
+	Value json.RawMessage `json:"value"`
 }
 
 // StatusKind identifies the status of a Status.
@@ -823,6 +874,14 @@ func (v Analysis) Prove(ctx context.Context, claim Claim) (Verdict, error) {
 
 func (e *Engine) schemaFromStrAt(ctx context.Context, source string, document string) (SchemaDefinition, error) {
 	return call[SchemaDefinition](ctx, e, request{Op: "schema_from_str_at", Source: &source, Options: Options{Document: document}, schemaFile: true})
+}
+
+func (e *Engine) schemaFromStrWithSpans(ctx context.Context, source string, document string) (SchemaRead, error) {
+	return call[SchemaRead](ctx, e, request{Op: "schema_from_str_with_spans", Source: &source, Options: Options{Document: document}, schemaFile: true})
+}
+
+func (e *Engine) schemaCompare(ctx context.Context, before SchemaDefinition, after SchemaDefinition, documents []DocumentSource, document string) (SchemaComparison, error) {
+	return call[SchemaComparison](ctx, e, request{Op: "schema_compare", Options: Options{Document: document}, schemaFile: true, Args: map[string]any{"before": before, "after": after, "documents": list(documents)}})
 }
 
 func (e *Engine) schemaFromJsonAt(ctx context.Context, source string, document string) (SchemaDefinition, error) {

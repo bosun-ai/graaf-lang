@@ -141,6 +141,9 @@ func main() {
 A loaded schema returns a snapshot with nodes, edges and outgoing links.
 For analysis, edits and comparisons, use a built-in or registered graph type.
 
+To [compare two project schemas](https://github.com/bosun-ai/graaf-lang/blob/main/docs/bindings.md#compare-project-schemas),
+supply the same example files to both. The report locates changed declarations and any rejected values.
+
 ## API reference
 
 For built-in graphs choose `Graph` (the default), `Dag` or `Multigraph` when you read or check data.
@@ -187,6 +190,7 @@ Positions in paths still refer to the original graph.
 | `Schema::from_json_at` | `engine.Schema().FromJSONAt(ctx, document, source)` | Read the JSON representation of a Graaf schema, including its endpoint pairs. |
 | `Schema::try_from` | `engine.Schema().FromDefinition(ctx, document, definition)` | Check an edited definition and return a new schema. |
 | `Schema::from_str_at` | `engine.Schema().FromStrAt(ctx, document, source)` | Check a Schema document and keep the path on every error. |
+| `Schema::from_str_with_spans` | `engine.Schema().FromStrWithSpans(ctx, document, source)` | Check a schema and locate its declarations in the same read. |
 | `Schema::load` | `engine.Schema().Load(ctx, path)` | Read and check a UTF-8 schema file. Keep the result to parse more than one graph. |
 | `Schema::name` | `schema.Name()` | Get the graph name expected before the opening brace. |
 | `Schema::parse` | `schema.Parse(ctx, document, source)` | Read a graph and check its payloads, endpoints and graph rules. |
@@ -280,6 +284,7 @@ Positions in paths still refer to the original graph.
 | --- | --- | --- |
 | `diff::compare` | `engine.Diff().Compare(ctx, before, after, renames, claims)` | Compare checked revisions. Supply ID renames explicitly and ask the same policy questions of both graphs. |
 | `diff::compare_by` | `engine.Diff().CompareBy(ctx, before, after, identity)` | Pair nodes by a unique string at a JSON pointer such as /meta/key in each node. |
+| `diff::compare_schemas` | `engine.Diff().CompareSchemas(ctx, before, after, documents)` | Compare declarations and check the supplied documents under both schemas. |
 | `diff::Comparison::changes` | `comparison.Changes` | Get the changes in report order. |
 | `diff::Comparison::is_empty` | `comparison.IsEmpty` | Return whether the data and all policy statuses are unchanged. |
 | `diff::Comparison::policies` | `comparison.Policies` | Get both decisions for every claim in the comparison. |

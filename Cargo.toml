@@ -75,6 +75,10 @@ required-features = ["proofs"]
 name = "compare"
 required-features = ["diff"]
 
+[[example]]
+name = "compare_schemas"
+required-features = ["diff"]
+
 [features]
 petgraph = ["graaf-core/petgraph"]
 edit = ["dep:graaf-edit"]

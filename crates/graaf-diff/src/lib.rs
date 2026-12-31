@@ -30,9 +30,11 @@ mod matching;
 mod payload;
 mod policy;
 mod rename;
+mod schema;
 
 pub use change::{Change, Edit};
 pub use compare::{Comparison, compare, compare_by};
 pub use diagnostic::Error;
 pub use policy::{Policy, Status};
 pub use rename::Rename;
+pub use schema::{DocumentCheck, SchemaChange, SchemaComparison, SchemaValue, compare_schemas};

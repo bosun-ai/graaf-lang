@@ -44,8 +44,58 @@ struct GraphRead<'s> {
     locations: std::collections::HashMap<String, [usize; 2]>,
 }
 
+/// A checked schema and the UTF-8 byte ranges of its declarations.
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
+struct SchemaRead {
+    definition: Schema,
+    locations: std::collections::HashMap<String, [usize; 2]>,
+}
+
+/// One named Graaf document to check under both schemas.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
+struct DocumentSource {
+    document: String,
+    source: String,
+}
+
+/// A missing diagnostic means the read succeeded under that schema.
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
+struct DocumentCheck {
+    document: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<Diagnostic>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    after: Option<Diagnostic>,
+}
+
+impl From<graaf::diff::DocumentCheck> for DocumentCheck {
+    fn from(result: graaf::diff::DocumentCheck) -> Self {
+        let document = result.document.to_string_lossy().into_owned();
+        let diagnostic = |error| Diagnostic::syntax(&document, error);
+        Self {
+            before: result.before.err().map(diagnostic),
+            after: result.after.err().map(diagnostic),
+            document,
+        }
+    }
+}
+
+/// Declaration changes and both reads of each supplied document.
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "generate", derive(schemars::JsonSchema))]
+struct SchemaComparison {
+    changes: Vec<graaf::diff::SchemaChange>,
+    documents: Vec<DocumentCheck>,
+}
+
 macro_rules! methods {
-    (|$file:ident| $(#[doc = $doc:literal] $method:ident($($key:ident: $arg:ty),*) -> $output:ty $run:block)*) => {
+    (@path $method:ident) => { concat!("Schema::", stringify!($method)) };
+    (@path $method:ident as $owner:ident::$operation:ident) => { concat!(stringify!($owner), "::", stringify!($operation)) };
+    (|$file:ident| $(#[doc = $doc:literal] $method:ident $(as $owner:ident::$operation:ident)? ($($key:ident: $arg:ty),*) -> $output:ty $run:block)*) => {
         pub(super) fn call(mut request: Request<'_>) -> Result<String, Diagnostic> {
             match request.op.as_str() {
                 $(concat!("schema_", stringify!($method)) => {
@@ -64,7 +114,7 @@ macro_rules! methods {
             use serde_json::json;
             json!([$( {
                 "name": concat!("schema_", stringify!($method)),
-                "rust": concat!("Schema::", stringify!($method)),
+                "rust": methods!(@path $method $(as $owner::$operation)?),
                 "doc": $doc.trim(),
                 "args": [$([stringify!($key), types.subschema_for::<$arg>()]),*],
                 "result": types.subschema_for::<$output>(),
@@ -78,6 +128,21 @@ methods! {
     /// Check a Schema document and keep the path on every error.
     from_str_at(source: String) -> Schema {
         Schema::from_str_at(file, &source).map_err(|e| Diagnostic::syntax(file, e))?
+    }
+    /// Check a schema and locate its declarations in the same read.
+    from_str_with_spans(source: String) -> SchemaRead {
+        let (definition, spans) = Schema::from_str_with_spans(file, &source).map_err(|e| Diagnostic::syntax(file, e))?;
+        SchemaRead { definition, locations: crate::document::locations(spans) }
+    }
+    /// Compare declarations and check the supplied documents under both schemas.
+    compare as diff::compare_schemas(before: Schema, after: Schema, documents: Vec<DocumentSource>) -> SchemaComparison {
+        let files = documents.into_iter().map(|file| (file.document, file.source));
+        let report = graaf::diff::compare_schemas(&before, &after, files)
+            .map_err(|e| Diagnostic::comparison(file, e))?;
+        SchemaComparison {
+            changes: report.changes,
+            documents: report.documents.into_iter().map(Into::into).collect(),
+        }
     }
     /// Read the JSON representation of a Graaf schema, including its endpoint pairs.
     from_json_at(source: String) -> Schema {

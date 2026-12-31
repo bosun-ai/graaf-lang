@@ -8,6 +8,16 @@ type Diff struct{ engine *Engine }
 // Diff returns the comparison methods for this engine.
 func (e *Engine) Diff() Diff { return Diff{e} }
 
+// CompareSchemas compares declarations and checks the supplied documents under both schemas.
+func (d Diff) CompareSchemas(ctx context.Context, before, after *Schema, documents []DocumentSource) (SchemaComparison, error) {
+	for _, file := range documents {
+		if err := checkUTF8(file.Document, file.Source); err != nil {
+			return SchemaComparison{}, err
+		}
+	}
+	return d.engine.schemaCompare(ctx, before.definition, after.definition, documents, after.document)
+}
+
 func sameSchema(before, after *Checked) error {
 	if before.options.Schema != after.options.Schema {
 		return &Error{Document: after.options.Document, Path: "schema", Message: "comparisons require the same schema"}
