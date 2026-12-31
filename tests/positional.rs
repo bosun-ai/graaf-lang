@@ -113,3 +113,41 @@ fn settings_and_arguments_have_independent_source_ranges() {
         source.replace("rust", "alpine").replace("test", "run")
     );
 }
+
+#[test]
+#[cfg(feature = "edit")]
+fn formatting_keeps_the_chosen_field_spelling_and_the_surrounding_metadata() {
+    use graaf::Document;
+    for (record, expected) in [
+        (
+            r#"Container( "rust" ){command:"test"}"#,
+            r#"Container("rust") { command: "test" }"#,
+        ),
+        (
+            r#"Container{image:"rust",command:"test"}"#,
+            r#"Container { image: "rust", command: "test" }"#,
+        ),
+        (
+            r#"Container{tag:"rust",command:"test"}"#,
+            r#"Container { tag: "rust", command: "test" }"#,
+        ),
+    ] {
+        let source = format!(
+            "Release{{entry:review review:Check\n// test in this image\nci:{record} requires review.pass with {{label:\"CI\"}} // keep\nreview->ci}}"
+        );
+        let doc = Document::<Release>::parse("build.graaf", &source).unwrap();
+        let next = doc.format().unwrap();
+        assert_eq!(doc.checked().graph(), next.checked().graph());
+        assert_eq!(next.source(), next.format().unwrap().source());
+        assert!(next.source().contains(&format!(
+            "// test in this image\n    ci: {expected} requires review.pass with {{ label: \"CI\" }} // keep"
+        )), "{}", next.source());
+        let key = if record.contains("tag:") {
+            "tag"
+        } else {
+            "image"
+        };
+        let image = next.locations()[&format!("steps[1].kind.Container.{key}")].clone();
+        assert_eq!(&next.source()[image], r#""rust""#);
+    }
+}

@@ -222,6 +222,13 @@ impl<G: GraphSchema> Document<G> {
         })
     }
 
+    pub(crate) fn comments(&self) -> impl Iterator<Item = &str> {
+        self.syntax
+            .comments
+            .iter()
+            .map(|r| &self.source()[r.clone()])
+    }
+
     pub(crate) fn newline(&self) -> &'static str {
         if self.source.contains("\r\n") {
             "\r\n"

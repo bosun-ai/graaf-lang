@@ -1,26 +1,26 @@
 //! Rename a station without changing a route label or a comment.
 use graaf::{Document, Edge, GraphSchema, Node, NodeKind};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize, GraphSchema)]
+#[derive(Serialize, Deserialize, GraphSchema)]
 struct Network {
     #[graaf(nodes)]
     stops: Vec<Stop>,
     #[graaf(edges)]
     links: Vec<Link>,
 }
-#[derive(Deserialize, Node)]
+#[derive(Serialize, Deserialize, Node)]
 struct Stop {
     #[graaf(id)]
     id: String,
     #[graaf(kind)]
     kind: Kind,
 }
-#[derive(Deserialize, NodeKind)]
+#[derive(Serialize, Deserialize, NodeKind)]
 enum Kind {
     Station,
 }
-#[derive(Deserialize, Edge)]
+#[derive(Serialize, Deserialize, Edge)]
 struct Link {
     #[graaf(from)]
     from: String,
@@ -35,6 +35,12 @@ fn main() -> Result<(), graaf::EditError> {
     edit.rename("museum", "gallery")?;
     let updated = edit.apply()?;
     assert_eq!(updated.source(), source.replace("museum", "gallery"));
-    println!("{}", updated.source());
+    let formatted = updated.format()?;
+    assert!(
+        formatted
+            .source()
+            .contains("park -> gallery -> pier // eastbound")
+    );
+    print!("{}", formatted.source());
     Ok(())
 }

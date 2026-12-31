@@ -188,6 +188,10 @@ test("edit, preview and comparison keep the same node identity", () => {
     assert.equal(graaf.Segment.path(["nodes", 1, "x.y"]), 'nodes[1]["x.y"]');
     const doc = graaf.Document.parse(options.document, text, options);
     assert.ok(doc.hasComments());
+    const formatted = doc.format();
+    assert.deepEqual(formatted.checked().graph(), doc.checked().graph());
+    assert.ok(formatted.source().startsWith("// 🚀\r\nDag {\r\n"));
+    assert.equal(formatted.format().source(), formatted.source());
     const edit = doc.edit();
     edit.set(["nodes", 1, "label"], "Ship");
     const after = edit.apply();

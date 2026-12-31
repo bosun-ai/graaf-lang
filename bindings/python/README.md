@@ -190,6 +190,7 @@ Positions in paths still refer to the original graph.
 | `Document::checked` | `doc.checked()` | Get the graph checked against this revision’s text. |
 | `Document::edge` | `doc.edge(index)` | Select the edge at a zero-based position in declaration order. |
 | `Document::edit` | `doc.edit()` | Start a batch of edits to this revision. |
+| `Document::format` | `doc.format()` | Format the checked revision, keeping comments and graph data. |
 | `Document::has_comments` | `doc.has_comments()` | Whether a full rewrite could remove authored comments. |
 | `Document::into_parts` | `doc.into_parts()` | Get the source, checked graph and locations together. |
 | `Document::locations` | `doc.locations()` | Map serialized paths to UTF-8 byte ranges in `source`. |

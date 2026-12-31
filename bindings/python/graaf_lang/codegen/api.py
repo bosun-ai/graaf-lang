@@ -276,6 +276,11 @@ def data_text(value: Json, *, schema: SchemaName = "Graph", document: str = "<me
     return cast(str, _call("data_text", schema=schema, document=document, value=value))
 
 
+def format_document(source: str, *, schema: SchemaName = "Graph", document: str = "<memory>") -> RevisionGraph | RevisionDag | RevisionMultigraph:
+    """Format the checked revision, keeping comments and graph data."""
+    return cast(RevisionGraph | RevisionDag | RevisionMultigraph, _call("format_document", schema=schema, document=document, source=source))
+
+
 def preview(source: str, graph: Graph | Dag | Multigraph, *, schema: SchemaName = "Graph", document: str = "<memory>") -> Preview:
     """Preview a replacement graph. Review the text before saving if is_rewrite is true."""
     return cast(Preview, _call("preview", schema=schema, document=document, source=source, graph=graph))

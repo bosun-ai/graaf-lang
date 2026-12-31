@@ -55,6 +55,7 @@ graaf-schema = { version = "0.1.1", path = "crates/graaf-schema" }
 
 [dev-dependencies]
 graaf-schemars = { version = "0.1.1", path = "crates/graaf-schemars" }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

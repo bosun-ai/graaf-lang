@@ -35,13 +35,6 @@ where
     G::Edge: Serialize,
     G::Node: Serialize,
 {
-    fn comments(&self) -> impl Iterator<Item = &str> {
-        self.syntax
-            .comments
-            .iter()
-            .map(|r| &self.source()[r.clone()])
-    }
-
     /// Try to express a replacement graph as edits to this document.
     ///
     /// A [`Preview::Patch`] preserves the comments and reproduces the requested

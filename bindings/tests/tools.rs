@@ -430,3 +430,28 @@ fn outgoing_links_keep_the_target_position_separate_from_the_arrow_index() {
     assert_eq!(links(1), json!([]));
     assert_eq!(links(9), json!([]));
 }
+
+#[test]
+fn formatting_returns_the_graph_and_ranges_of_the_new_revision() {
+    let source = "// 🚀\nDag{ entry:a  a:Node b:Data(\"//\") a->b }";
+    let next = run("Dag", "format_document", json!({"source": source}));
+    let text = next["source"].as_str().unwrap();
+    assert!(text.starts_with("// 🚀\nDag {\n    entry: a"));
+    assert!(text.contains("\n    a -> b\n"));
+    let located = &next["located"];
+    assert_eq!(
+        located["graph"],
+        run("Dag", "parse", json!({"source":source}))
+    );
+    let [start, end]: [usize; 2] =
+        serde_json::from_value(located["locations"]["edges[0].to"].clone()).unwrap();
+    assert_eq!(&text[start..end], "b");
+    assert_eq!(run("Dag", "format_document", json!({"source":text})), next);
+    let error = request(
+        "Dag",
+        "format_document",
+        json!({"source":source.replace("->b", "->gone")}),
+    );
+    assert_eq!(error["error"]["document"], FILE);
+    assert_eq!(error["error"]["path"], "edges[0].to");
+}

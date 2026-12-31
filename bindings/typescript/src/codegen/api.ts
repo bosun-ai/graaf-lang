@@ -1083,6 +1083,14 @@ export interface LocatedDag {
      */
     arrows: Span[];
     /**
+     * Start of every top-level declaration or connection chain.
+     */
+    statements: number[];
+    /**
+     * All quoted keys and values, including the delimiters.
+     */
+    strings: Span[];
+    /**
      * All comments, including their opening markers.
      */
     comments: Span[];
@@ -1111,6 +1119,14 @@ export interface LocatedGraph {
      */
     arrows: Span[];
     /**
+     * Start of every top-level declaration or connection chain.
+     */
+    statements: number[];
+    /**
+     * All quoted keys and values, including the delimiters.
+     */
+    strings: Span[];
+    /**
      * All comments, including their opening markers.
      */
     comments: Span[];
@@ -1138,6 +1154,14 @@ export interface LocatedMultigraph {
      * Individual arrow tokens in declaration order, including their kinds and payloads.
      */
     arrows: Span[];
+    /**
+     * Start of every top-level declaration or connection chain.
+     */
+    statements: number[];
+    /**
+     * All quoted keys and values, including the delimiters.
+     */
+    strings: Span[];
     /**
      * All comments, including their opening markers.
      */
@@ -1459,6 +1483,14 @@ export function edgeText(edge: EdgeFor<SchemaName>, options: Options<SchemaName>
 /** Write a literal value using Graaf string escaping and record syntax. */
 export function dataText(value: Json, options: Options<SchemaName> = {}): string {
     return call("data_text", options, { args: { value: value } });
+}
+
+/** Format the checked revision, keeping comments and graph data. */
+export function formatDocument<S extends SchemaName>(source: string, options: Options<S> & { schema: S }): RevisionGraphFor<S>;
+/** Format the checked revision, keeping comments and graph data. */
+export function formatDocument(source: string, options?: Options): RevisionGraph;
+export function formatDocument(source: string, options: Options<SchemaName> = {}): RevisionGraphFor<SchemaName> {
+    return call("format_document", options, { source });
 }
 
 /** Preview a replacement graph. Review the text before saving if is_rewrite is true. */

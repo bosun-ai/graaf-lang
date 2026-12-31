@@ -30,7 +30,7 @@ HOST = set("""
 Registry::registered_only SchemaDefinition::from_record CompiledSchema::definition CompiledSchema::endpoints
 Endpoints::accepts Tag::field Tag::name Tag::payload Tag::positional Tag::supports_dot
 Vocabulary::accepts Vocabulary::arrow Vocabulary::edge_names Vocabulary::kind Vocabulary::name GraphSchema::rules
-graaf_contracts::check graaf_contracts::query
+graaf_contracts::check graaf_contracts::query graaf_format::graph_fields
 Checked::to_petgraph GraphSchema::check_edge GraphSchema::edge_key
 Edge::missing_kind Edge::variant Edge::port EdgeKind::missing EdgeKind::port EdgeKind::variant
 Node::kind_name NodeKind::kind_name EdgeVariant::described EdgeVariant::new
@@ -71,7 +71,7 @@ ARGS = {
     "EdgeVariant::accepts_target": ["target_kind"], "EdgeVariant::check": ["source_kind", "target_kind"],
     "Declaration::is_reserved": ["key"], "FieldSet::resolve": ["field"],
     "Segment::push": ["path"], "Segment::ends": ["path"], "Reachability::verify": ["checked", "root"],
-    "Document::edit": [], "Edit::apply": [], "Document::preview": ["target"], "Document::parse": ["document", "source"],
+    "Document::format": [], "Document::edit": [], "Edit::apply": [], "Document::preview": ["target"], "Document::parse": ["document", "source"],
     "diff::compare": ["before", "after"], "diff::compare_by": ["before", "after", "identity"],
 }
 DOCS = {

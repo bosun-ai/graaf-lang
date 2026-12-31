@@ -49,26 +49,51 @@ fn main() {
         }
         return;
     }
-    let output = std::env::args().nth(1).as_deref() == Some("output");
-    let directory = std::env::args_os().nth(2).map(std::path::PathBuf::from);
+    let mode = std::env::args().nth(1).unwrap_or_default();
+    let mut args = std::env::args_os().skip(2);
+    let directory = if mode == "output" {
+        args.next().map(std::path::PathBuf::from)
+    } else {
+        None
+    };
+    let cases: Vec<_> = args.collect();
+    let include = |name: &str| cases.is_empty() || cases.iter().any(|case| case == name);
     if let Some(path) = &directory {
         std::fs::create_dir(path).unwrap();
     }
-    for (name, source) in workloads() {
-        measure::<Release>(name, &source, output, directory.as_deref());
+    for (name, source) in workloads().into_iter().filter(|(name, _)| include(name)) {
+        measure::<Release>(name, &source, &mode, directory.as_deref());
     }
-    for (name, source) in graaf_benchmarks::code_graphs() {
-        measure::<code::Codebase>(name, &source, output, directory.as_deref());
+    for (name, source) in graaf_benchmarks::code_graphs().filter(|(name, _)| include(name)) {
+        measure::<code::Codebase>(name, &source, &mode, directory.as_deref());
     }
 }
 
 fn measure<G: graaf::GraphSchema + serde::de::DeserializeOwned + serde::Serialize>(
     name: &str,
     source: &str,
-    output: bool,
+    mode: &str,
     directory: Option<&std::path::Path>,
-) {
-    if output {
+) where
+    G::Node: serde::Serialize,
+    G::Edge: serde::Serialize,
+{
+    if mode == "checked" {
+        profile(name, "handwritten", "checked", || {
+            Reader::Handwritten.checked::<G>(source).unwrap()
+        });
+        return;
+    }
+    #[cfg(feature = "edit")]
+    if mode == "editor" {
+        profile(name, "open", "graph", || {
+            graaf::Document::<G>::parse(name, source).unwrap()
+        });
+        let doc = graaf::Document::<G>::parse(name, source).unwrap();
+        profile(name, "format-document", "graph", || doc.format().unwrap());
+        return;
+    }
+    if mode == "output" {
         let checked = graaf::from_str::<G>(source).unwrap();
         profile(name, "format", "graph", || {
             graaf::to_string(checked.graph()).unwrap()

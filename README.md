@@ -316,7 +316,7 @@ The [Lean 4 proofs](proofs/README.md) cover the mathematical models. [Rust tests
 - [Outcomes and retries](docs/contracts.md) · [Borrowing IDs](tests/borrowing.rs) · [Parser benchmarks](docs/benchmarks.md) · [Bindings](docs/bindings.md)
 - [Roadmap](docs/roadmap.md) · [Compatibility](docs/compatibility.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Releases](docs/releases.md)
 
-Graaf is experimental. The text format supports the JSON-compatible subset of Serde. Formatting drops comments. Use the document editor to preserve unrelated text.
+Graaf is experimental. The text format supports the JSON-compatible subset of Serde. Use [`Document::format`](docs/editing.md#format-a-document) to keep comments. `graaf::to_string` writes a fresh document from graph data.
 
 ## Authors and license
 

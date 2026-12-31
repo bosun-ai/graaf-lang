@@ -265,7 +265,8 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
     fn string(&mut self) -> Result<String, Error> {
         self.trivia();
         let folded = self.rest().starts_with(">\"\"\"");
-        if folded || self.rest().starts_with("\"\"\"") {
+        let start = self.at;
+        let value = if folded || self.rest().starts_with("\"\"\"") {
             self.at += usize::from(folded);
             let fence = crate::block::delimiter(self.rest());
             self.at += fence.len();
@@ -274,15 +275,20 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                 .find(fence)
                 .ok_or_else(|| self.error("unterminated block string"))?;
             self.at += end + fence.len();
-            return Ok(crate::block::read(&text[..end], folded));
+            crate::block::read(&text[..end], folded)
+        } else {
+            let mut reader = serde_json::Deserializer::from_str(self.rest()).into_iter::<String>();
+            let text = reader
+                .next()
+                .ok_or_else(|| self.error("expected a string"))?
+                .map_err(|e| self.error(e.to_string()).with_source(e))?;
+            self.at += reader.byte_offset();
+            text
+        };
+        if SYNTAX {
+            self.syntax.strings.push(start..self.at);
         }
-        let mut reader = serde_json::Deserializer::from_str(self.rest()).into_iter::<String>();
-        let text = reader
-            .next()
-            .ok_or_else(|| self.error("expected a string"))?
-            .map_err(|e| self.error(e.to_string()).with_source(e))?;
-        self.at += reader.byte_offset();
-        Ok(text)
+        Ok(value)
     }
 
     fn key(&mut self) -> Result<String, Error> {
@@ -363,6 +369,9 @@ impl<'s, V: Decode, const MAP: bool, const SYNTAX: bool, const COMPLETE: bool>
                 self.expected = Some(self.root_keys(&graph));
             }
             let start = self.at;
+            if SYNTAX {
+                self.syntax.statements.push(start);
+            }
             let name = self.identifier()?;
             let mut name_span = start..self.at;
             self.trivia();

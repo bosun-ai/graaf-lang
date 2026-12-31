@@ -207,6 +207,10 @@ operations! {
     Edit::apply(source: String, edits: Vec<Edit<G::Node, G::Edge>>) -> Revision<G> {
         document::apply::<G>(file, source, &edits).map_err(Diagnostic::edit)?.into()
     }
+    /// Format the checked revision, keeping comments and graph data.
+    Document::format as format_document(source: String) -> Revision<G> {
+        Document::<G>::parse(file, source).and_then(|doc| doc.format()).map_err(Diagnostic::edit)?.into()
+    }
     /// Preview a replacement graph. Review the text before saving if is_rewrite is true.
     Document::preview(source: String, graph: G) -> Preview {
         let doc = Document::<G>::parse(file, source).map_err(Diagnostic::edit)?;

@@ -121,6 +121,10 @@ class GraafTest < Minitest::Test
     text = "// 🚀\r\n#{SOURCE}"
     doc = Graaf::Document.parse(DAG[:document], text, schema: "Dag")
     assert doc.has_comments
+    formatted = doc.format
+    assert_equal doc.checked.graph, formatted.checked.graph
+    assert formatted.source.start_with?("// 🚀\r\nDag {\r\n")
+    assert_equal formatted.source, formatted.format.source
     start, stop = doc.locations["nodes[1].requires"]
     assert_equal "review.pass", text.byteslice(start...stop)
     edit = doc.edit

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Generic, cast
+from typing import Generic, Literal, cast
 
 from .codegen import api
 from ._graph import Checked, _G
@@ -41,6 +41,8 @@ class Syntax:
         self._doc = doc
         self.body = doc._located["body"]
         self.arrows = doc._located["arrows"].copy()
+        self.statements = doc._located["statements"].copy()
+        self.strings = doc._located["strings"].copy()
         self.comments = doc._located["comments"].copy()
 
     def _at(self, index: int) -> api.Token:
@@ -60,17 +62,19 @@ class Syntax:
 
 
 class _Revision(Generic[_G]):
-    def __init__(self, document: str, source: str, schema: api.SchemaName, *, _edits: list[object] | None = None):
+    def __init__(self, document: str, source: str, schema: api.SchemaName, *, _change: list[object] | Literal["format"] | None = None):
         self._name = document
         self._schema = schema
         self._revision = object()
-        if _edits is None:
+        if _change is None:
             self._source = source
             self._located = api.parse_with_spans(source, schema=schema, document=document)
         else:
-            result: api.RevisionGraph | api.RevisionDag | api.RevisionMultigraph = _call(
-                "apply", source=source, edits=_edits, schema=schema, document=document
-            )
+            result: api.RevisionGraph | api.RevisionDag | api.RevisionMultigraph
+            if _change == "format":
+                result = api.format_document(source, schema=schema, document=document)
+            else:
+                result = _call("apply", source=source, edits=_change, schema=schema, document=document)
             self._source, self._located = result["source"], result["located"]
         self._checked = Checked._read(cast(_G, self._located["graph"]), schema, document)
 
@@ -123,6 +127,10 @@ class _Revision(Generic[_G]):
         """Start a batch of changes to the original source."""
         return api.Edit(self)
 
+    def format(self) -> api.Document[_G]:
+        """Format this revision and keep its comments and checked graph."""
+        return api.Document(self._name, self._source, self._schema, _change="format")
+
     def preview(self, target: api.Graph | api.Dag | api.Multigraph) -> Preview:
         """Preview a replacement graph without modifying this revision."""
         return Preview(api.preview(self._source, target, schema=self._schema, document=self._name))
@@ -144,4 +152,4 @@ class _Batch(Generic[_G]):
     def apply(self) -> api.Document[_G]:
         """Check all changes together. The original source stays intact on failure."""
         doc = self._doc
-        return api.Document(doc._name, doc.source(), doc._schema, _edits=self._changes)
+        return api.Document(doc._name, doc.source(), doc._schema, _change=self._changes)

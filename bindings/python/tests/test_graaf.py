@@ -14,6 +14,21 @@ GRAPH = json.loads((FIXTURES / "publish.json").read_text(encoding="utf-8"))
 
 class PackageTests(unittest.TestCase):
 
+    def test_parse_edit_and_format_return_immutable_byte_ranges(self):
+        doc = graaf.Document.parse("route.graaf", "// 🚀\n" + SOURCE, schema="Dag")
+        edit = doc.edit()
+        edit.set(["nodes", 1, "label"], "Send")
+        for action, revision in (("read", doc), ("edit", edit.apply()), ("format", doc.format())):
+            with self.subTest(action=action):
+                syntax = revision.syntax()
+                self.assertTrue(syntax.arrows and syntax.strings and syntax.comments)
+                for span in (syntax.body, *syntax.arrows, *syntax.strings, *syntax.comments):
+                    self.assertIsInstance(span, tuple)
+                locations = revision.locations()
+                self.assertTrue(all(isinstance(span, tuple) for span in locations.values()))
+                locations["edges[0]"] = (999, 999)
+                self.assertNotEqual(revision.edge_spans([0]), [(999, 999)])
+
     def test_schema_locations_are_independent_snapshots_of_immutable_byte_ranges(self):
         schema = graaf.Schema.from_str_at("map.schema.graaf", 'Schema { name: "Map" Town: Unit }')
         source = "// 🚉\nMap { a: Town }"
@@ -268,6 +283,10 @@ class PackageTests(unittest.TestCase):
         source = "// 🚀\r\n" + SOURCE
         doc = graaf.Document.parse(str(FILE), source, schema="Dag")
         self.assertTrue(doc.has_comments())
+        formatted = doc.format()
+        self.assertEqual(formatted.checked().graph(), doc.checked().graph())
+        self.assertTrue(formatted.source().startswith("// 🚀\r\nDag {\r\n"))
+        self.assertEqual(formatted.format().source(), formatted.source())
         edit = doc.edit()
         edit.set(["nodes", 1, "label"], "Ship")
         after = edit.apply()

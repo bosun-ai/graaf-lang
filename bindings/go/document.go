@@ -13,11 +13,12 @@ type SourceMap map[string]Span
 
 // Document owns source, graph and ranges for one checked revision.
 type Document struct {
-	source           string
-	checked          *Checked
-	locations        SourceMap
-	body             Span
-	arrows, comments []Span
+	source                    string
+	checked                   *Checked
+	locations                 SourceMap
+	body                      Span
+	arrows, comments, strings []Span
+	statements                []int
 }
 
 // ParseDocument checks the source and keeps the document name on every error.
@@ -34,6 +35,7 @@ func (l locatedGraph) document(engine *Engine, options Options, source string) *
 	return &Document{
 		source: source, checked: &Checked{engine, l.Graph, options.defaults()},
 		locations: l.Locations, body: l.Body, arrows: l.Arrows, comments: l.Comments,
+		statements: l.Statements, strings: l.Strings,
 	}
 }
 
@@ -65,7 +67,10 @@ func (d *Document) HasComments() bool { return len(d.comments) > 0 }
 
 // Syntax returns a copy of the token ranges for this revision.
 func (d *Document) Syntax() Syntax {
-	return Syntax{d.body, slices.Clone(d.arrows), slices.Clone(d.comments), d}
+	return Syntax{
+		Body: d.body, Arrows: slices.Clone(d.arrows), Comments: slices.Clone(d.comments),
+		Statements: slices.Clone(d.statements), Strings: slices.Clone(d.strings), doc: d,
+	}
 }
 
 // EdgeSpans locates a path's arrows in visit order.
@@ -114,6 +119,16 @@ func (p Preview) Source() string { return p.value.Source }
 
 // IsRewrite reports whether the entire document was reformatted.
 func (p Preview) IsRewrite() bool { return p.value.IsRewrite }
+
+// Format returns a checked document with fresh positions and the original comments.
+func (d *Document) Format(ctx context.Context) (*Document, error) {
+	c := d.checked
+	next, err := c.engine.formatDocument(ctx, d.source, c.options)
+	if err != nil {
+		return nil, err
+	}
+	return next.Located.document(c.engine, c.options, next.Source), nil
+}
 
 // Preview inspects a replacement graph without modifying this revision.
 func (d *Document) Preview(ctx context.Context, target Graph) (Preview, error) {

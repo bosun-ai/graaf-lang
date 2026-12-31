@@ -154,6 +154,8 @@ The schema specifies which fields offer short declarations, whether an entry exi
 
 ## Formatting and diagnostics
 
+To keep comments and the original order, use [`Document::format`](editing.md#format-a-document). It returns a new checked revision with fresh positions.
+
 `graaf::to_string` groups data fields, node declarations, edges and any footer fields. It sorts map entries, wraps long lists and retains payload strings. It discards comments and formatting choices. It may join consecutive edges when the result expands to the same sequence of connections.
 
 `from_file` and `from_str_at` preserve the document path. Plain `from_str` labels the document `<memory>`. Inspect `error.document()` and `error.path()` separately. The field path uses the Serde names, with `$` for the whole graph. `error.route()` gives the source spans of a failing route in traversal order.
