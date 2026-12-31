@@ -843,6 +843,30 @@ func TestKindsHaveDistinctTypesThatSurviveTheReader(t *testing.T) {
 	}
 }
 
+func TestComparingSchemasRejectsInvalidUTF8BeforeItCanChangeTheDocument(t *testing.T) {
+	ctx := context.Background()
+	schema, err := reader.Schema().FromStrAt(ctx, "library.schema.graaf", `Schema { name: "Library" Book: Node("String") }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := `Library { a: Book("Été `
+	suffix := `") }`
+	for _, name := range []string{"broken.graaf", ""} {
+		_, err := reader.Diff().CompareSchemas(ctx, schema, schema, []graaf.DocumentSource{
+			{Document: "valid.graaf", Source: prefix + "\uFFFD" + suffix},
+			{Document: name, Source: prefix + "\xff" + suffix},
+		})
+		if name == "" {
+			name = "<memory>"
+		}
+		var failure *graaf.Error
+		if !errors.As(err, &failure) || failure.Document != name || failure.Path != "$" ||
+			failure.Span == nil || *failure.Span != (graaf.Span{len(prefix), len(prefix) + 1}) {
+			t.Fatalf("want the original invalid byte in %s, got %v", name, err)
+		}
+	}
+}
+
 func TestComparingSchemasLocatesBothTheChangedFieldAndTheRejectedYear(t *testing.T) {
 	ctx := context.Background()
 	contract := string(fixture(t, "library.schema.graaf"))
