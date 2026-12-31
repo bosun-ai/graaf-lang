@@ -12,9 +12,9 @@ readme.workspace = true
 repository.workspace = true
 
 [dependencies]
-graaf-core = { version = "0.1.1", path = "../graaf-core" }
-graaf-format = { version = "0.1.1", path = "../graaf-format", features = ["syntax"] }
-graaf-schema = { version = "0.1.1", path = "../graaf-schema" }
+graaf-core = { version = "0.2.0", path = "../graaf-core" }
+graaf-format = { version = "0.2.0", path = "../graaf-format", features = ["syntax"] }
+graaf-schema = { version = "0.2.0", path = "../graaf-schema" }
 serde = "1"
 serde_json = "1"
 thiserror = "2"

@@ -22,8 +22,8 @@ syntax = []
 schemars = ["dep:schemars", "graaf-schema/schemars"]
 
 [dependencies]
-graaf-core = { version = "0.1.1", path = "../graaf-core" }
-graaf-schema = { version = "0.1.1", path = "../graaf-schema" }
+graaf-core = { version = "0.2.0", path = "../graaf-core" }
+graaf-schema = { version = "0.2.0", path = "../graaf-schema" }
 schemars = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
