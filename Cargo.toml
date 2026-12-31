@@ -8,7 +8,7 @@ resolver = "3"
 description = "A typed language for writing and checking graphs in plain text"
 keywords = ["graaf", "graph", "parser", "serialization", "validation"]
 authors = ["Timon Vonk", "Bosun.ai"]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 publish = true
 license = "MIT"
@@ -45,16 +45,16 @@ all-features = true
 workspace = true
 
 [dependencies]
-graaf-analysis = { version = "0.1.1", path = "crates/graaf-analysis", optional = true }
-graaf-core = { version = "0.1.1", path = "crates/graaf-core" }
-graaf-derive = { version = "0.1.1", path = "crates/graaf-derive" }
-graaf-diff = { version = "0.1.1", path = "crates/graaf-diff", optional = true }
-graaf-edit = { version = "0.1.1", path = "crates/graaf-edit", optional = true }
-graaf-format = { version = "0.1.1", path = "crates/graaf-format" }
-graaf-schema = { version = "0.1.1", path = "crates/graaf-schema" }
+graaf-analysis = { version = "0.2.0", path = "crates/graaf-analysis", optional = true }
+graaf-core = { version = "0.2.0", path = "crates/graaf-core" }
+graaf-derive = { version = "0.2.0", path = "crates/graaf-derive" }
+graaf-diff = { version = "0.2.0", path = "crates/graaf-diff", optional = true }
+graaf-edit = { version = "0.2.0", path = "crates/graaf-edit", optional = true }
+graaf-format = { version = "0.2.0", path = "crates/graaf-format" }
+graaf-schema = { version = "0.2.0", path = "crates/graaf-schema" }
 
 [dev-dependencies]
-graaf-schemars = { version = "0.1.1", path = "crates/graaf-schemars" }
+graaf-schemars = { version = "0.2.0", path = "crates/graaf-schemars" }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
